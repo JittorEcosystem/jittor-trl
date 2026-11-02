@@ -2,7 +2,7 @@
 
 [中文](support.md) · [English](support.en.md)
 
-Partially verified covers recorded configurations only; unverified means insufficient evidence. Click a chip status for details. Choose representative examples; running every script is not required.
+Partially verified covers recorded configurations only; unverified means insufficient evidence. Click a chip status for details.
 
 [Validation records](validation.en.md) · [Acceptance and reproduction](testing.en.md#acceptance-criteria)
 

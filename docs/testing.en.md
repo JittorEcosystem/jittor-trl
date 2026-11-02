@@ -11,38 +11,38 @@ python tools/run_upstream_tests.py --backend jittor --device cpu --suite smoke -
 python tools/run_upstream_tests.py --backend torch --device cpu --suite smoke --evidence "$STATE/official-oracle.json"
 ```
 
-The smoke suite selects original TestPad; sft/dpo/grpo select complete official trainer test files and may require cached models or optional dependencies. Original pytest node IDs can follow the options. Assertions and fixtures remain unchanged. The runner verifies the installed TRL complete Python file inventory and hashes, then copies only tests/configuration into an external temporary tree. It never imports TRL from the snapshot. Inherited pytest plugins/addopts are cleared; the upstream datadir plugin is explicitly enabled.
+The smoke suite selects original TestPad; sft/dpo/grpo select complete official trainer test files and may require cached models or optional dependencies. Original pytest node IDs can follow the options. Assertions and fixtures remain unchanged. The runner verifies the installed TRL complete Python file inventory and hashes, then copies only tests/configuration into an external temporary tree. Inherited pytest plugins/addopts are cleared; the upstream datadir plugin is explicitly enabled.
 
-All-skip/xfail or collection-only runs fail. Support import requires every node to pass setup/call/teardown, matching sources/versions/device/hardware and zero fallback delta. A parent probe cannot establish placement for every test/subprocess; review each node. Official assertion success is not automatically L2 parity or L3 training acceptance: independent native reference execution and identical input/parameter comparison specifications are required.
+All-skip/xfail or collection-only runs fail. Support import requires every node to pass setup/call/teardown, matching sources/versions/device/hardware and zero fallback delta. Review placement for each test and subprocess. Numerical acceptance uses an independent native reference and a comparison specification for identical inputs and parameters.
 
 [Support records](../support/README.en.md) · [Current support](support.en.md)
 
-The current official runner emits `host-execution`, even with a device probe. Such records are deliberately rejected by support import on every device. A future dedicated acceptance harness must emit `node-device-verified` with `node_devices` proving actual placement for every claimed test; editing these fields by hand is not evidence. No such hardware acceptance has been performed.
+The official runner records `host-execution`. Device acceptance requires a dedicated harness producing `node-device-verified` and `node_devices` for every claimed test. That harness remains to be implemented.
 
 Native reference check: PyTorch 2.11.0+cpu with the pinned companion versions passed the 9 original TestPad nodes on CPU. The log-probs utility benchmark also completed a tiny 1×8×32, warmup=1, iterations=2 smoke. The current reference summary and raw-result hash are in support/results.json.
 
 The support table groups official unit tests into one item. Browse the [original tests](../upstream/trl/tests) and [validation details](validation.en.md#unit-tests) for details; [execution summary](validation.en.md#execution-results) retain the recorded coverage.
 
-## Representative example configurations
-
-Select the scripts and configurations before running a task: exact model/checkpoint, input size, dtype, chip, target acceptance level and tolerances. Compare against the native reference under the same configuration. A smaller runnable model is a valid representative; a larger model that does not fit is not a failed run of the chosen configuration.
-
-Record passed, failed, blocked and unverified configurations separately, with the actual commands and evidence. Completing the selected configuration at its required acceptance level is sufficient for that scoped acceptance; running every script is not required. Keep other model, precision and hardware combinations unverified. The support table's partial coverage label does not invalidate a passing representative configuration. Runtime identity or node-only evidence still cannot replace the numerical or training checks required by the selected level.
-
 <a id="acceptance-criteria"></a>
 
 ## Acceptance criteria and status meanings
 
-**Unverified** means matching evidence is absent or does not reach the required depth; it does not mean unsupported. **Failure** means an executed check violated its stated assertion. **Blocked** means a prerequisite prevented execution. **Not applicable** requires a scenario-specific reason (for example, no backward requirement for a pure inference claim).
+Unverified means matching evidence is missing or incomplete. Unsupported identifies a known restriction; blocked identifies a prerequisite preventing execution. Failure records a violated assertion. Not applicable requires a scenario-specific reason. Partial describes the measured coverage of selected configurations.
 
-| Depth | Required evidence |
+| Level | Required evidence |
 |---|---|
-| Host | Tool, fixture, metadata and package contracts only; no numerical or device acceptance. |
-| L1: execution | The actual official API completes without errors on the claimed device. Import/collection alone is insufficient; successful execution does not establish numerical agreement. |
-| L2: numerical agreement | An independent native PyTorch reference uses the same upstream version, checkpoint, all parameters and buffers, inputs, seed, dtype and device. Compare TRL forward outputs, logits, log-probabilities, rewards and loss as applicable. Differentiable/training claims also compare all relevant input and parameter gradients, including matching None/zero/NaN/Inf semantics. Declare per-dtype atol/rtol; agreement need not be bitwise equality. Inference-only backward may be not applicable with a reason. |
-| L3: training | L2 plus multi-step loss, parameter and optimizer-state trajectories; include save/reload continuation wherever claimed. A single forward/backward or decreasing loss alone is insufficient. |
-| L4: performance | Correctness at the required depth plus realistic workload sizes, synchronized warm measurements, peak memory, independent baselines and declared acceptance thresholds. Merely recording timings is insufficient. |
+| Host | Tooling, fixtures, metadata and packaging contracts. |
+| L1 — executes | The official API completes successfully on the declared device. |
+| L2 — numerical agreement | Independent native PyTorch with the same upstream version, checkpoint, all parameters/buffers, inputs, seed, dtype and device. Compare relevant TRL outputs/logits/log-probabilities/rewards/loss and all meaningful input and parameter gradients, including None/zero/NaN/Inf semantics. Declare dtype-specific atol/rtol. For inference or non-differentiable inputs, document why backward is not applicable. |
+| L3 — trains | L2 plus multi-step loss, parameter and optimizer-state trajectories; verify checkpoint save/restore continuation where claimed. |
+| L4 — performance | Required correctness depth plus realistic workload dimensions, synchronized warm measurements, peak memory, an independent baseline and declared acceptance thresholds. |
 
-**Device placement and zero fallback are mandatory at every applicable level**, not a final badge. Compare CPU with native CPU; CUDA, ROCm and Ascend each need separate evidence on exact recorded hardware. A parent-process device probe cannot prove every node or subprocess placement. Host-only checks cannot claim any device level.
+### Representative configuration acceptance
 
-`bounded_pass` means only the recorded nodes passed their official assertions. It is not automatically L2/L3, full model-family coverage or support for every configuration.
+Before execution, select a runnable script and model/checkpoint for the available hardware. Record the script, checkpoint, input shape, seed, dtype, device, tolerances, target level and both candidate/reference commands. Compare the same configuration in an independent native PyTorch environment.
+
+Acceptance covers the selected configuration. Other models, precisions, devices and scripts remain unverified. A model exceeding available memory can be left unselected while a smaller representative is validated. Partial coverage preserves the accepted representative result. Record and resolve failures observed in the selected configuration.
+
+Every runtime level requires actual per-node and worker placement on the declared hardware and zero fallback. CPU, CUDA, ROCm and Ascend use independent reference runs on matching physical hardware. The generic runner records parent-process placement; device acceptance additionally requires per-node and worker evidence.
+
+`bounded_pass` records successful official assertions for the listed nodes.

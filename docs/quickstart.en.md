@@ -2,7 +2,7 @@
 
 [中文](quickstart.md)
 
-Use Python 3.11 from this checkout. Defaults live under the user state directory and can be overridden. Installation pins Jittor/compat, TRL 0.29.1 and Transformers 4.56.2. No empty adapter is registered and TRL is not patched.
+Use Python 3.11 from this checkout. Defaults live under the user state directory and can be overridden. Installation pins Jittor/compat, TRL 0.29.1 and Transformers 4.56.2.
 
 ```bash
 export STATE="${STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/jittor-trl}"
@@ -18,7 +18,7 @@ export JITTOR_TORCH_SHIM=1 JITTOR_TORCH_KEEP_HOME=1 JT_BACKEND=cpu
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1
 ```
 
-The local model must contain weights, configuration and tokenizer; local JSONL rows need a `text` field. The example invokes the original SFTTrainer; Jittor execution remains pending. Missing capabilities fail without replacing the training loop.
+The local model must contain weights, configuration and tokenizer; local JSONL rows need a `text` field. The example invokes the official SFTTrainer.
 
 ```bash
 python examples/sft.py --model "${MODEL_DIR:-$STATE/models/model}" \
@@ -27,4 +27,4 @@ python examples/sft.py --model "${MODEL_DIR:-$STATE/models/model}" \
 
 CPU is the default. CUDA also requires the full SDK, `JT_BACKEND=cuda` and `--device cuda`. ROCm/Ascend runners are not implemented.
 
-This TRL release requires optional vLLM `>=0.10.2,<0.13.0`, incompatible with the current jittor-vllm 0.29.0 pin. This repository does not install vLLM or claim GRPO rollout support. See [official tutorials](upstream-guide.en.md) and [support](support.en.md).
+This TRL release requires optional vLLM `>=0.10.2,<0.13.0`, incompatible with the current jittor-vllm 0.29.0 pin. GRPO rollout with this vLLM integration remains unavailable. See [official tutorials](upstream-guide.en.md) and [support](support.en.md).

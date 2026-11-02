@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [使用文档](docs/index.md)
 
-围绕固定版本的 **TRL**，提供 **Jittor + jittor-compat** 的官方测试、能力验收与常用任务工具，保持官方 trainer API。目前尚未确认需要库私有运行补丁。
+围绕固定版本的 **TRL**，提供 **Jittor + jittor-compat** 的官方测试、能力验收与常用任务工具，保持官方 trainer API。
 
 ## 版本与状态
 
@@ -35,7 +35,7 @@
 ## 仓库结构
 
 ```text
-jittor_trl/     版本身份，无空 adapter 注册
+jittor_trl/     版本身份
 upstream/       固定官方原件与来源校验
 tests/          本仓工具负向测试
 examples/       最小官方 API 示例
@@ -44,6 +44,6 @@ tools/          验证、测速和维护工具
 docs/           使用者与维护者文档
 ```
 
-每个下游项目独立维护一个仓库；通用计算修回 Jittor，Torch 公共语义修回 compat。其他集成可以参考目录与维护方式，支持结论必须由各自测试产生。
+每个下游项目独立维护一个仓库；通用计算修回 Jittor，Torch 公共语义修回 compat。
 
 [许可证](LICENSE.txt) · [官方 TRL](https://github.com/huggingface/trl)

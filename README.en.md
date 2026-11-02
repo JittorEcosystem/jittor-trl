@@ -2,7 +2,7 @@
 
 [中文](README.md) · [Documentation](docs/index.en.md)
 
-Validate a pinned **TRL** release with **Jittor + jittor-compat**, retaining official trainer APIs. This repository owns source-bound tests, capability tracking and workloads; no library-private runtime patch has been established.
+Validate a pinned **TRL** release with **Jittor + jittor-compat**, retaining official trainer APIs. This repository owns source-bound tests, capability tracking and workloads.
 
 ## Versions and status
 
@@ -35,7 +35,7 @@ Candidate numerical/device acceptance remains pending. See [feature and hardware
 ## Repository layout
 
 ```text
-jittor_trl/     Version identity; no empty adapter registration
+jittor_trl/     Version identity
 upstream/       Pinned official originals and provenance
 tests/          Tool negative controls
 examples/       Minimal official API examples
@@ -44,6 +44,6 @@ tools/          Validation, benchmark and maintenance tools
 docs/           User and maintainer documentation
 ```
 
-One repository per downstream project. General computation belongs in Jittor; public Torch semantics belong in compat. Other integrations may reuse this layout but must earn their own acceptance.
+One repository per downstream project. General computation belongs in Jittor; public Torch semantics belong in compat.
 
 [License](LICENSE.txt) · [Official TRL](https://github.com/huggingface/trl)
