@@ -6,19 +6,20 @@ from collections import defaultdict
 BACKENDS=('cpu','cuda','rocm','ascend')
 
 def discover(catalog):
-    buckets=defaultdict(list)
-    for entry in catalog['entries']:
-        source=entry['source'];name=entry.get('name',source.split('/')[-1].rsplit('.',1)[0])
-        prefix='experimental-' if '/experimental/' in source else ''
-        key=(prefix+entry['kind'],name)
-        buckets[key].append(entry)
     rows=[]
-    for (group,name),entries in sorted(buckets.items()):
-        rows.append(dict(id='upstream:'+group+':'+name,group=group,title={'zh':name,'en':name},
-                         sources=sorted({x['source'] for x in entries}),
-                         discovery_ids=sorted({x['id'] for x in entries}),
-                         official_paths=sorted({x['source'] for x in entries if x['kind']=='test_module'})))
-    return rows
+    for entry in catalog['entries']:
+        source=entry['source']
+        if entry['kind']=='test_module':
+            group='tests';kind='test';paths=[source]
+        elif entry['kind']=='example' and entry.get('runnable') and source.endswith('.py'):
+            group='examples';kind='example';paths=[]
+        else:continue
+        name=source.rsplit('/',1)[-1].removesuffix('.py')
+        label=name+' — '+source
+        rows.append(dict(id='official:'+kind+':'+source,group=group,
+                         title={'zh':label,'en':label},sources=[source],
+                         discovery_ids=[entry['id']],official_paths=paths))
+    return sorted(rows,key=lambda row:(row['group']!='tests',row['sources'][0]))
 
 def refresh(scope,catalog):
     discovered=discover(catalog)
@@ -42,30 +43,25 @@ def refresh(scope,catalog):
     return result
 
 def sections(scope,lock,english):
-    rows=scope['upstream_features'];groups=defaultdict(list)
-    for row in rows:groups[row['group']].append(row)
-    lines=['## '+('Official capability inventory' if english else '官方能力范围'),'',
-           (f'{len(groups)} groups / {len(rows)} source-backed review entries. Counts overlap and are not a support percentage or an exhaustive behavioral specification.' if english else f'{len(groups)} 类、{len(rows)} 个官方来源验收条目。存在交叉，不是支持率分母，也不是所有行为的完整规格。'),'',
-           ('Official registries (where available), guides and test modules are separate discovery dimensions. A pending row means no Jittor acceptance; it does not mean upstream lacks that feature. Expand each group for the complete inventory and source links.' if english else '官方注册表（如有）、指南与测试模块是不同的发现维度。待验收表示尚无 Jittor 证据，不代表上游没有该功能。展开分组可查看完整目录和固定来源。'),'',
-           '| '+('Group / entries' if english else '能力分组 / 条目数')+' | CPU | CUDA | ROCm | Ascend |','|---|---|---|---|---|']
-    for group,items in groups.items():
-        cells=[]
-        for device in BACKENDS:
-            passed=sum(row['backends'][device]['status']=='bounded_pass' for row in items)
-            cells.append((f'{passed} bounded / {len(items)} entries' if english else f'{passed} 项有节点证据 / {len(items)} 项'))
-        lines.append('| '+group+' ('+str(len(items))+') | '+' | '.join(cells)+' |')
-    for group,items in groups.items():
-        lines+=['','<details>','<summary>'+group+' ('+str(len(items))+')</summary>','',
-                '| '+('Capability / fixed official source' if english else '能力 / 固定官方依据')+' | CPU | CUDA | ROCm | Ascend |','|---|---|---|---|---|']
-        for row in items:
-            title=row['title']['en' if english else 'zh']
+    lines=[]
+    for group in ('tests','examples'):
+        rows=[row for row in scope['upstream_features'] if row['group']==group]
+        title=('Official tests' if english else '官方测试') if group=='tests' else ('Official examples' if english else '官方示例')
+        lines+=['## '+title,'']
+        if group=='tests':
+            lines += [(f'{len(rows)} original test modules. A row is a test target; it does not mean every parameterized node or device has passed.' if english else f'{len(rows)} 个原始测试模块。每行是可选择的测试目标，不表示其中每个参数化节点或设备均已通过。'),'']
+        else:
+            lines += [(f'{len(rows)} official Python scripts with a main entry point or top-level trainer execution. These include training, data preparation and integrations; dependencies, local assets and launch requirements follow their original sources. Configuration files and helpers are not standalone acceptance rows.' if english else f'{len(rows)} 个带 main 入口或顶层训练调用的官方 Python 脚本，包含训练、数据准备与集成示例；依赖、本地资源与启动方式以原件为准。配置文件和辅助模块不单列为可运行验收项。'),'']
+        lines += ['| '+('Test / example and original path' if english else '测试 / 示例及原始路径')+' | CPU | CUDA | ROCm | Ascend |','|---|---|---|---|---|']
+        for row in rows:
             source=row['sources'][0]
-            label='['+title+']('+lock['repository']+'/blob/'+lock['commit']+'/'+source+')'
+            label='['+row['title']['en' if english else 'zh']+']('+lock['repository']+'/blob/'+lock['commit']+'/'+source+')'
+            if '/experimental/' in source:label+=' ('+('experimental' if english else '实验性')+')'
             if row.get('limitations'):label+='<br>'+row['limitations'].replace('|','/').replace('\n',' ')
             cells=[]
             for device in BACKENDS:
                 claim=row['backends'][device]
-                cells.append(('Listed nodes only: ' if english else '仅列出节点：')+claim.get('hardware','') if claim['status']=='bounded_pass' else ('Unverified' if english else '待验收'))
+                cells.append(('Listed nodes only: ' if english else '仅列出节点：')+claim.get('hardware','') if claim['status']=='bounded_pass' else ('Unverified' if english else '未验证'))
             lines.append('| '+label+' | '+' | '.join(cells)+' |')
-        lines+=['','</details>','']
+        lines.append('')
     return lines

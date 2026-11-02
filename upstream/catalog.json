@@ -361,373 +361,435 @@
       "id": "examples/accelerate_configs/alst_ulysses_4gpu.yaml",
       "kind": "example",
       "source": "examples/accelerate_configs/alst_ulysses_4gpu.yaml",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/alst_ulysses_4gpu.yaml"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/alst_ulysses_4gpu.yaml",
+      "runnable": false
     },
     {
       "id": "examples/accelerate_configs/context_parallel_2gpu.yaml",
       "kind": "example",
       "source": "examples/accelerate_configs/context_parallel_2gpu.yaml",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/context_parallel_2gpu.yaml"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/context_parallel_2gpu.yaml",
+      "runnable": false
     },
     {
       "id": "examples/accelerate_configs/deepspeed_zero1.yaml",
       "kind": "example",
       "source": "examples/accelerate_configs/deepspeed_zero1.yaml",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/deepspeed_zero1.yaml"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/deepspeed_zero1.yaml",
+      "runnable": false
     },
     {
       "id": "examples/accelerate_configs/deepspeed_zero2.yaml",
       "kind": "example",
       "source": "examples/accelerate_configs/deepspeed_zero2.yaml",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/deepspeed_zero2.yaml"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/deepspeed_zero2.yaml",
+      "runnable": false
     },
     {
       "id": "examples/accelerate_configs/deepspeed_zero3.yaml",
       "kind": "example",
       "source": "examples/accelerate_configs/deepspeed_zero3.yaml",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/deepspeed_zero3.yaml"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/deepspeed_zero3.yaml",
+      "runnable": false
     },
     {
       "id": "examples/accelerate_configs/fsdp1.yaml",
       "kind": "example",
       "source": "examples/accelerate_configs/fsdp1.yaml",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/fsdp1.yaml"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/fsdp1.yaml",
+      "runnable": false
     },
     {
       "id": "examples/accelerate_configs/fsdp2.yaml",
       "kind": "example",
       "source": "examples/accelerate_configs/fsdp2.yaml",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/fsdp2.yaml"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/fsdp2.yaml",
+      "runnable": false
     },
     {
       "id": "examples/accelerate_configs/multi_gpu.yaml",
       "kind": "example",
       "source": "examples/accelerate_configs/multi_gpu.yaml",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/multi_gpu.yaml"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/multi_gpu.yaml",
+      "runnable": false
     },
     {
       "id": "examples/accelerate_configs/single_gpu.yaml",
       "kind": "example",
       "source": "examples/accelerate_configs/single_gpu.yaml",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/single_gpu.yaml"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/accelerate_configs/single_gpu.yaml",
+      "runnable": false
     },
     {
       "id": "examples/cli_configs/example_config.yaml",
       "kind": "example",
       "source": "examples/cli_configs/example_config.yaml",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/cli_configs/example_config.yaml"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/cli_configs/example_config.yaml",
+      "runnable": false
     },
     {
       "id": "examples/datasets/deepmath_103k.py",
       "kind": "example",
       "source": "examples/datasets/deepmath_103k.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/deepmath_103k.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/deepmath_103k.py",
+      "runnable": true
     },
     {
       "id": "examples/datasets/hh-rlhf-helpful-base.py",
       "kind": "example",
       "source": "examples/datasets/hh-rlhf-helpful-base.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/hh-rlhf-helpful-base.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/hh-rlhf-helpful-base.py",
+      "runnable": true
     },
     {
       "id": "examples/datasets/llava_instruct_mix.py",
       "kind": "example",
       "source": "examples/datasets/llava_instruct_mix.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/llava_instruct_mix.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/llava_instruct_mix.py",
+      "runnable": true
     },
     {
       "id": "examples/datasets/lm-human-preferences-descriptiveness.py",
       "kind": "example",
       "source": "examples/datasets/lm-human-preferences-descriptiveness.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/lm-human-preferences-descriptiveness.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/lm-human-preferences-descriptiveness.py",
+      "runnable": true
     },
     {
       "id": "examples/datasets/lm-human-preferences-sentiment.py",
       "kind": "example",
       "source": "examples/datasets/lm-human-preferences-sentiment.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/lm-human-preferences-sentiment.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/lm-human-preferences-sentiment.py",
+      "runnable": true
     },
     {
       "id": "examples/datasets/math_shepherd.py",
       "kind": "example",
       "source": "examples/datasets/math_shepherd.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/math_shepherd.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/math_shepherd.py",
+      "runnable": true
     },
     {
       "id": "examples/datasets/prm800k.py",
       "kind": "example",
       "source": "examples/datasets/prm800k.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/prm800k.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/prm800k.py",
+      "runnable": true
     },
     {
       "id": "examples/datasets/rlaif-v.py",
       "kind": "example",
       "source": "examples/datasets/rlaif-v.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/rlaif-v.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/rlaif-v.py",
+      "runnable": true
     },
     {
       "id": "examples/datasets/tldr.py",
       "kind": "example",
       "source": "examples/datasets/tldr.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/tldr.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/tldr.py",
+      "runnable": true
     },
     {
       "id": "examples/datasets/tldr_preference.py",
       "kind": "example",
       "source": "examples/datasets/tldr_preference.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/tldr_preference.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/tldr_preference.py",
+      "runnable": true
     },
     {
       "id": "examples/datasets/ultrafeedback-prompt.py",
       "kind": "example",
       "source": "examples/datasets/ultrafeedback-prompt.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/ultrafeedback-prompt.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/ultrafeedback-prompt.py",
+      "runnable": true
     },
     {
       "id": "examples/datasets/ultrafeedback.py",
       "kind": "example",
       "source": "examples/datasets/ultrafeedback.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/ultrafeedback.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/ultrafeedback.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/bco.py",
       "kind": "example",
       "source": "examples/scripts/bco.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/bco.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/bco.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/cpo.py",
       "kind": "example",
       "source": "examples/scripts/cpo.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/cpo.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/cpo.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/dpo.py",
       "kind": "example",
       "source": "examples/scripts/dpo.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/dpo.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/dpo.py",
+      "runnable": false
     },
     {
       "id": "examples/scripts/dpo_vlm.py",
       "kind": "example",
       "source": "examples/scripts/dpo_vlm.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/dpo_vlm.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/dpo_vlm.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/evals/judge_tldr.py",
       "kind": "example",
       "source": "examples/scripts/evals/judge_tldr.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/evals/judge_tldr.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/evals/judge_tldr.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/gkd.py",
       "kind": "example",
       "source": "examples/scripts/gkd.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/gkd.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/gkd.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/grpo_2048.py",
       "kind": "example",
       "source": "examples/scripts/grpo_2048.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/grpo_2048.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/grpo_2048.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/grpo_agent.py",
       "kind": "example",
       "source": "examples/scripts/grpo_agent.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/grpo_agent.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/grpo_agent.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/grpo_vlm.py",
       "kind": "example",
       "source": "examples/scripts/grpo_vlm.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/grpo_vlm.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/grpo_vlm.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/gspo.py",
       "kind": "example",
       "source": "examples/scripts/gspo.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/gspo.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/gspo.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/gspo_vlm.py",
       "kind": "example",
       "source": "examples/scripts/gspo_vlm.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/gspo_vlm.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/gspo_vlm.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/kto.py",
       "kind": "example",
       "source": "examples/scripts/kto.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/kto.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/kto.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/mpo_vlm.py",
       "kind": "example",
       "source": "examples/scripts/mpo_vlm.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/mpo_vlm.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/mpo_vlm.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/nash_md.py",
       "kind": "example",
       "source": "examples/scripts/nash_md.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/nash_md.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/nash_md.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/nemo_gym/config.yaml",
       "kind": "example",
       "source": "examples/scripts/nemo_gym/config.yaml",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/nemo_gym/config.yaml"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/nemo_gym/config.yaml",
+      "runnable": false
     },
     {
       "id": "examples/scripts/nemo_gym/deepspeed_zero3.yaml",
       "kind": "example",
       "source": "examples/scripts/nemo_gym/deepspeed_zero3.yaml",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/nemo_gym/deepspeed_zero3.yaml"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/nemo_gym/deepspeed_zero3.yaml",
+      "runnable": false
     },
     {
       "id": "examples/scripts/nemo_gym/train_multi_environment.py",
       "kind": "example",
       "source": "examples/scripts/nemo_gym/train_multi_environment.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/nemo_gym/train_multi_environment.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/nemo_gym/train_multi_environment.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/online_dpo.py",
       "kind": "example",
       "source": "examples/scripts/online_dpo.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/online_dpo.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/online_dpo.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/online_dpo_vlm.py",
       "kind": "example",
       "source": "examples/scripts/online_dpo_vlm.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/online_dpo_vlm.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/online_dpo_vlm.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/openenv/browsergym.py",
       "kind": "example",
       "source": "examples/scripts/openenv/browsergym.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/browsergym.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/browsergym.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/openenv/browsergym_llm.py",
       "kind": "example",
       "source": "examples/scripts/openenv/browsergym_llm.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/browsergym_llm.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/browsergym_llm.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/openenv/catch.py",
       "kind": "example",
       "source": "examples/scripts/openenv/catch.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/catch.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/catch.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/openenv/echo.py",
       "kind": "example",
       "source": "examples/scripts/openenv/echo.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/echo.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/echo.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/openenv/sudoku.py",
       "kind": "example",
       "source": "examples/scripts/openenv/sudoku.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/sudoku.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/sudoku.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/openenv/wordle.py",
       "kind": "example",
       "source": "examples/scripts/openenv/wordle.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/wordle.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/wordle.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/orpo.py",
       "kind": "example",
       "source": "examples/scripts/orpo.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/orpo.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/orpo.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/ppo/ppo.py",
       "kind": "example",
       "source": "examples/scripts/ppo/ppo.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/ppo/ppo.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/ppo/ppo.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/ppo/ppo_tldr.py",
       "kind": "example",
       "source": "examples/scripts/ppo/ppo_tldr.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/ppo/ppo_tldr.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/ppo/ppo_tldr.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/prm.py",
       "kind": "example",
       "source": "examples/scripts/prm.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/prm.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/prm.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/reward_modeling.py",
       "kind": "example",
       "source": "examples/scripts/reward_modeling.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/reward_modeling.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/reward_modeling.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/rloo.py",
       "kind": "example",
       "source": "examples/scripts/rloo.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/rloo.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/rloo.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/rloo_vlm.py",
       "kind": "example",
       "source": "examples/scripts/rloo_vlm.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/rloo_vlm.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/rloo_vlm.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/sft.py",
       "kind": "example",
       "source": "examples/scripts/sft.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft.py",
+      "runnable": false
     },
     {
       "id": "examples/scripts/sft_gemma3.py",
       "kind": "example",
       "source": "examples/scripts/sft_gemma3.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_gemma3.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_gemma3.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/sft_gpt_oss.py",
       "kind": "example",
       "source": "examples/scripts/sft_gpt_oss.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_gpt_oss.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_gpt_oss.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/sft_tiny_aya_tool_calling.py",
       "kind": "example",
       "source": "examples/scripts/sft_tiny_aya_tool_calling.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_tiny_aya_tool_calling.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_tiny_aya_tool_calling.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/sft_video_llm.py",
       "kind": "example",
       "source": "examples/scripts/sft_video_llm.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_video_llm.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_video_llm.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/sft_vlm.py",
       "kind": "example",
       "source": "examples/scripts/sft_vlm.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_vlm.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_vlm.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/sft_vlm_gemma3.py",
       "kind": "example",
       "source": "examples/scripts/sft_vlm_gemma3.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_vlm_gemma3.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_vlm_gemma3.py",
+      "runnable": true
     },
     {
       "id": "examples/scripts/xpo.py",
       "kind": "example",
       "source": "examples/scripts/xpo.py",
-      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/xpo.py"
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/xpo.py",
+      "runnable": true
     },
     {
       "id": "tests/distributed/test_distributed.py",
@@ -1805,6 +1867,20 @@
       "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/rewards/other_rewards.py"
     },
     {
+      "id": "trl/scripts/__init__.py",
+      "kind": "example",
+      "source": "trl/scripts/__init__.py",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/__init__.py",
+      "runnable": false
+    },
+    {
+      "id": "trl/scripts/dpo.py",
+      "kind": "example",
+      "source": "trl/scripts/dpo.py",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/dpo.py",
+      "runnable": true
+    },
+    {
       "id": "trl/scripts/dpo.py:main",
       "kind": "function",
       "source": "trl/scripts/dpo.py",
@@ -1819,11 +1895,25 @@
       "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/dpo.py"
     },
     {
+      "id": "trl/scripts/env.py",
+      "kind": "example",
+      "source": "trl/scripts/env.py",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/env.py",
+      "runnable": true
+    },
+    {
       "id": "trl/scripts/env.py:print_env",
       "kind": "function",
       "source": "trl/scripts/env.py",
       "name": "print_env",
       "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/env.py"
+    },
+    {
+      "id": "trl/scripts/grpo.py",
+      "kind": "example",
+      "source": "trl/scripts/grpo.py",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/grpo.py",
+      "runnable": true
     },
     {
       "id": "trl/scripts/grpo.py:main",
@@ -1840,6 +1930,13 @@
       "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/grpo.py"
     },
     {
+      "id": "trl/scripts/kto.py",
+      "kind": "example",
+      "source": "trl/scripts/kto.py",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/kto.py",
+      "runnable": true
+    },
+    {
       "id": "trl/scripts/kto.py:main",
       "kind": "function",
       "source": "trl/scripts/kto.py",
@@ -1852,6 +1949,13 @@
       "source": "trl/scripts/kto.py",
       "name": "make_parser",
       "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/kto.py"
+    },
+    {
+      "id": "trl/scripts/reward.py",
+      "kind": "example",
+      "source": "trl/scripts/reward.py",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/reward.py",
+      "runnable": true
     },
     {
       "id": "trl/scripts/reward.py:main",
@@ -1868,6 +1972,13 @@
       "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/reward.py"
     },
     {
+      "id": "trl/scripts/rloo.py",
+      "kind": "example",
+      "source": "trl/scripts/rloo.py",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/rloo.py",
+      "runnable": true
+    },
+    {
       "id": "trl/scripts/rloo.py:main",
       "kind": "function",
       "source": "trl/scripts/rloo.py",
@@ -1882,6 +1993,13 @@
       "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/rloo.py"
     },
     {
+      "id": "trl/scripts/sft.py",
+      "kind": "example",
+      "source": "trl/scripts/sft.py",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/sft.py",
+      "runnable": true
+    },
+    {
       "id": "trl/scripts/sft.py:main",
       "kind": "function",
       "source": "trl/scripts/sft.py",
@@ -1894,6 +2012,13 @@
       "source": "trl/scripts/sft.py",
       "name": "make_parser",
       "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/sft.py"
+    },
+    {
+      "id": "trl/scripts/utils.py",
+      "kind": "example",
+      "source": "trl/scripts/utils.py",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/utils.py",
+      "runnable": false
     },
     {
       "id": "trl/scripts/utils.py:DatasetConfig",
@@ -1929,6 +2054,13 @@
       "source": "trl/scripts/utils.py",
       "name": "get_dataset",
       "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/utils.py"
+    },
+    {
+      "id": "trl/scripts/vllm_serve.py",
+      "kind": "example",
+      "source": "trl/scripts/vllm_serve.py",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/vllm_serve.py",
+      "runnable": true
     },
     {
       "id": "trl/scripts/vllm_serve.py:llm_worker",

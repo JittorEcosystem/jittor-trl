@@ -8,4 +8,4 @@
 - [peft_integration](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/docs/source/peft_integration.md)
 - [vllm_integration](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/docs/source/vllm_integration.md)
 
-All links use the pinned official commit. Discovery includes experimental methods; it does not imply Jittor acceptance. See [support](support.en.md).
+All links use the pinned official commit. The support page tracks official tests and runnable examples, including experimental paths; listing a target does not imply Jittor acceptance. See [support](support.en.md).

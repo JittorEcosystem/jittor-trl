@@ -1,8 +1,8 @@
 {
-  "id": "official-utils",
+  "id": "official:test:tests/test_utils.py",
   "title": {
-    "zh": "\u5b98\u65b9\u8bad\u7ec3\u5de5\u5177\u7b97\u5b50",
-    "en": "Official training utility operations"
+    "zh": "test_utils — tests/test_utils.py",
+    "en": "test_utils — tests/test_utils.py"
   },
   "official_paths": [
     "tests/test_utils.py"
@@ -21,5 +21,12 @@
       "status": "unverified"
     }
   },
-  "limitations": "Selected utility nodes do not establish trainer or training-loop acceptance."
+  "limitations": "Selected utility nodes do not establish trainer or training-loop acceptance.",
+  "group": "tests",
+  "sources": [
+    "tests/test_utils.py"
+  ],
+  "discovery_ids": [
+    "tests/test_utils.py"
+  ]
 }

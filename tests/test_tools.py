@@ -96,7 +96,7 @@ def test_unimplemented_device_is_rejected_before_import():
 def passing_record():
     config=json.loads((ROOT/'compatibility.json').read_text())
     lock=json.loads((ROOT/'upstream/lock.json').read_text())
-    case=json.loads((ROOT/'support/scope.json').read_text())['cases'][0]
+    case=next(row for row in json.loads((ROOT/'support/scope.json').read_text())['upstream_features'] if row['id']=='official:test:tests/test_utils.py')
     node=case['official_paths'][0]+'::test_example'
     record=dict(evidence_scope='node-device-verified',node_devices={node:'cpu'},backend='jittor',device='cpu',upstream_commit=lock['commit'],exit_code=0,
                 collection_errors=[],fallback_before=0,fallback_after=0,collected=[node],
@@ -178,7 +178,7 @@ def test_official_capabilities_refresh_without_promoting_or_erasing():
     _,catalog=upstream_inventory.check()
     scope=json.loads((ROOT/'support/scope.json').read_text())
     fresh=feature_inventory.refresh(scope,catalog)
-    assert fresh==scope and len(fresh['upstream_features'])>100
+    assert fresh==scope and len(fresh['upstream_features'])==len(feature_inventory.discover(catalog))
     row=fresh['upstream_features'][0]
     row['limitations']='Explicitly reviewed limitation'
     row['backends']['cpu']={'status':'bounded_pass','run_id':'keep-me'}
@@ -285,12 +285,46 @@ def test_matrix_starts_with_tests_and_defines_acceptance_depth(english):
     lock,catalog=upstream_inventory.check()
     text=support_matrix.render(scope,results,lock,catalog,english)
     first='Unit tests and current acceptance' if english else '单测与当前验收'
-    contracts='Adapter and tool contract checks' if english else 'Adapter 与工具契约检查'
-    inventory='Official capability inventory' if english else '官方能力范围'
-    assert text.index(first)<text.index(contracts)<text.index(inventory)
+    official_tests='Official tests' if english else '官方测试'
+    examples='Official examples' if english else '官方示例'
+    assert text.index(first)<text.index(official_tests)<text.index(examples)
+    assert 'Adapter' not in text
     assert text.split('## ')[1].startswith(first)
     for required in ('L1','L2','L3','L4','atol/rtol','NaN/Inf','bounded_pass','fallback'):
         assert required in text
     assert ('all relevant input and parameter gradients' if english else '全部相关输入梯度与参数梯度') in text
     assert ('does not mean unsupported' if english else '不等于不支持') in text
     assert ('optimizer-state trajectories' if english else '优化器状态轨迹') in text
+
+
+def test_support_targets_exclude_internal_symbols_and_nonrunnable_examples():
+    import feature_inventory
+    entries=[dict(id=k,kind=k,source='trl/internal.py') for k in ('function','trainer','config','documentation')]
+    entries += [dict(id='helper',kind='example',source='examples/helper.py',runnable=False),
+                dict(id='yaml',kind='example',source='examples/config.yaml',runnable=False),
+                dict(id='a',kind='example',source='examples/a/run.py',runnable=True),
+                dict(id='b',kind='example',source='examples/b/run.py',runnable=True),
+                dict(id='test',kind='test_module',source='tests/test_utils.py')]
+    rows=feature_inventory.discover({'entries':entries})
+    assert len(rows)==3 and len({row['id'] for row in rows})==3
+    assert {row['sources'][0] for row in rows}=={'examples/a/run.py','examples/b/run.py','tests/test_utils.py'}
+
+
+def test_only_explicit_script_entries_are_discovered_as_runnable(tmp_path):
+    root=tmp_path/'examples';root.mkdir()
+    (root/'run.py').write_text('if __name__ == "__main__":\n    print("run")\n')
+    (root/'helper.py').write_text('def main():\n    pass\n')
+    (root/'train.py').write_text('trainer.train()\n')
+    catalog=upstream_inventory.derive(tmp_path,{'repository':'https://example.invalid','commit':'a'*40,'files':{'examples/run.py':'unused','examples/helper.py':'unused','examples/train.py':'unused'}})
+    flags={entry['source']:entry['runnable'] for entry in catalog['entries']}
+    assert flags=={'examples/run.py':True,'examples/helper.py':False,'examples/train.py':True}
+
+
+def test_utils_has_one_official_target_without_duplicate_contract_rows():
+    scope=json.loads((ROOT/'support/scope.json').read_text())
+    assert scope['cases']==[]
+    utils=[row for row in scope['upstream_features'] if row['sources']==['tests/test_utils.py']]
+    assert len(utils)==1 and utils[0]['official_paths']==['tests/test_utils.py']
+    targets={row['sources'][0] for row in scope['upstream_features']}
+    assert {'trl/scripts/sft.py','trl/scripts/dpo.py'} <= targets
+    assert not {'examples/scripts/sft.py','examples/scripts/dpo.py'} & targets

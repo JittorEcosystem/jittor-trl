@@ -7,18 +7,36 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+def has_script_entry(tree):
+    for node in tree.body:
+        if isinstance(node,ast.If) and isinstance(node.test,ast.Compare):
+            values=[node.test.left,*node.test.comparators]
+            if (len(node.test.ops)==1 and isinstance(node.test.ops[0],ast.Eq)
+                and any(isinstance(v,ast.Name) and v.id=='__name__' for v in values)
+                and any(isinstance(v,ast.Constant) and v.value=='__main__' for v in values)):
+                return True
+        if isinstance(node,ast.Expr) and isinstance(node.value,ast.Call):
+            function=node.value.func
+            if isinstance(function,ast.Name) and function.id=='main':return True
+            if (isinstance(function,ast.Attribute) and function.attr=='train'
+                and isinstance(function.value,ast.Name) and 'trainer' in function.value.id.lower()):return True
+    return False
+
+
 def derive(snapshot, lock):
     entries=[];url=lock['repository']+'/blob/'+lock['commit']+'/'
     for relative in sorted(lock['files']):
         path=Path(relative)
+        tree=ast.parse((snapshot/relative).read_text()) if path.suffix=='.py' else None
         if relative.startswith('tests/') and path.name.startswith('test_') and path.suffix=='.py':
             entries.append(dict(id=relative,kind='test_module',source=relative,url=url+relative))
         elif relative.startswith('docs/') and path.suffix=='.md':
             entries.append(dict(id=relative,kind='documentation',source=relative,url=url+relative))
-        elif relative.startswith('examples/') and path.suffix in ('.py','.yaml','.yml'):
-            entries.append(dict(id=relative,kind='example',source=relative,url=url+relative))
-        elif relative.startswith('trl/') and path.suffix=='.py':
-            for node in ast.parse((snapshot/relative).read_text()).body:
+        if relative.startswith(('examples/','trl/scripts/')) and path.suffix in ('.py','.yaml','.yml'):
+            entries.append(dict(id=relative,kind='example',source=relative,url=url+relative,
+                                runnable=has_script_entry(tree) if tree else False))
+        if relative.startswith('trl/') and tree is not None:
+            for node in tree.body:
                 if isinstance(node,ast.ClassDef) and node.name.endswith(('Trainer','Config')):
                     entries.append(dict(id=relative+':'+node.name,kind='trainer' if node.name.endswith('Trainer') else 'config',source=relative,name=node.name,url=url+relative))
                 elif isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef)) and not node.name.startswith('_'):
