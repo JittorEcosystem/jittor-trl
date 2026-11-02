@@ -22,3 +22,9 @@ The current official runner emits `host-execution`, even with a device probe. Su
 Native reference check: PyTorch 2.11.0+cpu with the pinned companion versions passed the 9 original TestPad nodes on CPU. The log-probs utility benchmark also completed a tiny 1×8×32, warmup=1, iterations=2 smoke. These verify reference entry points, not useful performance numbers or candidate support. The current reference summary and raw-result hash are in support/results.json.
 
 The support table groups official unit tests into one item. Browse the [original tests](../upstream/trl/tests) and [per-target records](../support/scope.json) for details; [execution results](../support/results.json) retain the recorded coverage.
+
+## Representative example configurations
+
+Select the scripts and configurations before running a task: exact model/checkpoint, input size, dtype, chip, target acceptance level and tolerances. Compare against the native reference under the same configuration. A smaller runnable model is a valid representative; a larger model that does not fit is not a failed run of the chosen configuration.
+
+Record passed, failed, blocked and unverified configurations separately, with the actual commands and evidence. Completing the selected configuration at its required acceptance level is sufficient for that scoped acceptance; running every script is not required. Keep other model, precision and hardware combinations unverified. The support table's partial coverage label does not invalidate a passing representative configuration. Runtime identity or node-only evidence still cannot replace the numerical or training checks required by the selected level.

@@ -32,6 +32,8 @@ Run `python tools/run_host_tests.py`; use [testing and reproduction commands](te
 
 Unit tests are one aggregate item; follow the link for nodes and execution scope. Selected passing nodes mean partial coverage, not a full-suite pass. Examples are grouped by task directory. Flat trainer scripts are grouped by training task, with model/environment variants retained in the source records.
 
+Example tasks are accepted against representative configurations selected before execution, not every script in the directory. Record the script, model, precision and chip. Unselected or hardware-unavailable configurations remain unverified and do not block acceptance of the selected configuration. Partial describes coverage, not failure of the representative configuration; results do not extend to other models or chips.
+
 | Item | CPU | CUDA | ROCm | Ascend |
 |---|---|---|---|---|
 | [Unit tests](testing.en.md) | Unverified | Unverified | Unverified | Unverified |
