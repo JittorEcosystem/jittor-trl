@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "package": "jittor-trl",
+  "module": "jittor_trl",
+  "version": "2.0.0.dev1",
+  "framework_source": {
+    "repository": "https://github.com/Jittor/jittor",
+    "commit": "0a23c2410cf3571e15200466b4caf4019f90d8cf",
+    "version": "2.0.2"
+  },
+  "upstream": {
+    "package": "trl",
+    "default_version": "0.29.1",
+    "admitted_versions": [
+      "0.29.1"
+    ]
+  },
+  "validation": {
+    "host": "controlled-fixture contracts",
+    "cpu_numerics": "unverified",
+    "cuda": "unverified",
+    "rocm": "unverified",
+    "ascend": "unverified"
+  },
+  "companions": {
+    "transformers": "4.56.2",
+    "accelerate": "1.10.1",
+    "datasets": "5.0.1",
+    "numpy": "2.2.6"
+  }
+}

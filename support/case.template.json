@@ -1,0 +1,25 @@
+{
+  "id": "official-utils",
+  "title": {
+    "zh": "\u5b98\u65b9\u8bad\u7ec3\u5de5\u5177\u7b97\u5b50",
+    "en": "Official training utility operations"
+  },
+  "official_paths": [
+    "tests/test_utils.py"
+  ],
+  "backends": {
+    "cpu": {
+      "status": "unverified"
+    },
+    "cuda": {
+      "status": "unverified"
+    },
+    "rocm": {
+      "status": "unverified"
+    },
+    "ascend": {
+      "status": "unverified"
+    }
+  },
+  "limitations": "Selected utility nodes do not establish trainer or training-loop acceptance."
+}

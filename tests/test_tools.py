@@ -1,0 +1,278 @@
+"""Negative gates for source integrity, evidence and synchronized measurement."""
+from contextlib import contextmanager
+import copy
+import hashlib
+import json
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import pytest
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'tools'))
+import _measure
+import _runtime
+import upstream_inventory
+import run_upstream_tests
+import support_matrix
+
+
+def test_snapshot_and_catalog_are_current():
+    lock,catalog=upstream_inventory.check()
+    assert lock['files'] and catalog['entries']
+    for nodes in json.loads((ROOT/'support/upstream-suites.json').read_text())['suites'].values():
+        run_upstream_tests.select_nodes(lock,'smoke',nodes)
+
+
+def test_changed_official_bytes_are_rejected(tmp_path,monkeypatch):
+    upstream=tmp_path/'upstream';snapshot=upstream/'fake';snapshot.mkdir(parents=True)
+    (snapshot/'test.py').write_text('modified')
+    (upstream/'lock.json').write_text(json.dumps({'snapshot':'fake','files':{'test.py':hashlib.sha256(b'original').hexdigest()}}))
+    monkeypatch.setattr(upstream_inventory,'ROOT',tmp_path)
+    with pytest.raises(ValueError,match='snapshot bytes'):
+        upstream_inventory.check()
+
+
+def test_static_registry_discovery_does_not_execute_upstream(tmp_path):
+    path=tmp_path/'trl/trainer.py';path.parent.mkdir()
+    path.write_text('class AlphaTrainer: pass\nclass AlphaConfig: pass\nraise RuntimeError("must not execute")\n')
+    catalog=upstream_inventory.derive(tmp_path,{'repository':'https://example.invalid/lib','commit':'a'*40,'files':{'trl/trainer.py':'unused'}})
+    assert {row['name'] for row in catalog['entries']}=={'AlphaTrainer','AlphaConfig'}
+
+
+def test_backend_identity_rejects_native_oracle_as_candidate():
+    class Var:pass
+    class Tensor:pass
+    native=SimpleNamespace(Tensor=Tensor)
+    candidate=SimpleNamespace(Tensor=type('Candidate',(Var,),{}))
+    jt=SimpleNamespace(Var=Var)
+    with pytest.raises(RuntimeError):_runtime.require_identity(native,'jittor',jt)
+    with pytest.raises(RuntimeError):_runtime.require_identity(candidate,'torch',jt)
+    _runtime.require_identity(candidate,'jittor',jt)
+    _runtime.require_identity(native,'torch',None)
+
+
+def test_jittor_cpu_measurement_flushes_lazy_work(monkeypatch):
+    events=[]
+    class Var:pass
+    jt=SimpleNamespace(Var=Var,sync_all=lambda:events.append('flush'))
+    monkeypatch.setitem(sys.modules,'jittor',jt)
+    _runtime.synchronize(SimpleNamespace(Tensor=Var),'cpu')
+    assert events==['flush']
+
+
+def test_measurement_counts_warmup_and_waits_after_each_step(monkeypatch):
+    events=[];clock=iter([0.,2.,4.,7.])
+    monkeypatch.setattr(_measure.time,'perf_counter',lambda:next(clock))
+    result=_measure.measure(lambda:events.append('step'),lambda:events.append('sync'),1,2)
+    assert result['latency_seconds']==[2.,3.] and result['total_seconds']==5.
+    assert events==['step','sync','sync','step','sync','sync','step','sync']
+    with pytest.raises(ValueError):_measure.measure(lambda:None,lambda:None,0,0)
+
+
+def test_runtime_context_sets_device_and_rejects_fallback(monkeypatch):
+    events=[];counts=iter([0,1])
+    class Var:pass
+    @contextmanager
+    def scope(**kwargs):
+        events.append(kwargs)
+        yield
+        events.append('closed')
+    jt=SimpleNamespace(Var=Var,runtime=SimpleNamespace(scope=scope),sync_all=lambda:None,
+                       core=SimpleNamespace(backend_fallback_count=lambda:next(counts)))
+    torch=SimpleNamespace(Tensor=Var)
+    monkeypatch.setitem(sys.modules,'jittor',jt);monkeypatch.setitem(sys.modules,'torch',torch)
+    monkeypatch.setattr(_runtime,'prepare',lambda *args:(torch,'cpu',{}))
+    with pytest.raises(RuntimeError,match='fallback occurred'):
+        with _runtime.runtime_context('jittor','cpu'):pass
+    assert events[0]=={'use_cuda':0,'backend_fallback':'error'}
+
+
+def test_unimplemented_device_is_rejected_before_import():
+    with pytest.raises(ValueError,match='CPU/CUDA'):
+        with _runtime.runtime_context('jittor','rocm'):pass
+
+
+def passing_record():
+    config=json.loads((ROOT/'compatibility.json').read_text())
+    lock=json.loads((ROOT/'upstream/lock.json').read_text())
+    case=json.loads((ROOT/'support/scope.json').read_text())['cases'][0]
+    node=case['official_paths'][0]+'::test_example'
+    record=dict(evidence_scope='node-device-verified',node_devices={node:'cpu'},backend='jittor',device='cpu',upstream_commit=lock['commit'],exit_code=0,
+                collection_errors=[],fallback_before=0,fallback_after=0,collected=[node],
+                versions={config['package']:config['version'],'jittor':config['framework_source']['version'],'jittor-compat':config['framework_source']['version']},tensor_device='cpu',hardware='test CPU',
+                runtime_files_sha256={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in (ROOT/config['module']).rglob('*.py')},
+                framework_source_commit=config['framework_source']['commit'],
+                upstream_files_sha256={p:h for p,h in lock['files'].items() if p.startswith('trl/')},
+                reports=[dict(nodeid=node,when=stage,outcome='passed',wasxfail=None) for stage in ('setup','call','teardown')])
+    record['versions'].update({config['upstream']['package']:config['upstream']['default_version'],**config['companions']})
+    return record,case,lock
+
+
+@pytest.mark.parametrize('fault',['skip','xfail','teardown','collect-only','fallback','device','source','version'])
+def test_incomplete_or_foreign_evidence_cannot_grant_support(fault):
+    record,case,lock=passing_record()
+    if fault=='skip':record['reports'][1]['outcome']='skipped'
+    elif fault=='xfail':record['reports'][1]['wasxfail']='expected'
+    elif fault=='teardown':record['reports'][2]['outcome']='failed'
+    elif fault=='collect-only':record['reports']=[]
+    elif fault=='fallback':record['fallback_after']=1
+    elif fault=='device':record['device']='cuda'
+    elif fault=='source':record['upstream_commit']='b'*40
+    elif fault=='version':record['versions']={}
+    with pytest.raises(ValueError):support_matrix.validate_evidence(record,case,'cpu',lock)
+
+
+def test_complete_evidence_is_bounded_to_executed_nodes():
+    record,case,lock=passing_record()
+    assert support_matrix.validate_evidence(record,case,'cpu',lock)==record['collected']
+
+
+def test_result_paths_cannot_overwrite_or_pollute_checkout(tmp_path):
+    path=tmp_path/'result.json';path.write_text('{}')
+    with pytest.raises(FileExistsError):_runtime.outside_output(path)
+    with pytest.raises(ValueError):_runtime.outside_output(ROOT/'result.json')
+
+
+def test_unknown_official_path_is_rejected():
+    lock=json.loads((ROOT/'upstream/lock.json').read_text())
+    with pytest.raises(ValueError):run_upstream_tests.select_nodes(lock,'smoke',['../tests/test_contracts.py'])
+
+
+def test_lazy_results_survive_until_synchronization():
+    import weakref
+    refs=[]
+    class Lazy:pass
+    def step():
+        result=Lazy();refs.append(weakref.ref(result));return result
+    def sync():
+        if refs and len(refs)>seen[0]:
+            assert refs[-1]() is not None
+            seen[0]=len(refs)
+    seen=[0]
+    _measure.measure(step,sync,2,3)
+    assert seen==[5] and all(ref() is None for ref in refs)
+
+@pytest.mark.parametrize('outcome,xfail',[('skipped',None),('passed','expected'),('failed',None)])
+def test_runner_rejects_all_skip_or_xfail(outcome,xfail):
+    assert not run_upstream_tests.has_passing_call([dict(when='setup',outcome='passed'),dict(when='call',outcome=outcome,wasxfail=xfail)])
+
+
+def test_missing_teardown_cannot_grant_support():
+    record,case,lock=passing_record();record['reports'].pop()
+    with pytest.raises(ValueError,match='teardown'):
+        support_matrix.validate_evidence(record,case,'cpu',lock)
+
+@pytest.mark.parametrize('fault',['placement','hardware','core-version','runtime-hash'])
+def test_device_source_and_framework_identity_are_bound(fault):
+    record,case,lock=passing_record()
+    if fault=='placement':record['tensor_device']='cuda:0'
+    elif fault=='hardware':record['hardware']=''
+    elif fault=='core-version':record['versions']['jittor']='wrong'
+    elif fault=='runtime-hash':record['runtime_files_sha256']={}
+    with pytest.raises(ValueError):support_matrix.validate_evidence(record,case,'cpu',lock)
+
+
+def test_official_capabilities_refresh_without_promoting_or_erasing():
+    import feature_inventory
+    _,catalog=upstream_inventory.check()
+    scope=json.loads((ROOT/'support/scope.json').read_text())
+    fresh=feature_inventory.refresh(scope,catalog)
+    assert fresh==scope and len(fresh['upstream_features'])>100
+    row=fresh['upstream_features'][0]
+    row['limitations']='Explicitly reviewed limitation'
+    row['backends']['cpu']={'status':'bounded_pass','run_id':'keep-me'}
+    updated=feature_inventory.refresh(fresh,catalog)
+    assert updated['upstream_features'][0]['backends']['cpu']['run_id']=='keep-me'
+    assert updated['upstream_features'][0]['limitations']==row['limitations']
+    fresh['upstream_features'].pop()
+    restored=feature_inventory.refresh(fresh,catalog)
+    assert all(c['status']=='unverified' for c in restored['upstream_features'][-1]['backends'].values())
+    assert restored!=fresh
+
+
+def test_disappearing_capability_needs_explicit_review():
+    import feature_inventory
+    _,catalog=upstream_inventory.check()
+    scope=json.loads((ROOT/'support/scope.json').read_text())
+    scope['upstream_features'].append(dict(id='upstream:removed'))
+    with pytest.raises(ValueError,match='disappeared'):
+        feature_inventory.refresh(scope,catalog)
+
+
+def test_official_capability_claim_uses_existing_evidence_gate():
+    scope=json.loads((ROOT/'support/scope.json').read_text())
+    results=json.loads((ROOT/'support/results.json').read_text())
+    lock,_=upstream_inventory.check()
+    scope['upstream_features'][0]['backends']['cpu']={'status':'bounded_pass','run_id':'invented'}
+    with pytest.raises(ValueError,match='execution record'):
+        support_matrix.validate(scope,results,lock)
+
+
+def test_generated_matrix_displays_capability_limitations():
+    scope=json.loads((ROOT/'support/scope.json').read_text())
+    results=json.loads((ROOT/'support/results.json').read_text())
+    lock,catalog=upstream_inventory.check()
+    scope['upstream_features'][0]['limitations']='requires explicit review'
+    for english in (False,True):
+        assert 'requires explicit review' in support_matrix.render(scope,results,lock,catalog,english)
+
+
+@pytest.mark.parametrize('field',['sources','discovery_ids'])
+def test_accepted_capability_source_changes_require_evidence_review(field):
+    import feature_inventory
+    _,catalog=upstream_inventory.check()
+    scope=json.loads((ROOT/'support/scope.json').read_text())
+    row=scope['upstream_features'][0]
+    row['backends']['cpu']={'status':'bounded_pass','run_id':'existing'}
+    row[field]=['previous source identity']
+    with pytest.raises(ValueError,match='Accepted capability sources changed'):
+        feature_inventory.refresh(scope,catalog)
+
+
+@pytest.mark.parametrize('status',['unsupported','partial','supported','invented'])
+def test_unknown_capability_status_cannot_render_as_unverified(status):
+    scope=json.loads((ROOT/'support/scope.json').read_text())
+    results=json.loads((ROOT/'support/results.json').read_text())
+    lock,_=upstream_inventory.check()
+    scope['upstream_features'][0]['backends']['cpu']={'status':status}
+    with pytest.raises(ValueError,match='invalid support status'):
+        support_matrix.validate(scope,results,lock)
+
+@pytest.mark.parametrize('fault',['source','version','companion'])
+def test_installed_upstream_identity_is_bound(fault):
+    record,case,lock=passing_record()
+    if fault=='source':record['upstream_files_sha256']={}
+    elif fault=='version':record['versions']['trl']='0.21.0'
+    else:record['versions']['transformers']='5.9.0'
+    with pytest.raises(ValueError):support_matrix.validate_evidence(record,case,'cpu',lock)
+
+
+def test_parent_probe_cannot_grant_official_device_support():
+    record,case,lock=passing_record()
+    record['evidence_scope']='host-execution'
+    with pytest.raises(ValueError,match='dedicated placement harness'):
+        support_matrix.validate_evidence(record,case,'cpu',lock)
+
+
+def test_missing_node_placement_cannot_grant_support():
+    record,case,lock=passing_record();record['node_devices']={}
+    with pytest.raises(ValueError,match='placement'):
+        support_matrix.validate_evidence(record,case,'cpu',lock)
+
+
+def test_cuda_cannot_be_backed_by_hip_build():
+    jt=SimpleNamespace(capability=SimpleNamespace(accelerator=lambda name:SimpleNamespace(evidence={'build_backend':'rocm'})))
+    with pytest.raises(RuntimeError,match='native CUDA build'):
+        _runtime.require_platform('jittor','cuda',jt)
+
+
+def test_payload_inventory_includes_extra_native_and_data_files(tmp_path):
+    package=tmp_path/'trl';package.mkdir()
+    (package/'__init__.py').write_text('')
+    before=_runtime.payload_hashes(package)
+    (package/'extra.so').write_bytes(b'extra');(package/'config.json').write_text('{}')
+    after=_runtime.payload_hashes(package)
+    assert set(after)-set(before)=={'trl/extra.so','trl/config.json'}
+    (package/'ghost.pyc').write_bytes(b'bytecode')
+    with pytest.raises(RuntimeError,match='sourceless'):_runtime.payload_hashes(package)

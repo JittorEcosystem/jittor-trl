@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "host": {
+    "passed": 45,
+    "skipped": 0
+  },
+  "official_runs": {},
+  "reference_checks": {
+    "kind": "native-reference-only",
+    "upstream_commit": "617406a4e69551c115c145114497999618d24f3c",
+    "backend": "torch",
+    "device": "cpu",
+    "hardware": "x86_64",
+    "versions": {
+      "trl": "0.29.1",
+      "torch": "2.11.0+cpu",
+      "transformers": "4.56.2",
+      "accelerate": "1.10.1",
+      "datasets": "5.0.1",
+      "numpy": "2.2.6"
+    },
+    "collected": [
+      "tests/test_utils.py::TestPad::test_pad_1_dim_left",
+      "tests/test_utils.py::TestPad::test_pad_1_dim_right",
+      "tests/test_utils.py::TestPad::test_pad_2_dim_left",
+      "tests/test_utils.py::TestPad::test_pad_2_dim_right",
+      "tests/test_utils.py::TestPad::test_pad_2_dim_right_multidim",
+      "tests/test_utils.py::TestPad::test_pad_to_multiple_of_1",
+      "tests/test_utils.py::TestPad::test_pad_to_multiple_of_2",
+      "tests/test_utils.py::TestPad::test_pad_to_multiple_of_side_left",
+      "tests/test_utils.py::TestPad::test_pad_to_multiple_of_no_extra_padding"
+    ],
+    "passed": 9,
+    "raw_sha256": "61fb259c5b85c6c5700105271e416c529ce75d4aa46075d898c94104b9aaf56f",
+    "grants_candidate_support": false
+  }
+}

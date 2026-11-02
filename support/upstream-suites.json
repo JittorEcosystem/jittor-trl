@@ -1,0 +1,16 @@
+{
+  "suites": {
+    "smoke": [
+      "tests/test_utils.py::TestPad"
+    ],
+    "sft": [
+      "tests/test_sft_trainer.py"
+    ],
+    "dpo": [
+      "tests/test_dpo_trainer.py"
+    ],
+    "grpo": [
+      "tests/test_grpo_trainer.py"
+    ]
+  }
+}

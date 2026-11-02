@@ -1,0 +1,14 @@
+# Support records
+
+[中文](README.md)
+
+scope.json holds official capabilities and the tool appendix; results.json holds current acceptance; upstream-suites.json selects original tests; case.template.json starts a scenario. Only real candidate evidence can grant listed-node success; reference and host tests cannot.
+
+```bash
+python tools/support_matrix.py --record "$STATE/device-acceptance.json" --case official-utils --device cpu --hardware HARDWARE_FROM_RECORD
+python tools/support_matrix.py --update
+```
+
+Hardware must equal the measured field and all source/version/node lifecycle checks must match. Registry/documentation rows need reviewed original test mappings before import. New rows start unverified; existing evidence/limitations remain. Disappearing entries require explicit review/removal; changed accepted sources block refresh. CI rejects missing rows and stale tables. Limitations are displayed. Keep raw logs outside the checkout; Git stores history.
+
+The current official runner emits `host-execution`, even with a device probe. Such records are deliberately rejected by support import on every device. A future dedicated acceptance harness must emit `node-device-verified` with `node_devices` proving actual placement for every claimed test; editing these fields by hand is not evidence. No such hardware acceptance has been performed.
