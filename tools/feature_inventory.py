@@ -1,3 +1,4 @@
+from pathlib import Path
 LIBRARY='trl'
 """Derive reviewable capability rows from hash-verified official inputs only."""
 import copy
@@ -42,12 +43,32 @@ def refresh(scope,catalog):
     result['upstream_features']=rows
     return result
 
+def example_groups(rows):
+    """Prefer task directories; merge flat trainer variants by public task."""
+    groups={}
+    families=('online_dpo','reward_modeling','sft','dpo','grpo','gspo','rloo','kto')
+    for row in rows:
+        source=row['sources'][0]
+        parts=source.split('/')
+        if source.startswith('examples/datasets/'):
+            task='examples/datasets'
+        elif source.startswith('examples/scripts/') and len(parts)>3:
+            task='/'.join(parts[:3])
+        else:
+            stem=Path(source).stem
+            family=next((name for name in families if stem==name or stem.startswith(name+'_')),stem)
+            if family=='reward_modeling':family='reward'
+            task=family
+        groups.setdefault(task,[]).append(row)
+    return sorted(groups.items())
+
+
 def sections(scope,lock,english):
     tests=[row for row in scope['upstream_features'] if row['group']=='tests']
     examples=[row for row in scope['upstream_features'] if row['group']=='examples']
     suffix='.en' if english else ''
     lines=['## '+('Support matrix' if english else '支持表'),'',
-           ('Unit tests are one aggregate item; follow the link for nodes and execution scope. Selected passing nodes mean partial coverage, not a full-suite pass. Examples remain individual items.' if english else '单测合并为一项，具体节点与执行范围见测试说明；选定节点通过只表示部分覆盖，不表示全套单测通过。example 逐项列出。'),'',
+           ('Unit tests are one aggregate item; follow the link for nodes and execution scope. Selected passing nodes mean partial coverage, not a full-suite pass. Examples are grouped by task directory. Flat trainer scripts are grouped by training task, with model/environment variants retained in the source records.' if english else '单测合并为一项，具体节点与执行范围见测试说明；选定节点通过只表示部分覆盖，不表示全套单测通过。example 按任务目录汇总；平铺的训练脚本按训练任务归组，模型与环境变体保留在源码记录中。'),'',
            '| '+('Item' if english else '项目')+' | CPU | CUDA | ROCm | Ascend |','|---|---|---|---|---|']
     cells=[]
     for device in BACKENDS:
@@ -55,15 +76,19 @@ def sections(scope,lock,english):
         cells.append(('Partial' if english else '部分') if passed else ('Unverified' if english else '未验证'))
     label='['+('Unit tests' if english else '单测')+'](testing'+suffix+'.md)'
     lines.append('| '+label+' | '+' | '.join(cells)+' |')
-    for row in examples:
-        source=row['sources'][0]
-        label='['+row['title']['en' if english else 'zh']+']('+lock['repository']+'/blob/'+lock['commit']+'/'+source+')'
-        if '/experimental/' in source:label+=' ('+('experimental' if english else '实验性')+')'
-        if row.get('limitations'):label+='<br>'+row['limitations'].replace('|','/').replace('\n',' ')
+    for task,rows in example_groups(examples):
+        # Directory groups link to their tree; flat task families prefer the
+        # official CLI entry, retaining all variant evidence in the source rows.
+        source=next((row['sources'][0] for row in rows if row['sources'][0].startswith('trl/scripts/')),rows[0]['sources'][0])
+        target=task if task.startswith('examples/') else source
+        kind='tree' if task.startswith('examples/') else 'blob'
+        label='['+task+']('+lock['repository']+'/'+kind+'/'+lock['commit']+'/'+target+')'
+        limits=sorted({row['limitations'] for row in rows if row.get('limitations')})
+        if limits:label+='<br>'+'; '.join(limits).replace('|','/').replace('\n',' ')
         cells=[]
         for device in BACKENDS:
-            claim=row['backends'][device]
-            cells.append(('Listed nodes only: ' if english else '仅列出节点：')+claim.get('hardware','') if claim['status']=='bounded_pass' else ('Unverified' if english else '未验证'))
+            passed=any(row['backends'][device]['status']=='bounded_pass' for row in rows)
+            cells.append(('Partial' if english else '部分') if passed else ('Unverified' if english else '未验证'))
         lines.append('| '+label+' | '+' | '.join(cells)+' |')
     lines.append('')
     return lines

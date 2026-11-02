@@ -347,3 +347,20 @@ def test_test_summary_does_not_promote_bounded_nodes(english):
         if row['group']=='tests':row['backends']['cpu']['status']='bounded_pass'
     text='\n'.join(feature_inventory.sections(scope,lock,english))
     assert '| '+label+(' | Partial | Unverified | Unverified | Unverified |' if english else ' | 部分 | 未验证 | 未验证 | 未验证 |') in text
+
+
+def test_examples_group_tasks_without_losing_script_variants():
+    import feature_inventory
+    scope=json.loads((ROOT/'support/scope.json').read_text())
+    rows=[row for row in scope['upstream_features'] if row['group']=='examples']
+    groups=dict(feature_inventory.example_groups(rows))
+    assert sum(map(len,groups.values()))==len(rows)
+    assert len(groups['sft'])>1
+    assert len(groups['dpo'])==2
+    assert len(groups['examples/scripts/openenv'])>1
+    assert 'examples/scripts' not in groups
+    lock,_=upstream_inventory.check()
+    text='\n'.join(feature_inventory.sections(scope,lock,False))
+    assert text.count('| [sft](')==1
+    assert '/tree/'+lock['commit']+'/examples/scripts/openenv)' in text
+    assert 'sft_vlm_gemma3.py)' not in text

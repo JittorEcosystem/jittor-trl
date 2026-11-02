@@ -4,7 +4,7 @@
 
 ## 单测与当前验收
 
-Host：52 项通过、0 项跳过。仅受控 fixtures、打包/导入边界与工具负向测试，不是数值或设备验收。
+Host：53 项通过、0 项跳过。仅受控 fixtures、打包/导入边界与工具负向测试，不是数值或设备验收。
 
 官方候选端记录：0 份；记录内节点执行数：0。计数保留每份记录的原始范围，不等于 L2/L3 验收。
 
@@ -30,66 +30,33 @@ Host：52 项通过、0 项跳过。仅受控 fixtures、打包/导入边界与�
 
 ## 支持表
 
-单测合并为一项，具体节点与执行范围见测试说明；选定节点通过只表示部分覆盖，不表示全套单测通过。example 逐项列出。
+单测合并为一项，具体节点与执行范围见测试说明；选定节点通过只表示部分覆盖，不表示全套单测通过。example 按任务目录汇总；平铺的训练脚本按训练任务归组，模型与环境变体保留在源码记录中。
 
 | 项目 | CPU | CUDA | ROCm | Ascend |
 |---|---|---|---|---|
 | [单测](testing.md) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [deepmath_103k — examples/datasets/deepmath_103k.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/deepmath_103k.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [hh-rlhf-helpful-base — examples/datasets/hh-rlhf-helpful-base.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/hh-rlhf-helpful-base.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [llava_instruct_mix — examples/datasets/llava_instruct_mix.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/llava_instruct_mix.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [lm-human-preferences-descriptiveness — examples/datasets/lm-human-preferences-descriptiveness.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/lm-human-preferences-descriptiveness.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [lm-human-preferences-sentiment — examples/datasets/lm-human-preferences-sentiment.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/lm-human-preferences-sentiment.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [math_shepherd — examples/datasets/math_shepherd.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/math_shepherd.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [prm800k — examples/datasets/prm800k.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/prm800k.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [rlaif-v — examples/datasets/rlaif-v.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/rlaif-v.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [tldr — examples/datasets/tldr.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/tldr.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [tldr_preference — examples/datasets/tldr_preference.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/tldr_preference.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [ultrafeedback-prompt — examples/datasets/ultrafeedback-prompt.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/ultrafeedback-prompt.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [ultrafeedback — examples/datasets/ultrafeedback.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/ultrafeedback.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [bco — examples/scripts/bco.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/bco.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [cpo — examples/scripts/cpo.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/cpo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [dpo_vlm — examples/scripts/dpo_vlm.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/dpo_vlm.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [judge_tldr — examples/scripts/evals/judge_tldr.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/evals/judge_tldr.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [gkd — examples/scripts/gkd.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/gkd.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [grpo_2048 — examples/scripts/grpo_2048.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/grpo_2048.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [grpo_agent — examples/scripts/grpo_agent.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/grpo_agent.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [grpo_vlm — examples/scripts/grpo_vlm.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/grpo_vlm.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [gspo — examples/scripts/gspo.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/gspo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [gspo_vlm — examples/scripts/gspo_vlm.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/gspo_vlm.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [kto — examples/scripts/kto.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/kto.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [mpo_vlm — examples/scripts/mpo_vlm.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/mpo_vlm.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [nash_md — examples/scripts/nash_md.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/nash_md.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [train_multi_environment — examples/scripts/nemo_gym/train_multi_environment.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/nemo_gym/train_multi_environment.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [online_dpo — examples/scripts/online_dpo.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/online_dpo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [online_dpo_vlm — examples/scripts/online_dpo_vlm.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/online_dpo_vlm.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [browsergym — examples/scripts/openenv/browsergym.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/browsergym.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [browsergym_llm — examples/scripts/openenv/browsergym_llm.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/browsergym_llm.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [catch — examples/scripts/openenv/catch.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/catch.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [echo — examples/scripts/openenv/echo.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/echo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [sudoku — examples/scripts/openenv/sudoku.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/sudoku.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [wordle — examples/scripts/openenv/wordle.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv/wordle.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [orpo — examples/scripts/orpo.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/orpo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [ppo — examples/scripts/ppo/ppo.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/ppo/ppo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [ppo_tldr — examples/scripts/ppo/ppo_tldr.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/ppo/ppo_tldr.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [prm — examples/scripts/prm.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/prm.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [reward_modeling — examples/scripts/reward_modeling.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/reward_modeling.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [rloo — examples/scripts/rloo.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/rloo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [rloo_vlm — examples/scripts/rloo_vlm.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/rloo_vlm.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [sft_gemma3 — examples/scripts/sft_gemma3.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_gemma3.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [sft_gpt_oss — examples/scripts/sft_gpt_oss.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_gpt_oss.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [sft_tiny_aya_tool_calling — examples/scripts/sft_tiny_aya_tool_calling.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_tiny_aya_tool_calling.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [sft_video_llm — examples/scripts/sft_video_llm.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_video_llm.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [sft_vlm — examples/scripts/sft_vlm.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_vlm.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [sft_vlm_gemma3 — examples/scripts/sft_vlm_gemma3.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_vlm_gemma3.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [xpo — examples/scripts/xpo.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/xpo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [dpo — trl/scripts/dpo.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/dpo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [env — trl/scripts/env.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/env.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [grpo — trl/scripts/grpo.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/grpo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [kto — trl/scripts/kto.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/kto.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [reward — trl/scripts/reward.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/reward.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [rloo — trl/scripts/rloo.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/rloo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [sft — trl/scripts/sft.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/sft.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [vllm_serve — trl/scripts/vllm_serve.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/vllm_serve.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [bco](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/bco.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [cpo](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/cpo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [dpo](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/dpo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [env](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/env.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [examples/datasets](https://github.com/huggingface/trl/tree/617406a4e69551c115c145114497999618d24f3c/examples/datasets) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [examples/scripts/evals](https://github.com/huggingface/trl/tree/617406a4e69551c115c145114497999618d24f3c/examples/scripts/evals) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [examples/scripts/nemo_gym](https://github.com/huggingface/trl/tree/617406a4e69551c115c145114497999618d24f3c/examples/scripts/nemo_gym) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [examples/scripts/openenv](https://github.com/huggingface/trl/tree/617406a4e69551c115c145114497999618d24f3c/examples/scripts/openenv) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [examples/scripts/ppo](https://github.com/huggingface/trl/tree/617406a4e69551c115c145114497999618d24f3c/examples/scripts/ppo) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [gkd](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/gkd.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [grpo](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/grpo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [gspo](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/gspo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [kto](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/kto.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [mpo_vlm](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/mpo_vlm.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [nash_md](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/nash_md.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [online_dpo](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/online_dpo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [orpo](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/orpo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [prm](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/prm.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [reward](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/reward.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [rloo](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/rloo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [sft](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/sft.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [vllm_serve](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/trl/scripts/vllm_serve.py) | 未验证 | 未验证 | 未验证 | 未验证 |
+| [xpo](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/xpo.py) | 未验证 | 未验证 | 未验证 | 未验证 |
 
 按[测试说明](testing.md)运行原始目标。以上是待执行的测试与示例，不是整库支持率。
