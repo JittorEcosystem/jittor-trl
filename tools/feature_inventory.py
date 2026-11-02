@@ -64,32 +64,5 @@ def example_groups(rows):
 
 
 def sections(scope,lock,english):
-    tests=[row for row in scope['upstream_features'] if row['group']=='tests']
-    examples=[row for row in scope['upstream_features'] if row['group']=='examples']
-    suffix='.en' if english else ''
-    lines=['## '+('Support matrix' if english else '支持表'),'',
-           ('Unit tests are one aggregate item; follow the link for nodes and execution scope. Selected passing nodes mean partial coverage, not a full-suite pass. Examples are grouped by task directory. Flat trainer scripts are grouped by training task, with model/environment variants retained in the source records.' if english else '单测合并为一项，具体节点与执行范围见测试说明；选定节点通过只表示部分覆盖，不表示全套单测通过。example 按任务目录汇总；平铺的训练脚本按训练任务归组，模型与环境变体保留在源码记录中。'),'',
-           ('Example tasks are accepted against representative configurations selected before execution, not every script in the directory. Record the script, model, precision and chip. Unselected or hardware-unavailable configurations remain unverified and do not block acceptance of the selected configuration. Partial describes coverage, not failure of the representative configuration; results do not extend to other models or chips.' if english else '示例任务按事先选定的代表配置验收，不要求目录下所有脚本都运行。记录实际脚本、模型、精度和芯片；未选配置或硬件不足的配置保留未验证，不阻塞已选配置验收。表中的“部分”描述覆盖范围，不等于代表配置验收失败，已测结果也不外推到其他模型或芯片。'),'',
-           '| '+('Item' if english else '项目')+' | CPU | CUDA | ROCm | Ascend |','|---|---|---|---|---|']
-    cells=[]
-    for device in BACKENDS:
-        passed=any(row['backends'][device]['status']=='bounded_pass' for row in tests)
-        cells.append(('Partial' if english else '部分') if passed else ('Unverified' if english else '未验证'))
-    label='['+('Unit tests' if english else '单测')+'](testing'+suffix+'.md)'
-    lines.append('| '+label+' | '+' | '.join(cells)+' |')
-    for task,rows in example_groups(examples):
-        # Directory groups link to their tree; flat task families prefer the
-        # official CLI entry, retaining all variant evidence in the source rows.
-        source=next((row['sources'][0] for row in rows if row['sources'][0].startswith('trl/scripts/')),rows[0]['sources'][0])
-        target=task if task.startswith('examples/') else source
-        kind='tree' if task.startswith('examples/') else 'blob'
-        label='['+task+']('+lock['repository']+'/'+kind+'/'+lock['commit']+'/'+target+')'
-        limits=sorted({row['limitations'] for row in rows if row.get('limitations')})
-        if limits:label+='<br>'+'; '.join(limits).replace('|','/').replace('\n',' ')
-        cells=[]
-        for device in BACKENDS:
-            passed=any(row['backends'][device]['status']=='bounded_pass' for row in rows)
-            cells.append(('Partial' if english else '部分') if passed else ('Unverified' if english else '未验证'))
-        lines.append('| '+label+' | '+' | '.join(cells)+' |')
-    lines.append('')
-    return lines
+    from validation_report import matrix
+    return matrix(scope,lock,english)

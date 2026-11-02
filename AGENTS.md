@@ -7,3 +7,5 @@
 - Host contracts do not establish numerical/device support; device claims need real execution.
 - Keep Chinese and English user documentation paired. Raw logs, caches and models stay outside this checkout.
 - Stage explicit task paths. Do not publish credentials.
+
+- Follow `support/README.md#validation-template`. Support/validation pages are generated together by `tools/support_matrix.py`; never hand-edit them or add dated narrative reports. Keep task names bilingual, anchors stable, and device states evidence-bound. Run the generation check and template regressions for edits.

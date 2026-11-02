@@ -215,7 +215,7 @@ def test_generated_matrix_displays_capability_limitations():
     lock,catalog=upstream_inventory.check()
     next(row for row in scope['upstream_features'] if row['group']=='examples')['limitations']='requires explicit review'
     for english in (False,True):
-        assert 'requires explicit review' in support_matrix.render(scope,results,lock,catalog,english)
+        assert 'requires explicit review' in support_matrix.validation_report.render(scope,results,lock,english)
 
 
 @pytest.mark.parametrize('field',['sources','discovery_ids'])
@@ -284,20 +284,16 @@ def test_matrix_starts_with_tests_and_defines_acceptance_depth(english):
     results=json.loads((ROOT/'support/results.json').read_text())
     lock,catalog=upstream_inventory.check()
     text=support_matrix.render(scope,results,lock,catalog,english)
-    first='Unit tests and current acceptance' if english else '单测与当前验收'
-    matrix='## Support matrix' if english else '## 支持表'
+    suffix='.en' if english else ''
     label='[Unit tests](testing.en.md)' if english else '[单测](testing.md)'
-    assert text.index(first)<text.index(matrix)<text.index(label)
+    assert '## ' not in text and 'L2' not in text
     assert text.count('| '+label+' |')==1
+    assert 'testing'+suffix+'.md#acceptance-criteria' in text
     assert '/tests/test_utils.py)' not in text
     assert text.index(label)<text.index('/trl/scripts/sft.py)')
-    assert 'Adapter' not in text
-    assert text.split('## ')[1].startswith(first)
+    criteria=(ROOT/('docs/testing'+suffix+'.md')).read_text()
     for required in ('L1','L2','L3','L4','atol/rtol','NaN/Inf','bounded_pass','fallback'):
-        assert required in text
-    assert ('all relevant input and parameter gradients' if english else '全部相关输入梯度与参数梯度') in text
-    assert ('does not mean unsupported' if english else '不等于不支持') in text
-    assert ('optimizer-state trajectories' if english else '优化器状态轨迹') in text
+        assert required in criteria
 
 
 def test_support_targets_exclude_internal_symbols_and_nonrunnable_examples():
@@ -341,12 +337,13 @@ def test_test_summary_does_not_promote_bounded_nodes(english):
     lock,_=upstream_inventory.check()
     label='[Unit tests](testing.en.md)' if english else '[单测](testing.md)'
     text='\n'.join(feature_inventory.sections(scope,lock,english))
-    assert '| '+label+(' | Unverified | Unverified | Unverified | Unverified |' if english else ' | 未验证 | 未验证 | 未验证 | 未验证 |') in text
+    assert ('[Unverified]' if english else '[未验证]') in text
+    assert 'validation'+('.en' if english else '')+'.md#unit-tests' in text
     scope=copy.deepcopy(scope)
     for row in scope['upstream_features']:
         if row['group']=='tests':row['backends']['cpu']['status']='bounded_pass'
     text='\n'.join(feature_inventory.sections(scope,lock,english))
-    assert '| '+label+(' | Partial | Unverified | Unverified | Unverified |' if english else ' | 部分 | 未验证 | 未验证 | 未验证 |') in text
+    assert ('[Partially verified]' if english else '[部分验证]') in text
 
 
 def test_examples_group_tasks_without_losing_script_variants():
@@ -361,6 +358,74 @@ def test_examples_group_tasks_without_losing_script_variants():
     assert 'examples/scripts' not in groups
     lock,_=upstream_inventory.check()
     text='\n'.join(feature_inventory.sections(scope,lock,False))
-    assert text.count('| [sft](')==1
+    assert text.count('| [监督微调（SFT）](')==1
     assert '/tree/'+lock['commit']+'/examples/scripts/openenv)' in text
     assert 'sft_vlm_gemma3.py)' not in text
+
+
+@pytest.mark.parametrize('english',[False,True])
+def test_generated_validation_links_and_reference_scope(english):
+    import re
+    scope=json.loads((ROOT/'support/scope.json').read_text())
+    results=json.loads((ROOT/'support/results.json').read_text())
+    lock,catalog=upstream_inventory.check()
+    report=support_matrix.validation_report
+    matrix=support_matrix.render(scope,results,lock,catalog,english)
+    ledger=report.render(scope,results,lock,english)
+    anchors=re.findall(r'<a id="([^"]+)"',ledger)
+    targets=re.findall(r'validation(?:\.en)?\.md#([^)]+)',matrix)
+    assert len(anchors)==len(set(anchors))
+    assert set(targets)<set(anchors)
+    assert len(targets)==4*len(report.tasks(scope,lock))
+    assert '9' in ledger and '2.11.0+cpu' in ledger
+    assert ('not candidate support' if english else '不授予候选端支持') in ledger
+    assert 'Partially verified' not in ledger and '部分验证' not in ledger
+    assert not re.search(r'\]\([^)]*\.json',matrix+ledger)
+
+
+@pytest.mark.parametrize('fault',['missing','extra','status'])
+def test_task_name_metadata_cannot_change_support(fault,tmp_path,monkeypatch):
+    report=support_matrix.validation_report
+    names=json.loads((ROOT/'support/tasks.json').read_text())
+    key=next(iter(names))
+    if fault=='missing':names.pop(key)
+    elif fault=='extra':names['invented']={'zh':'新项','en':'Invented'}
+    else:names[key]['status']='supported'
+    (tmp_path/'support').mkdir()
+    (tmp_path/'support/tasks.json').write_text(json.dumps(names))
+    monkeypatch.setattr(report,'ROOT',tmp_path)
+    scope=json.loads((ROOT/'support/scope.json').read_text());lock,_=upstream_inventory.check()
+    with pytest.raises(ValueError):report.tasks(scope,lock)
+
+
+def test_validation_does_not_hide_failed_or_planned_selection():
+    scope=json.loads((ROOT/'support/scope.json').read_text());lock,_=upstream_inventory.check()
+    row=next(r for r in scope['upstream_features'] if r['group']=='examples')
+    row['backends']['cuda']['selection']={'reason':'Small representative model'}
+    row['backends']['cuda']['run_id']='failure'
+    row['limitations']='Memory exhausted'
+    results={'official_runs':{'failure':{'backend':'jittor','device':'cuda','exit_code':1,'failed':1}}}
+    text=support_matrix.validation_report.render(scope,results,lock,True)
+    assert 'Small representative model' in text and 'Memory exhausted' in text
+    assert 'Failed run' in text and 'Partially verified' not in text
+
+
+def test_manual_validation_edit_is_rejected_by_generator(tmp_path,monkeypatch):
+    import shutil
+    for name in ('support','docs'):shutil.copytree(ROOT/name,tmp_path/name)
+    lock,catalog=upstream_inventory.check()
+    monkeypatch.setattr(support_matrix,'ROOT',tmp_path)
+    monkeypatch.setattr(support_matrix,'check',lambda:(lock,catalog))
+    monkeypatch.setattr(sys,'argv',['support_matrix.py'])
+    support_matrix.main()
+    path=tmp_path/'docs/validation.md';path.write_text(path.read_text()+'\nManual status change\n')
+    with pytest.raises(ValueError,match='validation page is stale'):support_matrix.main()
+
+
+def test_legacy_test_selection_remains_visible():
+    scope=json.loads((ROOT/'support/scope.json').read_text());lock,_=upstream_inventory.check()
+    case=copy.deepcopy(scope['upstream_features'][0]);case['id']='manual-selection'
+    case['backends']['cpu']['selection']={'reason':'Retain manually selected nodes'}
+    scope['cases']=[case]
+    ledger=support_matrix.validation_report.render(scope,{'official_runs':{}},lock,True)
+    assert 'Retain manually selected nodes' in ledger
