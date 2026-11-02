@@ -2,9 +2,39 @@
 
 [中文](support.md) · [English](support.en.md)
 
-Hardware acceptance requires real execution. Host fixture contracts and discovered features do not grant numerical support.
+## Unit tests and current acceptance
 
-Current official candidate runs: 0
+Host: 47 passed, 0 skipped. Controlled fixtures, package/import boundaries and tool negative tests only; no numerical or device acceptance.
+
+Official candidate records: 0; recorded node executions: 0. Counts retain each record’s original scope, not L2/L3 acceptance.
+
+Native reference only: 9 official nodes passed; this does not grant candidate support.
+
+Run `python tools/run_host_tests.py`; use [testing and reproduction commands](testing.en.md) for official executions and their limits.
+
+## Acceptance criteria and status meanings
+
+**Unverified** means matching evidence is absent or does not reach the required depth; it does not mean unsupported. **Failure** means an executed check violated its stated assertion. **Blocked** means a prerequisite prevented execution. **Not applicable** requires a scenario-specific reason (for example, no backward requirement for a pure inference claim). These definitions do not add achieved levels or new stored statuses.
+
+| Depth | Required evidence |
+|---|---|
+| Host | Tool, fixture, metadata and package contracts only; no numerical or device acceptance. |
+| L1: execution | The actual official API completes without errors on the claimed device. Import/collection alone is insufficient; successful execution does not establish numerical agreement. |
+| L2: numerical agreement | An independent native PyTorch reference uses the same upstream version, checkpoint, all parameters and buffers, inputs, seed, dtype and device. Compare forward outputs/logits/loss as applicable; metrics require outputs and accumulated state. Differentiable/training claims also compare all relevant input and parameter gradients, including matching None/zero/NaN/Inf semantics. Declare per-dtype atol/rtol; agreement need not be bitwise equality. Inference-only backward may be not applicable with a reason. |
+| L3: training | L2 plus multi-step loss, parameter and optimizer-state trajectories; include save/reload continuation wherever claimed. A single forward/backward or decreasing loss alone is insufficient. |
+| L4: performance | Correctness at the required depth plus realistic workload sizes, synchronized warm measurements, peak memory, independent baselines and declared acceptance thresholds. Merely recording timings is insufficient. |
+
+**Device placement and zero fallback are mandatory at every applicable level**, not a final badge. Compare CPU with native CPU; CUDA, ROCm and Ascend each need separate evidence on exact recorded hardware. A parent-process device probe cannot prove every node or subprocess placement. Host-only checks cannot claim any device level.
+
+`bounded_pass` means only the recorded nodes passed their official assertions. It is not automatically L2/L3, full model-family coverage or support for every configuration. Existing evidence keeps its original scope; the criteria above do not upgrade past results.
+
+## Adapter and tool contract checks
+
+These local scenarios are not the full upstream capability inventory.
+
+| Scenario | CPU | CUDA | ROCm | Ascend |
+|---|---|---|---|---|
+| Official training utility operations<br>Selected utility nodes do not establish trainer or training-loop acceptance. | Unverified | Unverified | Unverified | Unverified |
 
 ## Official capability inventory
 
@@ -462,24 +492,12 @@ Official registries (where available), guides and test modules are separate disc
 
 </details>
 
-## Adapter and tool contract appendix
-
-The local scenarios below are not the complete official capability inventory. Host fixtures do not establish device support.
-
-| Scenario | CPU | CUDA | ROCm | Ascend |
-|---|---|---|---|---|
-| Official training utility operations<br>Selected utility nodes do not establish trainer or training-loop acceptance. | Unverified | Unverified | Unverified | Unverified |
-
-## Host contracts
-
-45 passed; 0 skipped. Controlled fixtures, package/import boundaries and tool negative tests only.
-
-## Discovering feature breadth
+## Discovery and maintenance
 
 Pinned upstream discovery: config=26, documentation=59, example=62, function=156, test_module=38, trainer=24
 
-The [catalog](../upstream/catalog.json) is generated from original test paths, documentation and available static registry declarations. Entries overlap; they are neither collected pytest cases nor a support percentage. See [official tests](testing.en.md) for runnable selections.
+The [catalog](../upstream/catalog.json) contains overlapping source declarations, documents and test modules, not executed pytest nodes or a support percentage.
 
-CPU/CUDA execution tools are available; ROCm/Ascend execution is not implemented and remains unverified. Even CPU/CUDA availability is not evidence until a real run is recorded.
+CPU/CUDA execution tools exist; ROCm/Ascend runners are not implemented and remain unverified. Tool availability alone is not device acceptance.
 
-Maintain scope/results under [support](../support/README.en.md), then regenerate this page. Benchmarks are separate from correctness claims.
+Maintain scope/evidence under [support](../support/README.en.md), then regenerate this page. Performance claims need separate acceptance.

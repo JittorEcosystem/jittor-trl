@@ -68,6 +68,4 @@ def sections(scope,lock,english):
                 cells.append(('Listed nodes only: ' if english else '仅列出节点：')+claim.get('hardware','') if claim['status']=='bounded_pass' else ('Unverified' if english else '待验收'))
             lines.append('| '+label+' | '+' | '.join(cells)+' |')
         lines+=['','</details>','']
-    lines+=['## '+('Adapter and tool contract appendix' if english else 'Adapter 与工具契约附表'),'',
-            ('The local scenarios below are not the complete official capability inventory. Host fixtures do not establish device support.' if english else '以下本仓场景不是官方能力全集；host fixture 不授予设备支持。'),'']
     return lines

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "host": {
-    "passed": 45,
+    "passed": 47,
     "skipped": 0
   },
   "official_runs": {},

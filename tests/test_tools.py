@@ -276,3 +276,21 @@ def test_payload_inventory_includes_extra_native_and_data_files(tmp_path):
     assert set(after)-set(before)=={'trl/extra.so','trl/config.json'}
     (package/'ghost.pyc').write_bytes(b'bytecode')
     with pytest.raises(RuntimeError,match='sourceless'):_runtime.payload_hashes(package)
+
+
+@pytest.mark.parametrize('english',[False,True])
+def test_matrix_starts_with_tests_and_defines_acceptance_depth(english):
+    scope=json.loads((ROOT/'support/scope.json').read_text())
+    results=json.loads((ROOT/'support/results.json').read_text())
+    lock,catalog=upstream_inventory.check()
+    text=support_matrix.render(scope,results,lock,catalog,english)
+    first='Unit tests and current acceptance' if english else '单测与当前验收'
+    contracts='Adapter and tool contract checks' if english else 'Adapter 与工具契约检查'
+    inventory='Official capability inventory' if english else '官方能力范围'
+    assert text.index(first)<text.index(contracts)<text.index(inventory)
+    assert text.split('## ')[1].startswith(first)
+    for required in ('L1','L2','L3','L4','atol/rtol','NaN/Inf','bounded_pass','fallback'):
+        assert required in text
+    assert ('all relevant input and parameter gradients' if english else '全部相关输入梯度与参数梯度') in text
+    assert ('does not mean unsupported' if english else '不等于不支持') in text
+    assert ('optimizer-state trajectories' if english else '优化器状态轨迹') in text
