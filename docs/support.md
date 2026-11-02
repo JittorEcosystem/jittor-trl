@@ -4,7 +4,7 @@
 
 ## 单测与当前验收
 
-Host：50 项通过、0 项跳过。仅受控 fixtures、打包/导入边界与工具负向测试，不是数值或设备验收。
+Host：52 项通过、0 项跳过。仅受控 fixtures、打包/导入边界与工具负向测试，不是数值或设备验收。
 
 官方候选端记录：0 份；记录内节点执行数：0。计数保留每份记录的原始范围，不等于 L2/L3 验收。
 
@@ -28,57 +28,13 @@ Host：50 项通过、0 项跳过。仅受控 fixtures、打包/导入边界与�
 
 `bounded_pass` 只表示记录中的节点通过其官方断言，不自动代表 L2/L3、完整模型族或所有配置支持。旧证据保持原有范围，不因补充上述标准而升级。
 
-## 官方测试
+## 支持表
 
-38 个原始测试模块。每行是可选择的测试目标，不表示其中每个参数化节点或设备均已通过。
+单测合并为一项，具体节点与执行范围见测试说明；选定节点通过只表示部分覆盖，不表示全套单测通过。example 逐项列出。
 
-| 测试 / 示例及原始路径 | CPU | CUDA | ROCm | Ascend |
+| 项目 | CPU | CUDA | ROCm | Ascend |
 |---|---|---|---|---|
-| [test_distributed — tests/distributed/test_distributed.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/distributed/test_distributed.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_bco_trainer — tests/experimental/test_bco_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_bco_trainer.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_cpo_trainer — tests/experimental/test_cpo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_cpo_trainer.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_gkd_trainer — tests/experimental/test_gkd_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_gkd_trainer.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_gold_trainer — tests/experimental/test_gold_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_gold_trainer.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_grpo_with_replay_buffer_trainer — tests/experimental/test_grpo_with_replay_buffer_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_grpo_with_replay_buffer_trainer.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_gspo_token_trainer — tests/experimental/test_gspo_token_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_gspo_token_trainer.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_judges — tests/experimental/test_judges.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_judges.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_kto_trainer — tests/experimental/test_kto_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_kto_trainer.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_merge_model_callback — tests/experimental/test_merge_model_callback.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_merge_model_callback.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_minillm_trainer — tests/experimental/test_minillm_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_minillm_trainer.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_modeling_value_head — tests/experimental/test_modeling_value_head.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_modeling_value_head.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_nash_md_trainer — tests/experimental/test_nash_md_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_nash_md_trainer.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_online_dpo_trainer — tests/experimental/test_online_dpo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_online_dpo_trainer.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_orpo_trainer — tests/experimental/test_orpo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_orpo_trainer.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_ppo_trainer — tests/experimental/test_ppo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_ppo_trainer.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_prm_trainer — tests/experimental/test_prm_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_prm_trainer.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_utils — tests/experimental/test_utils.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_utils.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_winrate_callback — tests/experimental/test_winrate_callback.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_winrate_callback.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_xpo_trainer — tests/experimental/test_xpo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_xpo_trainer.py) (实验性) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_activation_offloading — tests/test_activation_offloading.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_activation_offloading.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_callbacks — tests/test_callbacks.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_callbacks.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_chat_template_utils — tests/test_chat_template_utils.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_chat_template_utils.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_cli — tests/test_cli.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_cli.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_cli_utils — tests/test_cli_utils.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_cli_utils.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_data_utils — tests/test_data_utils.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_data_utils.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_dpo_trainer — tests/test_dpo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_dpo_trainer.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_grpo_trainer — tests/test_grpo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_grpo_trainer.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_model_utils — tests/test_model_utils.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_model_utils.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_reward_trainer — tests/test_reward_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_reward_trainer.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_rewards — tests/test_rewards.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_rewards.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_rich_progress_callback — tests/test_rich_progress_callback.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_rich_progress_callback.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_rloo_trainer — tests/test_rloo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_rloo_trainer.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_sft_trainer — tests/test_sft_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_sft_trainer.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_skills — tests/test_skills.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_skills.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_skills_cli — tests/test_skills_cli.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_skills_cli.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_utils — tests/test_utils.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_utils.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-| [test_vllm_client_server — tests/test_vllm_client_server.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_vllm_client_server.py) | 未验证 | 未验证 | 未验证 | 未验证 |
-
-## 官方示例
-
-56 个带 main 入口或顶层训练调用的官方 Python 脚本，包含训练、数据准备与集成示例；依赖、本地资源与启动方式以原件为准。配置文件和辅助模块不单列为可运行验收项。
-
-| 测试 / 示例及原始路径 | CPU | CUDA | ROCm | Ascend |
-|---|---|---|---|---|
+| [单测](testing.md) | 未验证 | 未验证 | 未验证 | 未验证 |
 | [deepmath_103k — examples/datasets/deepmath_103k.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/deepmath_103k.py) | 未验证 | 未验证 | 未验证 | 未验证 |
 | [hh-rlhf-helpful-base — examples/datasets/hh-rlhf-helpful-base.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/hh-rlhf-helpful-base.py) | 未验证 | 未验证 | 未验证 | 未验证 |
 | [llava_instruct_mix — examples/datasets/llava_instruct_mix.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/llava_instruct_mix.py) | 未验证 | 未验证 | 未验证 | 未验证 |

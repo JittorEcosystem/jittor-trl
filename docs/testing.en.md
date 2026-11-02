@@ -20,3 +20,5 @@ All-skip/xfail or collection-only runs fail. Support import requires every node 
 The current official runner emits `host-execution`, even with a device probe. Such records are deliberately rejected by support import on every device. A future dedicated acceptance harness must emit `node-device-verified` with `node_devices` proving actual placement for every claimed test; editing these fields by hand is not evidence. No such hardware acceptance has been performed.
 
 Native reference check: PyTorch 2.11.0+cpu with the pinned companion versions passed the 9 original TestPad nodes on CPU. The log-probs utility benchmark also completed a tiny 1×8×32, warmup=1, iterations=2 smoke. These verify reference entry points, not useful performance numbers or candidate support. The current reference summary and raw-result hash are in support/results.json.
+
+The support table groups official unit tests into one item. Browse the [original tests](../upstream/trl/tests) and [per-target records](../support/scope.json) for details; [execution results](../support/results.json) retain the recorded coverage.

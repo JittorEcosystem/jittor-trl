@@ -9,6 +9,6 @@ python tools/support_matrix.py --record "$STATE/device-acceptance.json" --case o
 python tools/support_matrix.py --update
 ```
 
-Hardware must equal the measured field and all source/version/node lifecycle checks must match. Example targets need reviewed original test mappings before importing test evidence. New rows start unverified; existing evidence/limitations remain. Disappearing entries require explicit review/removal; changed accepted sources block refresh. CI rejects missing rows and stale tables. Limitations are displayed. Keep raw logs outside the checkout; Git stores history.
+Hardware must equal the measured field and all source/version/node lifecycle checks must match. Example targets need reviewed original test mappings before importing test evidence. New rows start unverified; existing evidence/limitations remain. Disappearing entries require explicit review/removal; changed accepted sources block refresh. CI rejects missing rows and stale tables. Example limitations appear in their rows; test limitations stay in the records while the support page summarizes unit tests in one row. Keep raw logs outside the checkout; Git stores history.
 
 The current official runner emits `host-execution`, even with a device probe. Such records are deliberately rejected by support import on every device. A future dedicated acceptance harness must emit `node-device-verified` with `node_devices` proving actual placement for every claimed test; editing these fields by hand is not evidence. No such hardware acceptance has been performed.

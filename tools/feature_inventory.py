@@ -43,25 +43,27 @@ def refresh(scope,catalog):
     return result
 
 def sections(scope,lock,english):
-    lines=[]
-    for group in ('tests','examples'):
-        rows=[row for row in scope['upstream_features'] if row['group']==group]
-        title=('Official tests' if english else '官方测试') if group=='tests' else ('Official examples' if english else '官方示例')
-        lines+=['## '+title,'']
-        if group=='tests':
-            lines += [(f'{len(rows)} original test modules. A row is a test target; it does not mean every parameterized node or device has passed.' if english else f'{len(rows)} 个原始测试模块。每行是可选择的测试目标，不表示其中每个参数化节点或设备均已通过。'),'']
-        else:
-            lines += [(f'{len(rows)} official Python scripts with a main entry point or top-level trainer execution. These include training, data preparation and integrations; dependencies, local assets and launch requirements follow their original sources. Configuration files and helpers are not standalone acceptance rows.' if english else f'{len(rows)} 个带 main 入口或顶层训练调用的官方 Python 脚本，包含训练、数据准备与集成示例；依赖、本地资源与启动方式以原件为准。配置文件和辅助模块不单列为可运行验收项。'),'']
-        lines += ['| '+('Test / example and original path' if english else '测试 / 示例及原始路径')+' | CPU | CUDA | ROCm | Ascend |','|---|---|---|---|---|']
-        for row in rows:
-            source=row['sources'][0]
-            label='['+row['title']['en' if english else 'zh']+']('+lock['repository']+'/blob/'+lock['commit']+'/'+source+')'
-            if '/experimental/' in source:label+=' ('+('experimental' if english else '实验性')+')'
-            if row.get('limitations'):label+='<br>'+row['limitations'].replace('|','/').replace('\n',' ')
-            cells=[]
-            for device in BACKENDS:
-                claim=row['backends'][device]
-                cells.append(('Listed nodes only: ' if english else '仅列出节点：')+claim.get('hardware','') if claim['status']=='bounded_pass' else ('Unverified' if english else '未验证'))
-            lines.append('| '+label+' | '+' | '.join(cells)+' |')
-        lines.append('')
+    tests=[row for row in scope['upstream_features'] if row['group']=='tests']
+    examples=[row for row in scope['upstream_features'] if row['group']=='examples']
+    suffix='.en' if english else ''
+    lines=['## '+('Support matrix' if english else '支持表'),'',
+           ('Unit tests are one aggregate item; follow the link for nodes and execution scope. Selected passing nodes mean partial coverage, not a full-suite pass. Examples remain individual items.' if english else '单测合并为一项，具体节点与执行范围见测试说明；选定节点通过只表示部分覆盖，不表示全套单测通过。example 逐项列出。'),'',
+           '| '+('Item' if english else '项目')+' | CPU | CUDA | ROCm | Ascend |','|---|---|---|---|---|']
+    cells=[]
+    for device in BACKENDS:
+        passed=any(row['backends'][device]['status']=='bounded_pass' for row in tests)
+        cells.append(('Partial' if english else '部分') if passed else ('Unverified' if english else '未验证'))
+    label='['+('Unit tests' if english else '单测')+'](testing'+suffix+'.md)'
+    lines.append('| '+label+' | '+' | '.join(cells)+' |')
+    for row in examples:
+        source=row['sources'][0]
+        label='['+row['title']['en' if english else 'zh']+']('+lock['repository']+'/blob/'+lock['commit']+'/'+source+')'
+        if '/experimental/' in source:label+=' ('+('experimental' if english else '实验性')+')'
+        if row.get('limitations'):label+='<br>'+row['limitations'].replace('|','/').replace('\n',' ')
+        cells=[]
+        for device in BACKENDS:
+            claim=row['backends'][device]
+            cells.append(('Listed nodes only: ' if english else '仅列出节点：')+claim.get('hardware','') if claim['status']=='bounded_pass' else ('Unverified' if english else '未验证'))
+        lines.append('| '+label+' | '+' | '.join(cells)+' |')
+    lines.append('')
     return lines

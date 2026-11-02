@@ -20,3 +20,5 @@ python tools/run_upstream_tests.py --backend torch --device cpu --suite smoke --
 当前官方 runner 只产生 `host-execution`，即使有设备探针也一样。这类记录在所有设备上均被支持导入拒绝。未来专用验收 harness 必须实际证明每个节点 placement，再产生 `node-device-verified` 和 `node_devices`；手工改字段不构成证据。目前尚无这样的硬件验收。
 
 原生参考实测：PyTorch 2.11.0+cpu 与固定配套版本在 CPU 上通过 9 个官方 TestPad 节点；log-probs 算子完成 1×8×32、预热 1 次、测量 2 次的微型入口检查。这些只证明原生入口可执行，不是有意义的性能数字或候选端支持。当前参考摘要与原始结果哈希保存在 support/results.json。
+
+支持表将官方单测合并为一项。详细范围见[原始测试](../upstream/trl/tests)和[逐目标记录](../support/scope.json)，实际执行范围保留在[结果记录](../support/results.json)中。

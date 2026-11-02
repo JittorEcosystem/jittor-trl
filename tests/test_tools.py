@@ -213,7 +213,7 @@ def test_generated_matrix_displays_capability_limitations():
     scope=json.loads((ROOT/'support/scope.json').read_text())
     results=json.loads((ROOT/'support/results.json').read_text())
     lock,catalog=upstream_inventory.check()
-    scope['upstream_features'][0]['limitations']='requires explicit review'
+    next(row for row in scope['upstream_features'] if row['group']=='examples')['limitations']='requires explicit review'
     for english in (False,True):
         assert 'requires explicit review' in support_matrix.render(scope,results,lock,catalog,english)
 
@@ -285,9 +285,12 @@ def test_matrix_starts_with_tests_and_defines_acceptance_depth(english):
     lock,catalog=upstream_inventory.check()
     text=support_matrix.render(scope,results,lock,catalog,english)
     first='Unit tests and current acceptance' if english else '单测与当前验收'
-    official_tests='Official tests' if english else '官方测试'
-    examples='Official examples' if english else '官方示例'
-    assert text.index(first)<text.index(official_tests)<text.index(examples)
+    matrix='## Support matrix' if english else '## 支持表'
+    label='[Unit tests](testing.en.md)' if english else '[单测](testing.md)'
+    assert text.index(first)<text.index(matrix)<text.index(label)
+    assert text.count('| '+label+' |')==1
+    assert '/tests/test_utils.py)' not in text
+    assert text.index(label)<text.index('/trl/scripts/sft.py)')
     assert 'Adapter' not in text
     assert text.split('## ')[1].startswith(first)
     for required in ('L1','L2','L3','L4','atol/rtol','NaN/Inf','bounded_pass','fallback'):
@@ -328,3 +331,19 @@ def test_utils_has_one_official_target_without_duplicate_contract_rows():
     targets={row['sources'][0] for row in scope['upstream_features']}
     assert {'trl/scripts/sft.py','trl/scripts/dpo.py'} <= targets
     assert not {'examples/scripts/sft.py','examples/scripts/dpo.py'} & targets
+
+
+@pytest.mark.parametrize('english',[False,True])
+def test_test_summary_does_not_promote_bounded_nodes(english):
+    import copy
+    import feature_inventory
+    scope=json.loads((ROOT/'support/scope.json').read_text())
+    lock,_=upstream_inventory.check()
+    label='[Unit tests](testing.en.md)' if english else '[单测](testing.md)'
+    text='\n'.join(feature_inventory.sections(scope,lock,english))
+    assert '| '+label+(' | Unverified | Unverified | Unverified | Unverified |' if english else ' | 未验证 | 未验证 | 未验证 | 未验证 |') in text
+    scope=copy.deepcopy(scope)
+    for row in scope['upstream_features']:
+        if row['group']=='tests':row['backends']['cpu']['status']='bounded_pass'
+    text='\n'.join(feature_inventory.sections(scope,lock,english))
+    assert '| '+label+(' | Partial | Unverified | Unverified | Unverified |' if english else ' | 部分 | 未验证 | 未验证 | 未验证 |') in text

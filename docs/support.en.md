@@ -4,7 +4,7 @@
 
 ## Unit tests and current acceptance
 
-Host: 50 passed, 0 skipped. Controlled fixtures, package/import boundaries and tool negative tests only; no numerical or device acceptance.
+Host: 52 passed, 0 skipped. Controlled fixtures, package/import boundaries and tool negative tests only; no numerical or device acceptance.
 
 Official candidate records: 0; recorded node executions: 0. Counts retain each record’s original scope, not L2/L3 acceptance.
 
@@ -28,57 +28,13 @@ Run `python tools/run_host_tests.py`; use [testing and reproduction commands](te
 
 `bounded_pass` means only the recorded nodes passed their official assertions. It is not automatically L2/L3, full model-family coverage or support for every configuration. Existing evidence keeps its original scope; the criteria above do not upgrade past results.
 
-## Official tests
+## Support matrix
 
-38 original test modules. A row is a test target; it does not mean every parameterized node or device has passed.
+Unit tests are one aggregate item; follow the link for nodes and execution scope. Selected passing nodes mean partial coverage, not a full-suite pass. Examples remain individual items.
 
-| Test / example and original path | CPU | CUDA | ROCm | Ascend |
+| Item | CPU | CUDA | ROCm | Ascend |
 |---|---|---|---|---|
-| [test_distributed — tests/distributed/test_distributed.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/distributed/test_distributed.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_bco_trainer — tests/experimental/test_bco_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_bco_trainer.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_cpo_trainer — tests/experimental/test_cpo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_cpo_trainer.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_gkd_trainer — tests/experimental/test_gkd_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_gkd_trainer.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_gold_trainer — tests/experimental/test_gold_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_gold_trainer.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_grpo_with_replay_buffer_trainer — tests/experimental/test_grpo_with_replay_buffer_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_grpo_with_replay_buffer_trainer.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_gspo_token_trainer — tests/experimental/test_gspo_token_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_gspo_token_trainer.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_judges — tests/experimental/test_judges.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_judges.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_kto_trainer — tests/experimental/test_kto_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_kto_trainer.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_merge_model_callback — tests/experimental/test_merge_model_callback.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_merge_model_callback.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_minillm_trainer — tests/experimental/test_minillm_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_minillm_trainer.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_modeling_value_head — tests/experimental/test_modeling_value_head.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_modeling_value_head.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_nash_md_trainer — tests/experimental/test_nash_md_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_nash_md_trainer.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_online_dpo_trainer — tests/experimental/test_online_dpo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_online_dpo_trainer.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_orpo_trainer — tests/experimental/test_orpo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_orpo_trainer.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_ppo_trainer — tests/experimental/test_ppo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_ppo_trainer.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_prm_trainer — tests/experimental/test_prm_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_prm_trainer.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_utils — tests/experimental/test_utils.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_utils.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_winrate_callback — tests/experimental/test_winrate_callback.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_winrate_callback.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_xpo_trainer — tests/experimental/test_xpo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/experimental/test_xpo_trainer.py) (experimental) | Unverified | Unverified | Unverified | Unverified |
-| [test_activation_offloading — tests/test_activation_offloading.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_activation_offloading.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_callbacks — tests/test_callbacks.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_callbacks.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_chat_template_utils — tests/test_chat_template_utils.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_chat_template_utils.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_cli — tests/test_cli.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_cli.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_cli_utils — tests/test_cli_utils.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_cli_utils.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_data_utils — tests/test_data_utils.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_data_utils.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_dpo_trainer — tests/test_dpo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_dpo_trainer.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_grpo_trainer — tests/test_grpo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_grpo_trainer.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_model_utils — tests/test_model_utils.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_model_utils.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_reward_trainer — tests/test_reward_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_reward_trainer.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_rewards — tests/test_rewards.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_rewards.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_rich_progress_callback — tests/test_rich_progress_callback.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_rich_progress_callback.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_rloo_trainer — tests/test_rloo_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_rloo_trainer.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_sft_trainer — tests/test_sft_trainer.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_sft_trainer.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_skills — tests/test_skills.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_skills.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_skills_cli — tests/test_skills_cli.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_skills_cli.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_utils — tests/test_utils.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_utils.py) | Unverified | Unverified | Unverified | Unverified |
-| [test_vllm_client_server — tests/test_vllm_client_server.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_vllm_client_server.py) | Unverified | Unverified | Unverified | Unverified |
-
-## Official examples
-
-56 official Python scripts with a main entry point or top-level trainer execution. These include training, data preparation and integrations; dependencies, local assets and launch requirements follow their original sources. Configuration files and helpers are not standalone acceptance rows.
-
-| Test / example and original path | CPU | CUDA | ROCm | Ascend |
-|---|---|---|---|---|
+| [Unit tests](testing.en.md) | Unverified | Unverified | Unverified | Unverified |
 | [deepmath_103k — examples/datasets/deepmath_103k.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/deepmath_103k.py) | Unverified | Unverified | Unverified | Unverified |
 | [hh-rlhf-helpful-base — examples/datasets/hh-rlhf-helpful-base.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/hh-rlhf-helpful-base.py) | Unverified | Unverified | Unverified | Unverified |
 | [llava_instruct_mix — examples/datasets/llava_instruct_mix.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/datasets/llava_instruct_mix.py) | Unverified | Unverified | Unverified | Unverified |
