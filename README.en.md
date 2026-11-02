@@ -14,7 +14,7 @@ Validate a pinned **TRL** release with **Jittor + jittor-compat**, retaining off
 | Jittor / jittor-compat | 2.0.2 |
 | jittor-trl | 2.0.0.dev1 |
 
-Candidate numerical/device acceptance remains pending. Tool checks and native reference runs do not establish Jittor support. See [feature and hardware support](docs/support.en.md).
+Candidate numerical/device acceptance remains pending. See [feature and hardware support](docs/support.en.md).
 
 ## Getting started
 

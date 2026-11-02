@@ -14,7 +14,7 @@
 | Jittor / jittor-compat | 2.0.2 |
 | jittor-trl | 2.0.0.dev1 |
 
-候选端数值与硬件验收仍待完成。工具检查与原生参考执行不授予 Jittor 支持；见[功能与芯片支持](docs/support.md)。
+候选端数值与硬件验收仍待完成。见[功能与芯片支持](docs/support.md)。
 
 ## 开始使用
 

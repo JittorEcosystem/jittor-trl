@@ -25,6 +25,6 @@ python examples/sft.py --model "${MODEL_DIR:-$STATE/models/model}" \
   --dataset "${DATASET_PATH:-$STATE/data/train.jsonl}" --output "$STATE/sft-run" --backend jittor
 ```
 
-CPU 为默认设备；CUDA 另需完整 SDK、`JT_BACKEND=cuda` 与 `--device cuda`。ROCm/Ascend 执行器暂未接入。不得将 CPU fallback 当作 GPU 通过。
+CPU 为默认设备；CUDA 另需完整 SDK、`JT_BACKEND=cuda` 与 `--device cuda`。ROCm/Ascend 执行器暂未接入。
 
 TRL 本版本可选 vLLM 要求 `>=0.10.2,<0.13.0`，与当前 jittor-vllm 的 0.29.0 不兼容；本仓不安装 vLLM，也不承诺 GRPO rollout。参见[官方教程](upstream-guide.md)、[支持范围](support.md)。

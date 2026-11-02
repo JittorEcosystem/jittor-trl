@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-`scope.json`：官方测试与可运行示例目标；`results.json`：当前验收；`upstream-suites.json`：原始测试选择；`case.template.json`：新增场景模板。只有真实候选端记录可以授予指定节点通过，原生参考和host测试不能。
+`scope.json`：官方测试与可运行示例目标；`results.json`：当前验收；`upstream-suites.json`：原始测试选择；`case.template.json`：新增场景模板。指定节点的通过状态须绑定真实候选端记录。
 
 ```bash
 python tools/support_matrix.py --record "$STATE/device-acceptance.json" --case official:test:tests/test_utils.py --device cpu --hardware HARDWARE_FROM_RECORD

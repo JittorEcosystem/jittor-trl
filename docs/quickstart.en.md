@@ -25,6 +25,6 @@ python examples/sft.py --model "${MODEL_DIR:-$STATE/models/model}" \
   --dataset "${DATASET_PATH:-$STATE/data/train.jsonl}" --output "$STATE/sft-run" --backend jittor
 ```
 
-CPU is the default. CUDA also requires the full SDK, `JT_BACKEND=cuda` and `--device cuda`. ROCm/Ascend runners are not implemented. CPU fallback cannot establish GPU support.
+CPU is the default. CUDA also requires the full SDK, `JT_BACKEND=cuda` and `--device cuda`. ROCm/Ascend runners are not implemented.
 
 This TRL release requires optional vLLM `>=0.10.2,<0.13.0`, incompatible with the current jittor-vllm 0.29.0 pin. This repository does not install vLLM or claim GRPO rollout support. See [official tutorials](upstream-guide.en.md) and [support](support.en.md).

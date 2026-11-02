@@ -2,7 +2,7 @@
 
 [中文](validation.md) · [English](validation.en.md)
 
-每项选择可运行的代表配置，不要求跑完所有脚本。未选变体保持未验证；host 检查和原生参考运行不授予 Jittor 设备支持。
+各任务的选定配置、设备结果和执行证据。
 
 [验收与复现](testing.md#acceptance-criteria) · [执行摘要](#execution-results) · [模板约定](../support/README.md#validation-template)
 
@@ -322,8 +322,8 @@
 
 | 记录 | 通过 | 失败 | 跳过 | 范围 |
 |---|---|---|---|---|
-| Host | 61 | 0 | 0 | 仅工具与 fixture 契约 |
-| 原生 PyTorch 参考 | 9 | 未记录 | 未记录 | 仅参考，不授予候选端支持 |
+| Host | 61 | 0 | 0 | 工具与 fixture 契约 |
+| 原生 PyTorch 参考 | 9 | 未记录 | 未记录 | 原生 CPU 基线 |
 
 Jittor 官方执行记录：0 份。
 

@@ -378,7 +378,7 @@ def test_generated_validation_links_and_reference_scope(english):
     assert set(targets)<set(anchors)
     assert len(targets)==4*len(report.tasks(scope,lock))
     assert '9' in ledger and '2.11.0+cpu' in ledger
-    assert ('not candidate support' if english else '不授予候选端支持') in ledger
+    assert ('Native CPU baseline' if english else '原生 CPU 基线') in ledger
     assert 'Partially verified' not in ledger and '部分验证' not in ledger
     assert not re.search(r'\]\([^)]*\.json',matrix+ledger)
 

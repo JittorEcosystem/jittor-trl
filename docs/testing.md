@@ -19,7 +19,7 @@ python tools/run_upstream_tests.py --backend torch --device cpu --suite smoke --
 
 当前官方 runner 只产生 `host-execution`，即使有设备探针也一样。这类记录在所有设备上均被支持导入拒绝。未来专用验收 harness 必须实际证明每个节点 placement，再产生 `node-device-verified` 和 `node_devices`；手工改字段不构成证据。目前尚无这样的硬件验收。
 
-原生参考实测：PyTorch 2.11.0+cpu 与固定配套版本在 CPU 上通过 9 个官方 TestPad 节点；log-probs 算子完成 1×8×32、预热 1 次、测量 2 次的微型入口检查。这些只证明原生入口可执行，不是有意义的性能数字或候选端支持。当前参考摘要与原始结果哈希保存在 support/results.json。
+原生参考实测：PyTorch 2.11.0+cpu 与固定配套版本在 CPU 上通过 9 个官方 TestPad 节点；log-probs 算子完成 1×8×32、预热 1 次、测量 2 次的微型入口检查。当前参考摘要与原始结果哈希保存在 support/results.json。
 
 支持表将官方单测合并为一项。详细范围见[原始测试](../upstream/trl/tests)和[验证明细](validation.md#unit-tests)，实际执行范围保留在[执行摘要](validation.md#execution-results)中。
 
@@ -33,7 +33,7 @@ python tools/run_upstream_tests.py --backend torch --device cpu --suite smoke --
 
 ## 验收标准与状态含义
 
-**未验证**表示没有匹配证据，或证据尚未达到所需深度，不等于不支持。**失败**表示实际执行违反了声明的断言；**阻塞**表示前置条件阻止执行；**不适用**必须写明场景理由（例如纯推理声明不要求反向）。这些定义不新增已达成等级或存储状态。
+**未验证**表示没有匹配证据，或证据尚未达到所需深度，不等于不支持。**失败**表示实际执行违反了声明的断言；**阻塞**表示前置条件阻止执行；**不适用**必须写明场景理由（例如纯推理声明不要求反向）。
 
 | 深度 | 所需证据 |
 |---|---|
@@ -45,4 +45,4 @@ python tools/run_upstream_tests.py --backend torch --device cpu --suite smoke --
 
 **真实设备 placement 与零 fallback 是各适用等级的共同要求**，不是最后才补的标签。CPU 对比原生 CPU；CUDA、ROCm、Ascend 分别绑定具体实测硬件。父进程探针不能证明每个测试节点或子进程的设备；host 检查不能获得设备等级。
 
-`bounded_pass` 只表示记录中的节点通过其官方断言，不自动代表 L2/L3、完整模型族或所有配置支持。旧证据保持原有范围，不因补充上述标准而升级。
+`bounded_pass` 只表示记录中的节点通过其官方断言，不自动代表 L2/L3、完整模型族或所有配置支持。

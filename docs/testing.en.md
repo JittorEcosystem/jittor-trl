@@ -11,7 +11,7 @@ python tools/run_upstream_tests.py --backend jittor --device cpu --suite smoke -
 python tools/run_upstream_tests.py --backend torch --device cpu --suite smoke --evidence "$STATE/official-oracle.json"
 ```
 
-The smoke suite selects original TestPad; sft/dpo/grpo select complete official trainer test files and may require cached models or optional dependencies. Full offline success is not promised. Original pytest node IDs can follow the options. Assertions and fixtures remain unchanged. The runner verifies the installed TRL complete Python file inventory and hashes, then copies only tests/configuration into an external temporary tree. It never imports TRL from the snapshot. Inherited pytest plugins/addopts are cleared; the upstream datadir plugin is explicitly enabled.
+The smoke suite selects original TestPad; sft/dpo/grpo select complete official trainer test files and may require cached models or optional dependencies. Original pytest node IDs can follow the options. Assertions and fixtures remain unchanged. The runner verifies the installed TRL complete Python file inventory and hashes, then copies only tests/configuration into an external temporary tree. It never imports TRL from the snapshot. Inherited pytest plugins/addopts are cleared; the upstream datadir plugin is explicitly enabled.
 
 All-skip/xfail or collection-only runs fail. Support import requires every node to pass setup/call/teardown, matching sources/versions/device/hardware and zero fallback delta. A parent probe cannot establish placement for every test/subprocess; review each node. Official assertion success is not automatically L2 parity or L3 training acceptance: independent native reference execution and identical input/parameter comparison specifications are required.
 
@@ -19,7 +19,7 @@ All-skip/xfail or collection-only runs fail. Support import requires every node 
 
 The current official runner emits `host-execution`, even with a device probe. Such records are deliberately rejected by support import on every device. A future dedicated acceptance harness must emit `node-device-verified` with `node_devices` proving actual placement for every claimed test; editing these fields by hand is not evidence. No such hardware acceptance has been performed.
 
-Native reference check: PyTorch 2.11.0+cpu with the pinned companion versions passed the 9 original TestPad nodes on CPU. The log-probs utility benchmark also completed a tiny 1×8×32, warmup=1, iterations=2 smoke. These verify reference entry points, not useful performance numbers or candidate support. The current reference summary and raw-result hash are in support/results.json.
+Native reference check: PyTorch 2.11.0+cpu with the pinned companion versions passed the 9 original TestPad nodes on CPU. The log-probs utility benchmark also completed a tiny 1×8×32, warmup=1, iterations=2 smoke. The current reference summary and raw-result hash are in support/results.json.
 
 The support table groups official unit tests into one item. Browse the [original tests](../upstream/trl/tests) and [validation details](validation.en.md#unit-tests) for details; [execution summary](validation.en.md#execution-results) retain the recorded coverage.
 
@@ -33,7 +33,7 @@ Record passed, failed, blocked and unverified configurations separately, with th
 
 ## Acceptance criteria and status meanings
 
-**Unverified** means matching evidence is absent or does not reach the required depth; it does not mean unsupported. **Failure** means an executed check violated its stated assertion. **Blocked** means a prerequisite prevented execution. **Not applicable** requires a scenario-specific reason (for example, no backward requirement for a pure inference claim). These definitions do not add achieved levels or new stored statuses.
+**Unverified** means matching evidence is absent or does not reach the required depth; it does not mean unsupported. **Failure** means an executed check violated its stated assertion. **Blocked** means a prerequisite prevented execution. **Not applicable** requires a scenario-specific reason (for example, no backward requirement for a pure inference claim).
 
 | Depth | Required evidence |
 |---|---|
@@ -45,4 +45,4 @@ Record passed, failed, blocked and unverified configurations separately, with th
 
 **Device placement and zero fallback are mandatory at every applicable level**, not a final badge. Compare CPU with native CPU; CUDA, ROCm and Ascend each need separate evidence on exact recorded hardware. A parent-process device probe cannot prove every node or subprocess placement. Host-only checks cannot claim any device level.
 
-`bounded_pass` means only the recorded nodes passed their official assertions. It is not automatically L2/L3, full model-family coverage or support for every configuration. Existing evidence keeps its original scope; the criteria above do not upgrade past results.
+`bounded_pass` means only the recorded nodes passed their official assertions. It is not automatically L2/L3, full model-family coverage or support for every configuration.

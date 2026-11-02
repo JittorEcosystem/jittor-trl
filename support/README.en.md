@@ -2,7 +2,7 @@
 
 [中文](README.md)
 
-scope.json holds official tests and runnable example targets; results.json holds current acceptance; upstream-suites.json selects original tests; case.template.json starts a scenario. Only real candidate evidence can grant listed-node success; reference and host tests cannot.
+scope.json holds official tests and runnable example targets; results.json holds current acceptance; upstream-suites.json selects original tests; case.template.json starts a scenario. Listed-node success requires matching candidate execution evidence.
 
 ```bash
 python tools/support_matrix.py --record "$STATE/device-acceptance.json" --case official:test:tests/test_utils.py --device cpu --hardware HARDWARE_FROM_RECORD

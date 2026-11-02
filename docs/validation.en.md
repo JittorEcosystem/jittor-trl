@@ -2,7 +2,7 @@
 
 [中文](validation.md) · [English](validation.en.md)
 
-Choose representative runnable configurations, not every script. Unselected variants stay unverified. Host checks and native-reference runs do not grant Jittor device support.
+Selected configurations, device results and execution evidence for each task.
 
 [Acceptance and reproduction](testing.en.md#acceptance-criteria) · [Execution summary](#execution-results) · [Template rules](../support/README.en.md#validation-template)
 
@@ -322,8 +322,8 @@ Choose representative runnable configurations, not every script. Unselected vari
 
 | Record | Passed | Failed | Skipped | Scope |
 |---|---|---|---|---|
-| Host | 61 | 0 | 0 | Tool and fixture contracts only |
-| Native PyTorch reference | 9 | Not recorded | Not recorded | Reference only; not candidate support |
+| Host | 61 | 0 | 0 | Tool and fixture contracts |
+| Native PyTorch reference | 9 | Not recorded | Not recorded | Native CPU baseline |
 
 Jittor official execution records: 0.
 

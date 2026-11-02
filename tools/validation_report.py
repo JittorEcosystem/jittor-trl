@@ -83,8 +83,8 @@ def render(scope, results, lock, english=False):
     if len(set(run_anchors)) != len(run_anchors):raise ValueError('execution anchors collide')
     lines = ['# '+('Validation records' if english else '验证记录'), '',
              '[中文](validation.md) · [English](validation.en.md)', '',
-             ('Choose representative runnable configurations, not every script. Unselected variants stay unverified. Host checks and native-reference runs do not grant Jittor device support.' if english else
-              '每项选择可运行的代表配置，不要求跑完所有脚本。未选变体保持未验证；host 检查和原生参考运行不授予 Jittor 设备支持。'), '',
+             ('Selected configurations, device results and execution evidence for each task.' if english else
+              '各任务的选定配置、设备结果和执行证据。'), '',
              ('[Acceptance and reproduction](testing.en.md#acceptance-criteria) · [Execution summary](#execution-results) · [Template rules](../support/README.en.md#validation-template)' if english else
               '[验收与复现](testing.md#acceptance-criteria) · [执行摘要](#execution-results) · [模板约定](../support/README.md#validation-template)'), '']
     for task in tasks(scope, lock):
@@ -114,10 +114,10 @@ def render(scope, results, lock, english=False):
     lines += ['<a id="execution-results"></a>', '', '## '+('Execution summary' if english else '执行摘要'), '',
               '| '+('Record | Passed | Failed | Skipped | Scope' if english else '记录 | 通过 | 失败 | 跳过 | 范围')+' |', '|---|---|---|---|---|']
     host = results.get('host',{})
-    lines.append('| Host | '+str(host.get('passed',missing))+' | '+str(host.get('failed',missing))+' | '+str(host.get('skipped',missing))+' | '+('Tool and fixture contracts only' if english else '仅工具与 fixture 契约')+' |')
+    lines.append('| Host | '+str(host.get('passed',missing))+' | '+str(host.get('failed',missing))+' | '+str(host.get('skipped',missing))+' | '+('Tool and fixture contracts' if english else '工具与 fixture 契约')+' |')
     ref = results.get('reference_checks')
     if ref:
-        lines.append('| '+('Native PyTorch reference' if english else '原生 PyTorch 参考')+' | '+str(ref.get('passed',missing))+' | '+str(ref.get('failed',missing))+' | '+str(ref.get('skipped',missing))+' | '+('Reference only; not candidate support' if english else '仅参考，不授予候选端支持')+' |')
+        lines.append('| '+('Native PyTorch reference' if english else '原生 PyTorch 参考')+' | '+str(ref.get('passed',missing))+' | '+str(ref.get('failed',missing))+' | '+str(ref.get('skipped',missing))+' | '+('Native CPU baseline' if english else '原生 CPU 基线')+' |')
     lines += ['', (f'Jittor official execution records: {len(runs)}.' if english else f'Jittor 官方执行记录：{len(runs)} 份。'), '']
     all_runs = [('reference',ref)] if ref else []
     all_runs += list(runs.items())
