@@ -12,7 +12,7 @@ def discover(catalog):
         source=entry['source']
         if entry['kind']=='test_module':
             group='tests';kind='test';paths=[source]
-        elif entry['kind']=='example' and entry.get('runnable') and source.endswith('.py'):
+        elif entry['kind']=='example' and entry.get('runnable') and source.endswith(('.py','.sh','.ipynb')):
             group='examples';kind='example';paths=[]
         else:continue
         name=source.rsplit('/',1)[-1].removesuffix('.py')

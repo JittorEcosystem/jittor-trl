@@ -15,3 +15,5 @@ python tools/check_package.py "$STATE/dist"
 ```
 
 The wheel contains only version identity; the sdist includes docs/originals/tools. Clone the repository to use the tools. CI does not run JIT or download models.
+
+Discovery includes executable Python entries, shell launchers and code-bearing notebooks. Keep notebook and launcher variants grouped under their official task directory; comment-only relocation stubs are excluded.

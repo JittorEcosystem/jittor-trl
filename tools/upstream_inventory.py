@@ -3,6 +3,7 @@ import argparse
 import ast
 import hashlib
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +24,15 @@ def has_script_entry(tree):
     return False
 
 
+def runnable_example(path):
+    if path.suffix=='.py':return has_script_entry(ast.parse(path.read_text()))
+    if path.suffix=='.ipynb':
+        notebook=json.loads(path.read_text())
+        return any(cell.get('cell_type')=='code' and ''.join(cell.get('source',[])).strip() for cell in notebook.get('cells',[]))
+    if path.suffix=='.sh':return bool(re.search(r'(?m)^\s*(?:exec\s+)?(?:srun|python[0-9.]*|torchrun|accelerate|bash|sh)\s+',path.read_text()))
+    return False
+
+
 def derive(snapshot, lock):
     entries=[];url=lock['repository']+'/blob/'+lock['commit']+'/'
     for relative in sorted(lock['files']):
@@ -32,9 +42,9 @@ def derive(snapshot, lock):
             entries.append(dict(id=relative,kind='test_module',source=relative,url=url+relative))
         elif relative.startswith('docs/') and path.suffix=='.md':
             entries.append(dict(id=relative,kind='documentation',source=relative,url=url+relative))
-        if relative.startswith(('examples/','trl/scripts/')) and path.suffix in ('.py','.yaml','.yml'):
+        if relative.startswith(('examples/','trl/scripts/')) and path.suffix in ('.py','.sh','.ipynb','.yaml','.yml'):
             entries.append(dict(id=relative,kind='example',source=relative,url=url+relative,
-                                runnable=has_script_entry(tree) if tree else False))
+                                runnable=runnable_example(snapshot/relative)))
         if relative.startswith('trl/') and tree is not None:
             for node in tree.body:
                 if isinstance(node,ast.ClassDef) and node.name.endswith(('Trainer','Config')):

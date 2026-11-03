@@ -30,6 +30,19 @@ Selected configurations, device results and execution evidence for each task.
 | AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
 | Ascend | No selection recorded | Unverified | — | Unselected configurations |
 
+<a id="examples-notebooks"></a>
+
+## Fine-tuning and reinforcement-learning notebooks
+
+[Official examples](https://github.com/huggingface/trl/tree/617406a4e69551c115c145114497999618d24f3c/examples/notebooks)
+
+| Device | Selected scope | Result | Evidence | Not covered |
+|---|---|---|---|---|
+| CPU | No selection recorded | Unverified | — | Unselected configurations |
+| NVIDIA / CUDA | No selection recorded | Unverified | — | Unselected configurations |
+| AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
+| Ascend | No selection recorded | Unverified | — | Unselected configurations |
+
 <a id="examples-scripts"></a>
 
 ## Preference optimization, distillation and fine-tuning

@@ -1594,6 +1594,366 @@
         }
       },
       "limitations": "",
+      "id": "official:example:examples/notebooks/grpo_agent.ipynb",
+      "group": "examples",
+      "title": {
+        "zh": "grpo_agent.ipynb — examples/notebooks/grpo_agent.ipynb",
+        "en": "grpo_agent.ipynb — examples/notebooks/grpo_agent.ipynb"
+      },
+      "sources": [
+        "examples/notebooks/grpo_agent.ipynb"
+      ],
+      "discovery_ids": [
+        "examples/notebooks/grpo_agent.ipynb"
+      ],
+      "official_paths": []
+    },
+    {
+      "backends": {
+        "cpu": {
+          "status": "unverified"
+        },
+        "cuda": {
+          "status": "unverified"
+        },
+        "rocm": {
+          "status": "unverified"
+        },
+        "ascend": {
+          "status": "unverified"
+        }
+      },
+      "limitations": "",
+      "id": "official:example:examples/notebooks/grpo_functiongemma_browsergym_openenv.ipynb",
+      "group": "examples",
+      "title": {
+        "zh": "grpo_functiongemma_browsergym_openenv.ipynb — examples/notebooks/grpo_functiongemma_browsergym_openenv.ipynb",
+        "en": "grpo_functiongemma_browsergym_openenv.ipynb — examples/notebooks/grpo_functiongemma_browsergym_openenv.ipynb"
+      },
+      "sources": [
+        "examples/notebooks/grpo_functiongemma_browsergym_openenv.ipynb"
+      ],
+      "discovery_ids": [
+        "examples/notebooks/grpo_functiongemma_browsergym_openenv.ipynb"
+      ],
+      "official_paths": []
+    },
+    {
+      "backends": {
+        "cpu": {
+          "status": "unverified"
+        },
+        "cuda": {
+          "status": "unverified"
+        },
+        "rocm": {
+          "status": "unverified"
+        },
+        "ascend": {
+          "status": "unverified"
+        }
+      },
+      "limitations": "",
+      "id": "official:example:examples/notebooks/grpo_ministral3_vl.ipynb",
+      "group": "examples",
+      "title": {
+        "zh": "grpo_ministral3_vl.ipynb — examples/notebooks/grpo_ministral3_vl.ipynb",
+        "en": "grpo_ministral3_vl.ipynb — examples/notebooks/grpo_ministral3_vl.ipynb"
+      },
+      "sources": [
+        "examples/notebooks/grpo_ministral3_vl.ipynb"
+      ],
+      "discovery_ids": [
+        "examples/notebooks/grpo_ministral3_vl.ipynb"
+      ],
+      "official_paths": []
+    },
+    {
+      "backends": {
+        "cpu": {
+          "status": "unverified"
+        },
+        "cuda": {
+          "status": "unverified"
+        },
+        "rocm": {
+          "status": "unverified"
+        },
+        "ascend": {
+          "status": "unverified"
+        }
+      },
+      "limitations": "",
+      "id": "official:example:examples/notebooks/grpo_qwen3_vl.ipynb",
+      "group": "examples",
+      "title": {
+        "zh": "grpo_qwen3_vl.ipynb — examples/notebooks/grpo_qwen3_vl.ipynb",
+        "en": "grpo_qwen3_vl.ipynb — examples/notebooks/grpo_qwen3_vl.ipynb"
+      },
+      "sources": [
+        "examples/notebooks/grpo_qwen3_vl.ipynb"
+      ],
+      "discovery_ids": [
+        "examples/notebooks/grpo_qwen3_vl.ipynb"
+      ],
+      "official_paths": []
+    },
+    {
+      "backends": {
+        "cpu": {
+          "status": "unverified"
+        },
+        "cuda": {
+          "status": "unverified"
+        },
+        "rocm": {
+          "status": "unverified"
+        },
+        "ascend": {
+          "status": "unverified"
+        }
+      },
+      "limitations": "",
+      "id": "official:example:examples/notebooks/grpo_rnj_1_instruct.ipynb",
+      "group": "examples",
+      "title": {
+        "zh": "grpo_rnj_1_instruct.ipynb — examples/notebooks/grpo_rnj_1_instruct.ipynb",
+        "en": "grpo_rnj_1_instruct.ipynb — examples/notebooks/grpo_rnj_1_instruct.ipynb"
+      },
+      "sources": [
+        "examples/notebooks/grpo_rnj_1_instruct.ipynb"
+      ],
+      "discovery_ids": [
+        "examples/notebooks/grpo_rnj_1_instruct.ipynb"
+      ],
+      "official_paths": []
+    },
+    {
+      "backends": {
+        "cpu": {
+          "status": "unverified"
+        },
+        "cuda": {
+          "status": "unverified"
+        },
+        "rocm": {
+          "status": "unverified"
+        },
+        "ascend": {
+          "status": "unverified"
+        }
+      },
+      "limitations": "",
+      "id": "official:example:examples/notebooks/grpo_trl_lora_qlora.ipynb",
+      "group": "examples",
+      "title": {
+        "zh": "grpo_trl_lora_qlora.ipynb — examples/notebooks/grpo_trl_lora_qlora.ipynb",
+        "en": "grpo_trl_lora_qlora.ipynb — examples/notebooks/grpo_trl_lora_qlora.ipynb"
+      },
+      "sources": [
+        "examples/notebooks/grpo_trl_lora_qlora.ipynb"
+      ],
+      "discovery_ids": [
+        "examples/notebooks/grpo_trl_lora_qlora.ipynb"
+      ],
+      "official_paths": []
+    },
+    {
+      "backends": {
+        "cpu": {
+          "status": "unverified"
+        },
+        "cuda": {
+          "status": "unverified"
+        },
+        "rocm": {
+          "status": "unverified"
+        },
+        "ascend": {
+          "status": "unverified"
+        }
+      },
+      "limitations": "",
+      "id": "official:example:examples/notebooks/openenv_sudoku_grpo.ipynb",
+      "group": "examples",
+      "title": {
+        "zh": "openenv_sudoku_grpo.ipynb — examples/notebooks/openenv_sudoku_grpo.ipynb",
+        "en": "openenv_sudoku_grpo.ipynb — examples/notebooks/openenv_sudoku_grpo.ipynb"
+      },
+      "sources": [
+        "examples/notebooks/openenv_sudoku_grpo.ipynb"
+      ],
+      "discovery_ids": [
+        "examples/notebooks/openenv_sudoku_grpo.ipynb"
+      ],
+      "official_paths": []
+    },
+    {
+      "backends": {
+        "cpu": {
+          "status": "unverified"
+        },
+        "cuda": {
+          "status": "unverified"
+        },
+        "rocm": {
+          "status": "unverified"
+        },
+        "ascend": {
+          "status": "unverified"
+        }
+      },
+      "limitations": "",
+      "id": "official:example:examples/notebooks/openenv_wordle_grpo.ipynb",
+      "group": "examples",
+      "title": {
+        "zh": "openenv_wordle_grpo.ipynb — examples/notebooks/openenv_wordle_grpo.ipynb",
+        "en": "openenv_wordle_grpo.ipynb — examples/notebooks/openenv_wordle_grpo.ipynb"
+      },
+      "sources": [
+        "examples/notebooks/openenv_wordle_grpo.ipynb"
+      ],
+      "discovery_ids": [
+        "examples/notebooks/openenv_wordle_grpo.ipynb"
+      ],
+      "official_paths": []
+    },
+    {
+      "backends": {
+        "cpu": {
+          "status": "unverified"
+        },
+        "cuda": {
+          "status": "unverified"
+        },
+        "rocm": {
+          "status": "unverified"
+        },
+        "ascend": {
+          "status": "unverified"
+        }
+      },
+      "limitations": "",
+      "id": "official:example:examples/notebooks/sft_ministral3_vl.ipynb",
+      "group": "examples",
+      "title": {
+        "zh": "sft_ministral3_vl.ipynb — examples/notebooks/sft_ministral3_vl.ipynb",
+        "en": "sft_ministral3_vl.ipynb — examples/notebooks/sft_ministral3_vl.ipynb"
+      },
+      "sources": [
+        "examples/notebooks/sft_ministral3_vl.ipynb"
+      ],
+      "discovery_ids": [
+        "examples/notebooks/sft_ministral3_vl.ipynb"
+      ],
+      "official_paths": []
+    },
+    {
+      "backends": {
+        "cpu": {
+          "status": "unverified"
+        },
+        "cuda": {
+          "status": "unverified"
+        },
+        "rocm": {
+          "status": "unverified"
+        },
+        "ascend": {
+          "status": "unverified"
+        }
+      },
+      "limitations": "",
+      "id": "official:example:examples/notebooks/sft_qwen_vl.ipynb",
+      "group": "examples",
+      "title": {
+        "zh": "sft_qwen_vl.ipynb — examples/notebooks/sft_qwen_vl.ipynb",
+        "en": "sft_qwen_vl.ipynb — examples/notebooks/sft_qwen_vl.ipynb"
+      },
+      "sources": [
+        "examples/notebooks/sft_qwen_vl.ipynb"
+      ],
+      "discovery_ids": [
+        "examples/notebooks/sft_qwen_vl.ipynb"
+      ],
+      "official_paths": []
+    },
+    {
+      "backends": {
+        "cpu": {
+          "status": "unverified"
+        },
+        "cuda": {
+          "status": "unverified"
+        },
+        "rocm": {
+          "status": "unverified"
+        },
+        "ascend": {
+          "status": "unverified"
+        }
+      },
+      "limitations": "",
+      "id": "official:example:examples/notebooks/sft_tool_calling.ipynb",
+      "group": "examples",
+      "title": {
+        "zh": "sft_tool_calling.ipynb — examples/notebooks/sft_tool_calling.ipynb",
+        "en": "sft_tool_calling.ipynb — examples/notebooks/sft_tool_calling.ipynb"
+      },
+      "sources": [
+        "examples/notebooks/sft_tool_calling.ipynb"
+      ],
+      "discovery_ids": [
+        "examples/notebooks/sft_tool_calling.ipynb"
+      ],
+      "official_paths": []
+    },
+    {
+      "backends": {
+        "cpu": {
+          "status": "unverified"
+        },
+        "cuda": {
+          "status": "unverified"
+        },
+        "rocm": {
+          "status": "unverified"
+        },
+        "ascend": {
+          "status": "unverified"
+        }
+      },
+      "limitations": "",
+      "id": "official:example:examples/notebooks/sft_trl_lora_qlora.ipynb",
+      "group": "examples",
+      "title": {
+        "zh": "sft_trl_lora_qlora.ipynb — examples/notebooks/sft_trl_lora_qlora.ipynb",
+        "en": "sft_trl_lora_qlora.ipynb — examples/notebooks/sft_trl_lora_qlora.ipynb"
+      },
+      "sources": [
+        "examples/notebooks/sft_trl_lora_qlora.ipynb"
+      ],
+      "discovery_ids": [
+        "examples/notebooks/sft_trl_lora_qlora.ipynb"
+      ],
+      "official_paths": []
+    },
+    {
+      "backends": {
+        "cpu": {
+          "status": "unverified"
+        },
+        "cuda": {
+          "status": "unverified"
+        },
+        "rocm": {
+          "status": "unverified"
+        },
+        "ascend": {
+          "status": "unverified"
+        }
+      },
+      "limitations": "",
       "id": "official:example:examples/scripts/bco.py",
       "group": "examples",
       "title": {
@@ -1965,6 +2325,36 @@
       ],
       "discovery_ids": [
         "examples/scripts/nash_md.py"
+      ],
+      "official_paths": []
+    },
+    {
+      "backends": {
+        "cpu": {
+          "status": "unverified"
+        },
+        "cuda": {
+          "status": "unverified"
+        },
+        "rocm": {
+          "status": "unverified"
+        },
+        "ascend": {
+          "status": "unverified"
+        }
+      },
+      "limitations": "",
+      "id": "official:example:examples/scripts/nemo_gym/submit.sh",
+      "group": "examples",
+      "title": {
+        "zh": "submit.sh — examples/scripts/nemo_gym/submit.sh",
+        "en": "submit.sh — examples/scripts/nemo_gym/submit.sh"
+      },
+      "sources": [
+        "examples/scripts/nemo_gym/submit.sh"
+      ],
+      "discovery_ids": [
+        "examples/scripts/nemo_gym/submit.sh"
       ],
       "official_paths": []
     },

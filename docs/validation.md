@@ -30,6 +30,19 @@
 | AMD / ROCm | 尚未登记配置 | 未验证 | — | 未选配置 |
 | Ascend | 尚未登记配置 | 未验证 | — | 未选配置 |
 
+<a id="examples-notebooks"></a>
+
+## 微调与强化学习 Notebook
+
+[官方示例](https://github.com/huggingface/trl/tree/617406a4e69551c115c145114497999618d24f3c/examples/notebooks)
+
+| 设备 | 选定范围 | 结果 | 证据 | 未覆盖范围 |
+|---|---|---|---|---|
+| CPU | 尚未登记配置 | 未验证 | — | 未选配置 |
+| NVIDIA / CUDA | 尚未登记配置 | 未验证 | — | 未选配置 |
+| AMD / ROCm | 尚未登记配置 | 未验证 | — | 未选配置 |
+| Ascend | 尚未登记配置 | 未验证 | — | 未选配置 |
+
 <a id="examples-scripts"></a>
 
 ## 偏好优化、蒸馏与微调训练

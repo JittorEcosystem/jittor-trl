@@ -22,5 +22,9 @@
   "examples/scripts": {
     "zh": "偏好优化、蒸馏与微调训练",
     "en": "Preference optimization, distillation and fine-tuning"
+  },
+  "examples/notebooks": {
+    "zh": "微调与强化学习 Notebook",
+    "en": "Fine-tuning and reinforcement-learning notebooks"
   }
 }

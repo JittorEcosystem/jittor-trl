@@ -15,3 +15,5 @@ python tools/check_package.py "$STATE/dist"
 ```
 
 wheel 只含版本身份，sdist 保留文档/原件/工具；使用工具请克隆本仓。CI 不跑 JIT 或下载模型。
+
+发现范围包括可执行 Python 入口、shell 启动脚本与含代码单元的 notebook，统一归入官方任务目录。纯注释的迁移占位文件不列为任务。

@@ -430,3 +430,19 @@ def test_legacy_test_selection_remains_visible():
     scope['cases']=[case]
     ledger=support_matrix.validation_report.render(scope,{'official_runs':{}},lock,True)
     assert 'Retain manually selected nodes' in ledger
+
+
+def test_notebooks_and_shell_launchers_are_discovered_within_task_directories():
+    lock,catalog=upstream_inventory.check()
+    import feature_inventory
+    groups=dict(feature_inventory.example_groups(feature_inventory.discover(catalog)))
+    assert len(groups['examples/notebooks'])==12
+    assert any(row['sources']==['examples/scripts/nemo_gym/submit.sh'] for row in groups['examples/scripts/nemo_gym'])
+    assert not any(row['sources'][0] in {'examples/scripts/dpo.py','examples/scripts/sft.py'} for group in groups.values() for row in group)
+
+
+def test_empty_notebook_and_comment_only_shell_are_not_tasks(tmp_path):
+    notebook=tmp_path/'empty.ipynb';notebook.write_text('{"cells":[{"cell_type":"markdown","source":["text"]}]}')
+    shell=tmp_path/'empty.sh';shell.write_text('# python run.py\n')
+    assert not upstream_inventory.runnable_example(notebook)
+    assert not upstream_inventory.runnable_example(shell)

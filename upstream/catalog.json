@@ -512,6 +512,90 @@
       "runnable": true
     },
     {
+      "id": "examples/notebooks/grpo_agent.ipynb",
+      "kind": "example",
+      "source": "examples/notebooks/grpo_agent.ipynb",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/notebooks/grpo_agent.ipynb",
+      "runnable": true
+    },
+    {
+      "id": "examples/notebooks/grpo_functiongemma_browsergym_openenv.ipynb",
+      "kind": "example",
+      "source": "examples/notebooks/grpo_functiongemma_browsergym_openenv.ipynb",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/notebooks/grpo_functiongemma_browsergym_openenv.ipynb",
+      "runnable": true
+    },
+    {
+      "id": "examples/notebooks/grpo_ministral3_vl.ipynb",
+      "kind": "example",
+      "source": "examples/notebooks/grpo_ministral3_vl.ipynb",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/notebooks/grpo_ministral3_vl.ipynb",
+      "runnable": true
+    },
+    {
+      "id": "examples/notebooks/grpo_qwen3_vl.ipynb",
+      "kind": "example",
+      "source": "examples/notebooks/grpo_qwen3_vl.ipynb",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/notebooks/grpo_qwen3_vl.ipynb",
+      "runnable": true
+    },
+    {
+      "id": "examples/notebooks/grpo_rnj_1_instruct.ipynb",
+      "kind": "example",
+      "source": "examples/notebooks/grpo_rnj_1_instruct.ipynb",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/notebooks/grpo_rnj_1_instruct.ipynb",
+      "runnable": true
+    },
+    {
+      "id": "examples/notebooks/grpo_trl_lora_qlora.ipynb",
+      "kind": "example",
+      "source": "examples/notebooks/grpo_trl_lora_qlora.ipynb",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/notebooks/grpo_trl_lora_qlora.ipynb",
+      "runnable": true
+    },
+    {
+      "id": "examples/notebooks/openenv_sudoku_grpo.ipynb",
+      "kind": "example",
+      "source": "examples/notebooks/openenv_sudoku_grpo.ipynb",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/notebooks/openenv_sudoku_grpo.ipynb",
+      "runnable": true
+    },
+    {
+      "id": "examples/notebooks/openenv_wordle_grpo.ipynb",
+      "kind": "example",
+      "source": "examples/notebooks/openenv_wordle_grpo.ipynb",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/notebooks/openenv_wordle_grpo.ipynb",
+      "runnable": true
+    },
+    {
+      "id": "examples/notebooks/sft_ministral3_vl.ipynb",
+      "kind": "example",
+      "source": "examples/notebooks/sft_ministral3_vl.ipynb",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/notebooks/sft_ministral3_vl.ipynb",
+      "runnable": true
+    },
+    {
+      "id": "examples/notebooks/sft_qwen_vl.ipynb",
+      "kind": "example",
+      "source": "examples/notebooks/sft_qwen_vl.ipynb",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/notebooks/sft_qwen_vl.ipynb",
+      "runnable": true
+    },
+    {
+      "id": "examples/notebooks/sft_tool_calling.ipynb",
+      "kind": "example",
+      "source": "examples/notebooks/sft_tool_calling.ipynb",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/notebooks/sft_tool_calling.ipynb",
+      "runnable": true
+    },
+    {
+      "id": "examples/notebooks/sft_trl_lora_qlora.ipynb",
+      "kind": "example",
+      "source": "examples/notebooks/sft_trl_lora_qlora.ipynb",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/notebooks/sft_trl_lora_qlora.ipynb",
+      "runnable": true
+    },
+    {
       "id": "examples/scripts/bco.py",
       "kind": "example",
       "source": "examples/scripts/bco.py",
@@ -622,6 +706,13 @@
       "source": "examples/scripts/nemo_gym/deepspeed_zero3.yaml",
       "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/nemo_gym/deepspeed_zero3.yaml",
       "runnable": false
+    },
+    {
+      "id": "examples/scripts/nemo_gym/submit.sh",
+      "kind": "example",
+      "source": "examples/scripts/nemo_gym/submit.sh",
+      "url": "https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/nemo_gym/submit.sh",
+      "runnable": true
     },
     {
       "id": "examples/scripts/nemo_gym/train_multi_environment.py",
