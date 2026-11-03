@@ -41,11 +41,15 @@ def main():
     parser.add_argument('--device', choices=['cpu','cuda'], default='cpu')
     parser.add_argument('--suite', default='smoke')
     parser.add_argument('--evidence', required=True)
+    parser.add_argument('--verify-pad-device', action='store_true', help='observe device placement for official TestPad nodes only')
     parser.add_argument('nodes', nargs='*', help='optional original tests/... paths or pytest node IDs')
     args=parser.parse_args()
     output=outside_output(args.evidence)
     lock,_=check()
     nodes=select_nodes(lock,args.suite,args.nodes)
+    if args.verify_pad_device:
+        from _pad_device import validate_selection
+        validate_selection(nodes)
     if args.backend=='jittor':
         os.environ['JITTOR_TORCH_SHIM']='1'
     elif os.environ.get('JITTOR_TORCH_SHIM')=='1':
@@ -63,9 +67,15 @@ def main():
                 upstream_commit=lock['commit'], nodes=nodes)
     evidence=Evidence()
     try:
-        with runtime_context(args.backend,args.device) as (_,_,identity):
+        with runtime_context(args.backend,args.device) as (torch,_,identity):
             record.update(identity)
             import pytest
+            observer=None
+            previous_device=None
+            if args.verify_pad_device:
+                from _pad_device import PadDeviceObserver
+                observer=PadDeviceObserver(torch,args.device)
+                previous_device=torch.get_default_device()
             snapshot=ROOT/'upstream'/lock['snapshot']
             previous=Path.cwd()
             with tempfile.TemporaryDirectory(prefix='trl-official-',dir=output.parent) as temporary:
@@ -75,9 +85,20 @@ def main():
                     if (snapshot/name).is_file():shutil.copy2(snapshot/name,isolated/name)
                 try:
                     os.chdir(isolated)
-                    code=int(pytest.main(['-q','-o','addopts=','-p','no:cacheprovider','-p','pytest_datadir.plugin',*nodes],plugins=[evidence]))
+                    if observer is not None:
+                        torch.set_default_device(args.device)
+                    code=int(pytest.main(['-q','-o','addopts=','-p','no:cacheprovider','-p','pytest_datadir.plugin',*nodes],plugins=[evidence]+([observer] if observer else [])))
                 finally:
                     os.chdir(previous)
+                    if previous_device is not None:
+                        torch.set_default_device(previous_device)
+            if observer is not None:
+                record.update(evidence_scope='node-device-verified',node_devices=observer.node_devices,
+                              node_observations=observer.observations,
+                              placement_scope='TestPad tensor factories and pad inputs/outputs only; no trainer or worker coverage')
+                if set(observer.node_devices)!=set(evidence.collected):
+                    code=1
+                    record['error']='Missing observed tensor and pad devices for one or more TestPad nodes'
             if code==0 and not has_passing_call(evidence.reports):
                 code=1
                 record['error']='No actual passing test call; skips/xfails are not execution evidence'

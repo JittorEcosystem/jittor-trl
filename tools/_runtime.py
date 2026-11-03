@@ -25,7 +25,7 @@ def payload_hashes(package_root):
     for path in package_root.rglob('*'):
         if not path.is_file() or '__pycache__' in path.parts:continue
         if path.suffix=='.pyc':raise RuntimeError('unexpected sourceless bytecode in runtime package')
-        hashes[str(path.relative_to(package_root.parent))]=hashlib.sha256(path.read_bytes()).hexdigest()
+        hashes[path.relative_to(package_root.parent).as_posix()]=hashlib.sha256(path.read_bytes()).hexdigest()
     return hashes
 
 def configure(backend):

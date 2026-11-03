@@ -17,7 +17,7 @@ python tools/run_upstream_tests.py --backend torch --device cpu --suite smoke --
 
 [支持记录](../support/README.md) · [当前支持](support.md)
 
-官方 runner 记录 `host-execution`。设备验收需要专用 harness，为每个声明节点生成 `node-device-verified` 和 `node_devices`；该 harness 尚待实现。
+普通官方 runner 记录 `host-execution`。对无训练 worker 的官方 `TestPad`，可额外使用 `--verify-pad-device`：它将默认设备设为所选设备，逐节点检查 `torch.tensor` 结果及 `pad` 的输入、输出设备，并在结束后恢复原默认设备。仅当每个收集的节点都有观测结果时才生成 `node-device-verified` 和 `node_devices`；原始测试和断言不修改。此选项只接受 `TestPad` 节点，不证明其他测试、Trainer、梯度或多进程 worker 的设备执行。数值和训练等级仍需独立的相同输入对照及专用证据。
 
 原生参考实测：PyTorch 2.11.0+cpu 与固定配套版本在 CPU 上通过 9 个官方 TestPad 节点；log-probs 算子完成 1×8×32、预热 1 次、测量 2 次的微型入口检查。当前参考摘要与原始结果哈希保存在 support/results.json。
 

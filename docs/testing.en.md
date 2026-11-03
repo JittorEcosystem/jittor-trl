@@ -17,7 +17,7 @@ All-skip/xfail or collection-only runs fail. Support import requires every node 
 
 [Support records](../support/README.en.md) · [Current support](support.en.md)
 
-The official runner records `host-execution`. Device acceptance requires a dedicated harness producing `node-device-verified` and `node_devices` for every claimed test. That harness remains to be implemented.
+The ordinary official runner records `host-execution`. For the official `TestPad` tests, which have no training workers, `--verify-pad-device` sets the selected default device and observes each node's `torch.tensor` results and `pad` inputs and outputs, then restores the previous default device. It produces `node-device-verified` and `node_devices` only when every collected node was observed; original tests and assertions are unchanged. This option accepts only `TestPad` nodes and does not establish device execution for other tests, trainers, gradients, or multiprocessing workers. Numerical and training levels still require independent same-input comparisons and dedicated evidence.
 
 Native reference check: PyTorch 2.11.0+cpu with the pinned companion versions passed the 9 original TestPad nodes on CPU. The log-probs utility benchmark also completed a tiny 1×8×32, warmup=1, iterations=2 smoke. The current reference summary and raw-result hash are in support/results.json.
 
