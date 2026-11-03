@@ -290,7 +290,7 @@ def test_matrix_starts_with_tests_and_defines_acceptance_depth(english):
     assert text.count('| '+label+' |')==1
     assert 'testing'+suffix+'.md#acceptance-criteria' in text
     assert '/tests/test_utils.py)' not in text
-    assert text.index(label)<text.index('/examples/scripts)')
+    assert text.index(label)<text.index('/examples/scripts/sft_gemma3.py)')
     criteria=(ROOT/('docs/testing'+suffix+'.md')).read_text()
     for required in ('L1','L2','L3','L4','atol/rtol','NaN/Inf','bounded_pass','fallback'):
         assert required in criteria
@@ -352,12 +352,13 @@ def test_examples_group_tasks_without_losing_script_variants():
     rows=[row for row in scope['upstream_features'] if row['group']=='examples']
     groups=dict(feature_inventory.example_groups(rows))
     assert sum(map(len,groups.values()))==sum(r['sources'][0].startswith('examples/') for r in rows)
-    assert len(groups['examples/scripts'])>1
+    assert 'examples/scripts' not in groups
+    assert len(groups['examples/scripts/sft_gemma3.py'])>1
     assert len(groups['examples/scripts/openenv'])>1
     assert not any(r['sources'][0].startswith('trl/scripts/') for members in groups.values() for r in members)
     lock,_=upstream_inventory.check()
     text='\n'.join(feature_inventory.sections(scope,lock,False))
-    assert text.count('| [偏好优化、蒸馏与微调训练](')==1
+    assert text.count('| [监督微调（SFT）](')==1
     assert '/tree/'+lock['commit']+'/examples/scripts/openenv)' in text
     assert '/trl/scripts/' not in text
     assert 'sft_vlm_gemma3.py)' not in text
@@ -436,7 +437,8 @@ def test_notebooks_and_shell_launchers_are_discovered_within_task_directories():
     lock,catalog=upstream_inventory.check()
     import feature_inventory
     groups=dict(feature_inventory.example_groups(feature_inventory.discover(catalog)))
-    assert len(groups['examples/notebooks'])==12
+    assert 'examples/notebooks' not in groups
+    assert sum(row['sources'][0].endswith('.ipynb') for group in groups.values() for row in group)==12
     assert any(row['sources']==['examples/scripts/nemo_gym/submit.sh'] for row in groups['examples/scripts/nemo_gym'])
     assert not any(row['sources'][0] in {'examples/scripts/dpo.py','examples/scripts/sft.py'} for group in groups.values() for row in group)
 
@@ -446,3 +448,24 @@ def test_empty_notebook_and_comment_only_shell_are_not_tasks(tmp_path):
     shell=tmp_path/'empty.sh';shell.write_text('# python run.py\n')
     assert not upstream_inventory.runnable_example(notebook)
     assert not upstream_inventory.runnable_example(shell)
+
+
+def test_flat_algorithms_keep_independent_evidence_and_real_links():
+    import feature_inventory
+    import validation_report
+    scope=json.loads((ROOT/'support/scope.json').read_text())
+    lock,_=upstream_inventory.check()
+    tasks=validation_report.tasks(scope,lock)
+    groups={row['id']:row for row in tasks}
+    assert 'examples/scripts' not in groups and 'examples/notebooks' not in groups
+    for key in feature_inventory.FLAT_TASKS:
+        path='examples/scripts/'+key+'.py'
+        assert groups[path]['url']==lock['repository']+'/blob/'+lock['commit']+'/'+path
+        assert path in lock['files']
+    sft=groups['examples/scripts/sft_gemma3.py']['cases']
+    assert all(Path(row['sources'][0]).stem.startswith('sft_') for row in sft)
+    sft[0]['backends']['cuda']={'status':'bounded_pass','run_id':'selected-sft'}
+    assert validation_report.status(groups['examples/scripts/gkd.py']['cases'],'cuda',True)=='Unverified'
+    for path in ['examples/scripts/new_algorithm.py','examples/notebooks/new_algorithm.ipynb']:
+        with pytest.raises(ValueError,match='Unclassified'):
+            feature_inventory.example_groups([{'sources':[path]}])

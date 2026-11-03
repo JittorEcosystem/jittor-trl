@@ -49,7 +49,7 @@ def tasks(scope, lock):
             raise ValueError('task names require concise bilingual plain text')
         source = next((r['sources'][0] for r in cases if r['sources'][0].startswith('trl/scripts/')), cases[0]['sources'][0])
         target = key if key.startswith('examples/') else source
-        kind = 'tree' if key.startswith('examples/') else 'blob'
+        kind = 'blob' if Path(target).suffix in ('.py', '.sh', '.ipynb') else 'tree'
         rows.append(dict(id=key, names=name, cases=cases,
                          url=lock['repository']+'/'+kind+'/'+lock['commit']+'/'+target))
     ids = [anchor(r['id']) for r in rows]

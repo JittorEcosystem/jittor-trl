@@ -17,3 +17,5 @@
 - The training support matrix displays CUDA, ROCm and Ascend only (`SUPPORT_DEVICES`); evidence validation retains CPU plus all three accelerators (`DEVICES`). Keep CPU runners, CI and validation history. Examples do not require CPU-first acceptance: compare directly on the target hardware with the independent native backend, preserving numerical/gradient and zero-fallback checks.
 
 - In validation task tables, render CPU only when a CPU selection, status or execution record exists; omit empty CPU placeholders while preserving recorded CPU evidence.
+
+- Never use container directories such as `examples/scripts` or `examples/notebooks` as task rows. Flat examples need explicit algorithm ownership and a real representative file link; model variants may share that algorithm task. Preserve per-source evidence when regrouping.

@@ -13,7 +13,7 @@ Hardware must equal the measured field and all source/version/node lifecycle che
 
 Device acceptance requires `node-device-verified` evidence; see [testing](../docs/testing.en.md).
 
-The support page groups examples by task directory. Flat trainer scripts are grouped by public training task (for example SFT); links prefer its CLI entry. All script variants and their evidence remain separate in scope.json.
+Group examples by concrete task directory, never by container folders such as scripts or notebooks. Group flat scripts and notebooks by algorithm (such as SFT, DPO or GRPO), linking an existing representative example file. Model variants of the same algorithm stay together; new algorithms require explicit classification. All script variants and their evidence remain separate in scope.json.
 
 <a id="validation-template"></a>
 

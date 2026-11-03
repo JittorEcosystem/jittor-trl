@@ -43,15 +43,57 @@ def refresh(scope,catalog):
     result['upstream_features']=rows
     return result
 
+# Flat upstream layouts are grouped by algorithm, never by the container folder.
+# Keys are real representative examples, not invented upstream directories.
+FLAT_TASKS = {
+    'sft_gemma3': ('sft_gemma3', 'sft_gpt_oss', 'sft_tiny_aya_tool_calling',
+                   'sft_video_llm', 'sft_vlm', 'sft_vlm_gemma3'),
+    'grpo_agent': ('grpo_2048', 'grpo_agent', 'grpo_vlm'),
+    'dpo_vlm': ('dpo_vlm',),
+    'gkd': ('gkd',),
+    'reward_modeling': ('reward_modeling',),
+    'prm': ('prm',),
+    'kto': ('kto',),
+    'rloo': ('rloo', 'rloo_vlm'),
+    'online_dpo': ('online_dpo', 'online_dpo_vlm'),
+    'gspo': ('gspo', 'gspo_vlm'),
+    'bco': ('bco',), 'cpo': ('cpo',), 'orpo': ('orpo',),
+    'mpo_vlm': ('mpo_vlm',), 'nash_md': ('nash_md',), 'xpo': ('xpo',),
+}
+SCRIPT_TASK = {name: 'examples/scripts/' + representative + '.py'
+               for representative, variants in FLAT_TASKS.items() for name in variants}
+NOTEBOOK_TASK = {
+    'grpo_agent': SCRIPT_TASK['grpo_agent'],
+    'grpo_functiongemma_browsergym_openenv': 'examples/scripts/openenv',
+    'grpo_ministral3_vl': SCRIPT_TASK['grpo_agent'],
+    'grpo_qwen3_vl': SCRIPT_TASK['grpo_agent'],
+    'grpo_rnj_1_instruct': SCRIPT_TASK['grpo_agent'],
+    'grpo_trl_lora_qlora': SCRIPT_TASK['grpo_agent'],
+    'openenv_sudoku_grpo': 'examples/scripts/openenv',
+    'openenv_wordle_grpo': 'examples/scripts/openenv',
+    'sft_ministral3_vl': SCRIPT_TASK['sft_gemma3'],
+    'sft_qwen_vl': SCRIPT_TASK['sft_gemma3'],
+    'sft_tool_calling': SCRIPT_TASK['sft_gemma3'],
+    'sft_trl_lora_qlora': SCRIPT_TASK['sft_gemma3'],
+}
+
+
 def example_groups(rows):
-    """Group official examples by task directory; CLI modules stay in navigation."""
+    """Keep task directories, with explicit semantic ownership for flat examples."""
     groups = {}
     for row in rows:
         source = row['sources'][0]
         if not source.startswith('examples/'):
             continue
         parts = source.split('/')
-        task = '/'.join(parts[:3]) if source.startswith('examples/scripts/') and len(parts)>3 else '/'.join(parts[:2])
+        if len(parts) == 3 and parts[1] in ('scripts', 'notebooks'):
+            mapping = SCRIPT_TASK if parts[1] == 'scripts' else NOTEBOOK_TASK
+            stem = Path(source).stem
+            if stem not in mapping:
+                raise ValueError('Unclassified official example task: ' + source)
+            task = mapping[stem]
+        else:
+            task = '/'.join(parts[:3]) if source.startswith('examples/scripts/') and len(parts)>3 else '/'.join(parts[:2])
         groups.setdefault(task, []).append(row)
     return sorted(groups.items())
 

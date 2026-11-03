@@ -13,7 +13,7 @@ python tools/support_matrix.py --update
 
 设备验收要求 `node-device-verified` 证据，见[测试说明](../docs/testing.md)。
 
-支持页按任务目录聚合示例；平铺的训练脚本按公开训练任务（如 SFT）归组，优先链接对应 CLI 入口。所有脚本变体与证据仍在 scope.json 中独立维护。
+支持页按具体任务目录聚合示例，不能把 scripts、notebooks 等容器目录当成一个任务。平铺脚本和 Notebook 按算法（如 SFT、DPO、GRPO）归组，链接实际存在的代表示例文件；同算法的模型变体保留在该项中。新增算法必须显式分类。所有脚本变体与证据仍在 scope.json 中独立维护。
 
 <a id="validation-template"></a>
 

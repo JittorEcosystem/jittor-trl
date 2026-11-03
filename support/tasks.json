@@ -1,15 +1,71 @@
 {
-  "examples/scripts": {
-    "zh": "偏好优化、蒸馏与微调训练",
-    "en": "Preference optimization, distillation and fine-tuning"
+  "examples/scripts/sft_gemma3.py": {
+    "zh": "监督微调（SFT）",
+    "en": "Supervised fine-tuning (SFT)"
+  },
+  "examples/scripts/dpo_vlm.py": {
+    "zh": "直接偏好优化（DPO）",
+    "en": "Direct preference optimization (DPO)"
+  },
+  "examples/scripts/grpo_agent.py": {
+    "zh": "组相对策略优化（GRPO）",
+    "en": "Group relative policy optimization (GRPO)"
+  },
+  "examples/scripts/gkd.py": {
+    "zh": "广义知识蒸馏（GKD）",
+    "en": "Generalized knowledge distillation (GKD)"
+  },
+  "examples/scripts/reward_modeling.py": {
+    "zh": "奖励模型训练",
+    "en": "Reward-model training"
   },
   "examples/scripts/ppo": {
     "zh": "近端策略优化（PPO）",
     "en": "Proximal policy optimization (PPO)"
   },
-  "examples/notebooks": {
-    "zh": "微调与强化学习 Notebook",
-    "en": "Fine-tuning and reinforcement-learning notebooks"
+  "examples/scripts/kto.py": {
+    "zh": "KTO 偏好优化",
+    "en": "KTO preference optimization"
+  },
+  "examples/scripts/rloo.py": {
+    "zh": "留一法策略优化（RLOO）",
+    "en": "REINFORCE leave-one-out (RLOO)"
+  },
+  "examples/scripts/online_dpo.py": {
+    "zh": "在线 DPO 偏好优化",
+    "en": "Online DPO preference optimization"
+  },
+  "examples/scripts/gspo.py": {
+    "zh": "组序列策略优化（GSPO）",
+    "en": "Group sequence policy optimization (GSPO)"
+  },
+  "examples/scripts/prm.py": {
+    "zh": "过程奖励模型训练",
+    "en": "Process reward-model training"
+  },
+  "examples/scripts/bco.py": {
+    "zh": "BCO 二元分类优化",
+    "en": "Binary classifier optimization (BCO)"
+  },
+  "examples/scripts/cpo.py": {
+    "zh": "CPO 对比偏好优化",
+    "en": "Contrastive preference optimization (CPO)"
+  },
+  "examples/scripts/orpo.py": {
+    "zh": "ORPO 偏好优化",
+    "en": "Odds ratio preference optimization (ORPO)"
+  },
+  "examples/scripts/mpo_vlm.py": {
+    "zh": "多模态混合偏好优化（MPO）",
+    "en": "Multimodal mixed preference optimization (MPO)"
+  },
+  "examples/scripts/nash_md.py": {
+    "zh": "Nash-MD 偏好优化",
+    "en": "Nash-MD preference optimization"
+  },
+  "examples/scripts/xpo.py": {
+    "zh": "探索式偏好优化（XPO）",
+    "en": "Exploratory preference optimization (XPO)"
   },
   "examples/datasets": {
     "zh": "训练数据准备",
