@@ -6,6 +6,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 DEVICES = ('cpu', 'cuda', 'rocm', 'ascend')
+SUPPORT_DEVICES = ('cuda', 'rocm', 'ascend')
 DEVICE_NAMES = ('CPU', 'NVIDIA / CUDA', 'AMD / ROCm', 'Ascend')
 
 
@@ -68,11 +69,11 @@ def registered(cases, device):
 
 def matrix(scope, lock, english):
     suffix = '.en' if english else ''
-    lines = ['| '+('Item' if english else '项目')+' | CPU | NVIDIA / CUDA | AMD / ROCm | Ascend |', '|---|---|---|---|---|']
+    lines = ['| '+('Item' if english else '项目')+' | NVIDIA / CUDA | AMD / ROCm | Ascend |', '|---|---|---|---|']
     for task in tasks(scope, lock):
         title = task['names']['en' if english else 'zh']
         url = task['url'] or 'testing'+suffix+'.md'
-        cells = ['['+status(task['cases'], d, english)+'](validation'+suffix+'.md#'+anchor(task['id'])+')' for d in DEVICES]
+        cells = ['['+status(task['cases'], d, english)+'](validation'+suffix+'.md#'+anchor(task['id'])+')' for d in SUPPORT_DEVICES]
         lines.append('| ['+title+']('+url+') | '+' | '.join(cells)+' |')
     return lines+['']
 

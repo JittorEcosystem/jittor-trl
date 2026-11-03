@@ -341,7 +341,7 @@ def test_test_summary_does_not_promote_bounded_nodes(english):
     assert 'validation'+('.en' if english else '')+'.md#unit-tests' in text
     scope=copy.deepcopy(scope)
     for row in scope['upstream_features']:
-        if row['group']=='tests':row['backends']['cpu']['status']='bounded_pass'
+        if row['group']=='tests':row['backends']['cuda']['status']='bounded_pass'
     text='\n'.join(feature_inventory.sections(scope,lock,english))
     assert ('[Partially verified]' if english else '[部分验证]') in text
 
@@ -377,7 +377,7 @@ def test_generated_validation_links_and_reference_scope(english):
     targets=re.findall(r'validation(?:\.en)?\.md#([^)]+)',matrix)
     assert len(anchors)==len(set(anchors))
     assert set(targets)<set(anchors)
-    assert len(targets)==4*len(report.tasks(scope,lock))
+    assert len(targets)==3*len(report.tasks(scope,lock))
     assert '9' in ledger and '2.11.0+cpu' in ledger
     assert ('Native CPU baseline' if english else '原生 CPU 基线') in ledger
     assert 'Partially verified' not in ledger and '部分验证' not in ledger

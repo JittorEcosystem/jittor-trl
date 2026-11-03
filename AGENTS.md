@@ -10,6 +10,8 @@
 
 - Follow `support/README.md#validation-template`. Support/validation pages are generated together by `tools/support_matrix.py`; never hand-edit them or add dated narrative reports. Keep task names bilingual, anchors stable, and device states evidence-bound. Run the generation check and template regressions for edits.
 
-- Follow the vLLM reader template: one unit-test row first, then official example task directories. Public/internal CLI modules belong in tutorial navigation, not support rows. Preserve their underlying records. Keep bilingual task names solely in `support/tasks.json`, four device links per row, and task-first validation sections.
+- Follow the vLLM reader template: one unit-test row first, then official example task directories. Public/internal CLI modules belong in tutorial navigation, not support rows. Preserve their underlying records. Keep bilingual task names solely in `support/tasks.json`, three accelerator links per support row, and task-first validation sections.
 
 - `support/tasks.json` key insertion order is the sole manual task priority. Keep unit tests first, then core workflows, extensions, scaling and specialized tasks; render both languages and both support/validation pages in that order. Explicitly place new tasks; never alphabetize or sort by validation status.
+
+- The training support matrix displays CUDA, ROCm and Ascend only (`SUPPORT_DEVICES`); evidence validation retains CPU plus all three accelerators (`DEVICES`). Keep CPU runners, CI and validation history. Examples do not require CPU-first acceptance: compare directly on the target hardware with the independent native backend, preserving numerical/gradient and zero-fallback checks.
