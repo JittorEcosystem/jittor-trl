@@ -39,7 +39,9 @@ def tasks(scope, lock):
             tests.append(case)
             by_id[case['id']] = case
     rows = [dict(id='unit-tests', names={'zh':'单测', 'en':'Unit tests'}, url=None, cases=tests)]
-    for key, cases in groups:
+    groups_by_key = dict(groups)
+    for key in names:
+        cases = groups_by_key[key]
         name = names[key]
         if set(name) != {'zh','en'} or any(not isinstance(v,str) or not v.strip() or len(v)>80
                 or any(c in v for c in '\n|<>[]') for v in name.values()):
@@ -82,7 +84,7 @@ def render(scope, results, lock, english=False):
     run_anchors = ['execution-'+anchor(key) for key in runs]
     if len(set(run_anchors)) != len(run_anchors):raise ValueError('execution anchors collide')
     lines = ['# '+('Validation records' if english else '验证记录'), '',
-             '[中文](validation.md) · [English](validation.en.md)', '',
+             '[中文](validation.md) · [English](validation.en.md)', '', ('Unit tests first; then common workflows, extensions, scaling and specialized tasks.' if english else '单测优先；其余按常用核心任务、扩展、规模化及专项场景排序。'), '',
              ('Selected configurations, device results and execution evidence for each task.' if english else
               '各任务的选定配置、设备结果和执行证据。'), '',
              ('[Acceptance and reproduction](testing.en.md#acceptance-criteria) · [Execution summary](#execution-results) · [Template rules](../support/README.en.md#validation-template)' if english else

@@ -79,7 +79,7 @@ def validate(scope, results, lock):
 def render(scope, results, lock, catalog, english=False):
     suffix='.en' if english else ''
     lines=['# '+('Feature and hardware support' if english else '功能与芯片支持'),'',
-           '[中文](support.md) · [English](support.en.md)','',
+           '[中文](support.md) · [English](support.en.md)', '', ('Unit tests first; then common workflows, extensions, scaling and specialized tasks.' if english else '单测优先；其余按常用核心任务、扩展、规模化及专项场景排序。'),'',
            ('Click a device status to see selected configurations and results.' if english else '点击芯片状态查看已测配置与结果。'),'',
            ('[Validation records](validation.en.md) · [Acceptance and reproduction](testing.en.md#acceptance-criteria)' if english else '[验证记录](validation.md) · [验收标准与复现](testing.md#acceptance-criteria)'),'']
     lines += sections(scope,lock,english)

@@ -19,8 +19,10 @@ The support page groups examples by task directory. Flat trainer scripts are gro
 
 ## Validation template
 
-Keep support pages to a short status explanation, links and a matrix. Test statistics belong in validation; acceptance/reproduction rules belong in testing. `tasks.json` stores only concise Chinese/English task names, with exactly the discovered task keys and no statuses. Scope and execution records remain the single source for device claims.
+Keep support pages to a short status explanation, links and a matrix. Test statistics belong in validation; acceptance/reproduction rules belong in testing. `tasks.json` stores concise Chinese/English task names and their editorial order, with exactly the discovered task keys and no statuses. Scope and execution records remain the single source for device claims.
 
 `python tools/support_matrix.py --update` generates both bilingual support and validation pages. Without the flag, CI rejects drift in either page; tests verify names, anchors and evidence boundaries. Never hand-edit generated statuses, add dated reports or append narratives.
 
 Each task has one stable anchor and a device table: selected scope, result, evidence and uncovered configurations. Record plans as backend `selection`. Existing execution import requires the original strict source/device/node checks. Host, native-reference and candidate results have separate records. Task evidence links lead to readable execution summaries; machine records remain in this maintainer directory.
+
+The key insertion order in `tasks.json` is the sole manual task priority: unit tests first, then core workflows, extensions, scaling and specialized tasks. Both languages and both pages follow it. Place new tasks explicitly; do not sort by name or validation status.

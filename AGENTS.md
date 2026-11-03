@@ -11,3 +11,5 @@
 - Follow `support/README.md#validation-template`. Support/validation pages are generated together by `tools/support_matrix.py`; never hand-edit them or add dated narrative reports. Keep task names bilingual, anchors stable, and device states evidence-bound. Run the generation check and template regressions for edits.
 
 - Follow the vLLM reader template: one unit-test row first, then official example task directories. Public/internal CLI modules belong in tutorial navigation, not support rows. Preserve their underlying records. Keep bilingual task names solely in `support/tasks.json`, four device links per row, and task-first validation sections.
+
+- `support/tasks.json` key insertion order is the sole manual task priority. Keep unit tests first, then core workflows, extensions, scaling and specialized tasks; render both languages and both support/validation pages in that order. Explicitly place new tasks; never alphabetize or sort by validation status.
