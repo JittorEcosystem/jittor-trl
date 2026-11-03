@@ -1,4 +1,6 @@
 """Bounded device observation for the unmodified official TRL TestPad nodes."""
+import sys
+
 import pytest
 
 NODE_PREFIX = "tests/test_utils.py::TestPad::"
@@ -24,6 +26,8 @@ class PadDeviceObserver:
         self.device = device
         self.node_devices = {}
         self.observations = {}
+        jt = sys.modules.get("jittor")
+        self.jittor = jt if jt is not None and issubclass(torch.Tensor, jt.Var) else None
 
     def _check(self, tensor, kind, events):
         if not isinstance(tensor, self.torch.Tensor):
@@ -31,7 +35,18 @@ class PadDeviceObserver:
         actual = getattr(getattr(tensor, "device", None), "type", None)
         if actual != self.device:
             raise AssertionError("{} device {} != {}".format(kind, actual, self.device))
-        events.append({"kind": kind, "device": actual})
+        event = {"kind": kind, "device": actual}
+        if self.jittor is not None:
+            tensor.sync()
+            expected_location = "device" if self.device == "cuda" else "cpu"
+            location = tensor.location()
+            backend = self.jittor.core.dispatch_context([tensor])[0]
+            if location != expected_location or backend != self.device:
+                raise AssertionError("{} physical location {} / backend {} != {}".format(
+                    kind, location, backend, self.device
+                ))
+            event.update(physical_location=location, dispatch_backend=backend)
+        events.append(event)
         return tensor
 
     @pytest.hookimpl(hookwrapper=True)

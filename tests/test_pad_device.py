@@ -1,4 +1,8 @@
 """Placement evidence must reflect actual TestPad input/output devices."""
+from contextlib import contextmanager
+import json
+from pathlib import Path
+import sys
 from types import ModuleType, SimpleNamespace
 
 import pytest
@@ -63,6 +67,23 @@ def test_wrong_device_cannot_produce_a_pass_and_hooks_are_restored():
     assert torch.tensor is original_tensor and item.module.pad is original_pad
 
 
+def test_logical_cuda_does_not_hide_cpu_physical_storage(monkeypatch):
+    class JittorTensor(Tensor):
+        def sync(self):
+            pass
+
+        def location(self):
+            return "cpu"
+
+    fake_jittor = SimpleNamespace(Var=JittorTensor, core=SimpleNamespace(dispatch_context=lambda values: ("cuda",)))
+    monkeypatch.setitem(sys.modules, "jittor", fake_jittor)
+    torch = SimpleNamespace(Tensor=JittorTensor, tensor=lambda value: JittorTensor("cuda"))
+    observer = PadDeviceObserver(torch, "cuda")
+    with pytest.raises(AssertionError, match="physical location cpu"):
+        observer._check(torch.tensor(1), "tensor", [])
+    assert observer.node_devices == {}
+
+
 def test_unobserved_pad_does_not_create_device_evidence():
     torch, item = make_case()
     observer = PadDeviceObserver(torch, "cuda")
@@ -93,3 +114,47 @@ def test_observer_runs_as_a_real_pytest_plugin(tmp_path, monkeypatch):
     code = pytest.main(["-q", "-o", "addopts=", "-p", "no:cacheprovider", "tests/test_utils.py"], plugins=[observer])
     assert code == 0
     assert observer.node_devices == {"tests/test_utils.py::TestPad::test_pad": "cuda"}
+
+
+@pytest.mark.parametrize("observed", [False, True])
+def test_runner_requires_every_node_and_restores_default_device(tmp_path, monkeypatch, observed):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "tools"))
+    import run_upstream_tests as runner
+
+    snapshot = tmp_path / "upstream" / "trl" / "tests"
+    snapshot.mkdir(parents=True)
+    (snapshot / "test_utils.py").write_text("# pinned source\n")
+    evidence_path = tmp_path / "evidence.json"
+    node = "tests/test_utils.py::TestPad::test_pad_1_dim_left"
+    device_state = {"current": "cpu"}
+    torch = SimpleNamespace(
+        get_default_device=lambda: device_state["current"],
+        set_default_device=lambda value: device_state.update(current=value),
+    )
+
+    @contextmanager
+    def context(backend, device):
+        yield torch, device, {"backend": backend, "device": device, "placement_scope": "parent probe only"}
+
+    def fake_pytest(args, plugins):
+        assert device_state["current"] == "cuda"
+        recorder, observer = plugins
+        recorder.collected = [node]
+        recorder.reports = [{"nodeid": node, "when": "call", "outcome": "passed", "wasxfail": None}]
+        if observed:
+            observer.node_devices[node] = "cuda"
+            observer.observations[node] = [{"kind": "pad_output", "device": "cuda"}]
+        return 0
+
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    monkeypatch.setattr(runner, "check", lambda: ({"commit": "revision", "snapshot": "trl"}, {}))
+    monkeypatch.setattr(runner, "select_nodes", lambda *args: ["tests/test_utils.py::TestPad"])
+    monkeypatch.setattr(runner, "outside_output", lambda path: evidence_path)
+    monkeypatch.setattr(runner, "runtime_context", context)
+    monkeypatch.setattr(pytest, "main", fake_pytest)
+    monkeypatch.setattr(sys, "argv", ["runner", "--backend", "torch", "--device", "cuda", "--suite", "smoke", "--verify-pad-device", "--evidence", str(evidence_path)])
+    assert runner.main() == (0 if observed else 1)
+    record = json.loads(evidence_path.read_text())
+    assert record["exit_code"] == (0 if observed else 1)
+    assert "TestPad tensor factories" in record["placement_scope"]
+    assert device_state["current"] == "cpu"
