@@ -14,9 +14,14 @@ Selected configurations, device results and execution evidence for each task.
 
 | Device | Selected scope | Result | Evidence | Not covered |
 |---|---|---|---|---|
-| NVIDIA / CUDA | No selection recorded | Unverified | — | Unselected configurations |
+| NVIDIA / CUDA | 1 configurations | Partially verified | [Execution result](#execution-official-test-tests-test-utils-py-cuda) | Unselected configurations |
 | AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
 | Ascend | No selection recorded | Unverified | — | Unselected configurations |
+
+| Configuration / device | Selection / scope | Result and limits |
+|---|---|---|
+| test_utils — tests/test_utils.py / cuda | tests/test_utils.py::TestPad::test_pad_1_dim_left, tests/test_utils.py::TestPad::test_pad_1_dim_right, tests/test_utils.py::TestPad::test_pad_2_dim_left, tests/test_utils.py::TestPad::test_pad_2_dim_right, tests/test_utils.py::TestPad::test_pad_2_dim_right_multidim, tests/test_utils.py::TestPad::test_pad_to_multiple_of_1, tests/test_utils.py::TestPad::test_pad_to_multiple_of_2, tests/test_utils.py::TestPad::test_pad_to_multiple_of_no_extra_padding, tests/test_utils.py::TestPad::test_pad_to_multiple_of_side_left | Partially verified; Not recorded |
+
 
 <a id="examples-scripts-sft-gemma3-py"></a>
 
@@ -279,7 +284,7 @@ Selected configurations, device results and execution evidence for each task.
 | Host | 61 | 0 | 0 | Tool and fixture contracts |
 | Native PyTorch reference | 9 | Not recorded | Not recorded | Native CPU baseline |
 
-Jittor official execution records: 0.
+Jittor official execution records: 1.
 
 <a id="native-reference"></a>
 
@@ -292,6 +297,22 @@ Versions: trl: 0.29.1; torch: 2.11.0+cpu; transformers: 4.56.2; accelerate: 1.10
 | Passed | Failed | Skipped | Exit code |
 |---|---|---|---|
 | 9 | Not recorded | Not recorded | Not recorded |
+
+| Original tests | Selected nodes |
+|---|---|
+| [tests/test_utils.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_utils.py) | 9 |
+
+<a id="execution-official-test-tests-test-utils-py-cuda"></a>
+
+### Candidate execution
+
+Device: NVIDIA GeForce RTX 4090; cuda
+
+Versions: trl: 0.29.1; torch: 2.0.2; transformers: 4.56.2; accelerate: 1.10.1; datasets: 5.0.1; numpy: 2.2.6; jittor: 2.0.2; jittor-compat: 2.0.2; jittor-trl: 2.0.0.dev1
+
+| Passed | Failed | Skipped | Exit code |
+|---|---|---|---|
+| Not recorded | Not recorded | Not recorded | 0 |
 
 | Original tests | Selected nodes |
 |---|---|

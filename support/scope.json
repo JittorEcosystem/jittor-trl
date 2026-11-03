@@ -1160,7 +1160,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "bounded_pass",
+          "run_id": "official:test:tests/test_utils.py:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "test_nodes": [
+            "tests/test_utils.py::TestPad::test_pad_1_dim_left",
+            "tests/test_utils.py::TestPad::test_pad_1_dim_right",
+            "tests/test_utils.py::TestPad::test_pad_2_dim_left",
+            "tests/test_utils.py::TestPad::test_pad_2_dim_right",
+            "tests/test_utils.py::TestPad::test_pad_2_dim_right_multidim",
+            "tests/test_utils.py::TestPad::test_pad_to_multiple_of_1",
+            "tests/test_utils.py::TestPad::test_pad_to_multiple_of_2",
+            "tests/test_utils.py::TestPad::test_pad_to_multiple_of_no_extra_padding",
+            "tests/test_utils.py::TestPad::test_pad_to_multiple_of_side_left"
+          ]
         },
         "rocm": {
           "status": "unverified"

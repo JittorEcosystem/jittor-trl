@@ -97,11 +97,13 @@ def passing_record():
     config=json.loads((ROOT/'compatibility.json').read_text())
     lock=json.loads((ROOT/'upstream/lock.json').read_text())
     case=next(row for row in json.loads((ROOT/'support/scope.json').read_text())['upstream_features'] if row['id']=='official:test:tests/test_utils.py')
-    node=case['official_paths'][0]+'::test_example'
+    node=case['official_paths'][0]+'::TestPad::test_example'
     record=dict(evidence_scope='node-device-verified',node_devices={node:'cpu'},backend='jittor',device='cpu',upstream_commit=lock['commit'],exit_code=0,
+                placement_scope=support_matrix.PAD_SCOPE,
+                node_observations={node:[dict(kind=kind,device='cpu',physical_location='cpu',dispatch_backend='cpu') for kind in ('tensor','pad_input','pad_output')]},
                 collection_errors=[],fallback_before=0,fallback_after=0,collected=[node],
                 versions={config['package']:config['version'],'jittor':config['framework_source']['version'],'jittor-compat':config['framework_source']['version']},tensor_device='cpu',hardware='test CPU',
-                runtime_files_sha256={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in (ROOT/config['module']).rglob('*.py')},
+                runtime_files_sha256={p.relative_to(ROOT).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in (ROOT/config['module']).rglob('*.py')},
                 framework_source_commit=config['framework_source']['commit'],
                 upstream_files_sha256={p:h for p,h in lock['files'].items() if p.startswith('trl/')},
                 reports=[dict(nodeid=node,when=stage,outcome='passed',wasxfail=None) for stage in ('setup','call','teardown')])
@@ -126,6 +128,35 @@ def test_incomplete_or_foreign_evidence_cannot_grant_support(fault):
 def test_complete_evidence_is_bounded_to_executed_nodes():
     record,case,lock=passing_record()
     assert support_matrix.validate_evidence(record,case,'cpu',lock)==record['collected']
+
+@pytest.mark.parametrize('fault',['no_scope','no_events','missing_kind','wrong_location','wrong_dispatch'])
+def test_physical_pad_observations_are_required(fault):
+    record,case,lock=passing_record()
+    events=record['node_observations'][record['collected'][0]]
+    if fault=='no_scope':record.pop('placement_scope')
+    elif fault=='no_events':events.clear()
+    elif fault=='missing_kind':events.pop()
+    elif fault=='wrong_location':events[0]['physical_location']='device'
+    else:events[0]['dispatch_backend']='cuda'
+    with pytest.raises(ValueError):support_matrix.validate_evidence(record,case,'cpu',lock)
+
+def test_pad_placement_protocol_cannot_claim_an_unimplemented_backend():
+    record,case,lock=passing_record()
+    record['device']='rocm'
+    with pytest.raises(ValueError,match='only CPU and CUDA'):
+        support_matrix.validate_evidence(record,case,'rocm',lock)
+
+def test_repository_evidence_redacts_path_and_preserves_raw_digest():
+    record,case,lock=passing_record()
+    record['torch_file']='/home/example/private/site-packages/torch/__init__.py'
+    raw=json.dumps(record).encode()
+    result=support_matrix.repository_evidence(record,raw)
+    assert result['torch_file']=='<local path redacted>'
+    assert result['torch_file_redacted'] is True
+    assert result['raw_sha256']==hashlib.sha256(raw).hexdigest()
+    assert '/home/example/private' not in json.dumps(result)
+    assert record['torch_file'].startswith('/home/example/private')
+    assert support_matrix.validate_evidence(result,case,'cpu',lock)==record['collected']
 
 
 def test_result_paths_cannot_overwrite_or_pollute_checkout(tmp_path):
@@ -381,7 +412,8 @@ def test_generated_validation_links_and_reference_scope(english):
     assert len(targets)==3*len(report.tasks(scope,lock))
     assert '9' in ledger and '2.11.0+cpu' in ledger
     assert ('Native CPU baseline' if english else '原生 CPU 基线') in ledger
-    assert 'Partially verified' not in ledger and '部分验证' not in ledger
+    has_bounded=any(claim['status']=='bounded_pass' for case in scope['cases']+scope['upstream_features'] for claim in case['backends'].values())
+    assert (('Partially verified' if english else '部分验证') in ledger)==has_bounded
     assert not re.search(r'\]\([^)]*\.json',matrix+ledger)
 
 
@@ -406,15 +438,19 @@ def test_validation_does_not_hide_failed_or_planned_selection():
     row['backends']['cuda']['selection']={'reason':'Small representative model'}
     row['backends']['cuda']['run_id']='failure'
     row['limitations']='Memory exhausted'
-    results={'official_runs':{'failure':{'backend':'jittor','device':'cuda','exit_code':1,'failed':1}}}
+    results=json.loads((ROOT/'support/results.json').read_text())
+    results['official_runs']['failure']={'backend':'jittor','device':'cuda','exit_code':1,'failed':1}
     text=support_matrix.validation_report.render(scope,results,lock,True)
     assert 'Small representative model' in text and 'Memory exhausted' in text
-    assert 'Failed run' in text and 'Partially verified' not in text
+    assert 'Failed run; Memory exhausted' in text
 
 
 def test_manual_validation_edit_is_rejected_by_generator(tmp_path,monkeypatch):
     import shutil
     for name in ('support','docs'):shutil.copytree(ROOT/name,tmp_path/name)
+    shutil.copy(ROOT/'compatibility.json',tmp_path/'compatibility.json')
+    module=json.loads((ROOT/'compatibility.json').read_text())['module']
+    shutil.copytree(ROOT/module,tmp_path/module)
     lock,catalog=upstream_inventory.check()
     monkeypatch.setattr(support_matrix,'ROOT',tmp_path)
     monkeypatch.setattr(support_matrix,'check',lambda:(lock,catalog))
@@ -429,7 +465,8 @@ def test_legacy_test_selection_remains_visible():
     case=copy.deepcopy(scope['upstream_features'][0]);case['id']='manual-selection'
     case['backends']['cpu']['selection']={'reason':'Retain manually selected nodes'}
     scope['cases']=[case]
-    ledger=support_matrix.validation_report.render(scope,{'official_runs':{}},lock,True)
+    results=json.loads((ROOT/'support/results.json').read_text())
+    ledger=support_matrix.validation_report.render(scope,results,lock,True)
     assert 'Retain manually selected nodes' in ledger
 
 

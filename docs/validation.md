@@ -14,9 +14,14 @@
 
 | 设备 | 选定范围 | 结果 | 证据 | 未覆盖范围 |
 |---|---|---|---|---|
-| NVIDIA / CUDA | 尚未登记配置 | 未验证 | — | 未选配置 |
+| NVIDIA / CUDA | 1 个配置 | 部分验证 | [执行结果](#execution-official-test-tests-test-utils-py-cuda) | 未选配置 |
 | AMD / ROCm | 尚未登记配置 | 未验证 | — | 未选配置 |
 | Ascend | 尚未登记配置 | 未验证 | — | 未选配置 |
+
+| 配置 / 设备 | 选择依据与范围 | 结果及限制 |
+|---|---|---|
+| test_utils — tests/test_utils.py / cuda | tests/test_utils.py::TestPad::test_pad_1_dim_left, tests/test_utils.py::TestPad::test_pad_1_dim_right, tests/test_utils.py::TestPad::test_pad_2_dim_left, tests/test_utils.py::TestPad::test_pad_2_dim_right, tests/test_utils.py::TestPad::test_pad_2_dim_right_multidim, tests/test_utils.py::TestPad::test_pad_to_multiple_of_1, tests/test_utils.py::TestPad::test_pad_to_multiple_of_2, tests/test_utils.py::TestPad::test_pad_to_multiple_of_no_extra_padding, tests/test_utils.py::TestPad::test_pad_to_multiple_of_side_left | 部分验证; 未记录 |
+
 
 <a id="examples-scripts-sft-gemma3-py"></a>
 
@@ -279,7 +284,7 @@
 | Host | 61 | 0 | 0 | 工具与 fixture 契约 |
 | 原生 PyTorch 参考 | 9 | 未记录 | 未记录 | 原生 CPU 基线 |
 
-Jittor 官方执行记录：0 份。
+Jittor 官方执行记录：1 份。
 
 <a id="native-reference"></a>
 
@@ -292,6 +297,22 @@ Jittor 官方执行记录：0 份。
 | 通过 | 失败 | 跳过 | 退出码 |
 |---|---|---|---|
 | 9 | 未记录 | 未记录 | 未记录 |
+
+| 官方测试 | 选定节点数 |
+|---|---|
+| [tests/test_utils.py](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/tests/test_utils.py) | 9 |
+
+<a id="execution-official-test-tests-test-utils-py-cuda"></a>
+
+### 候选端执行
+
+设备：NVIDIA GeForce RTX 4090; cuda
+
+版本：trl: 0.29.1; torch: 2.0.2; transformers: 4.56.2; accelerate: 1.10.1; datasets: 5.0.1; numpy: 2.2.6; jittor: 2.0.2; jittor-compat: 2.0.2; jittor-trl: 2.0.0.dev1
+
+| 通过 | 失败 | 跳过 | 退出码 |
+|---|---|---|---|
+| 未记录 | 未记录 | 未记录 | 0 |
 
 | 官方测试 | 选定节点数 |
 |---|---|

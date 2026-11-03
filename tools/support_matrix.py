@@ -8,6 +8,16 @@ from feature_inventory import refresh, sections
 import validation_report
 
 DEVICES=('cpu','cuda','rocm','ascend')
+PAD_SCOPE='TestPad tensor factories and pad inputs/outputs only; no trainer or worker coverage'
+
+def repository_evidence(record, raw):
+    """Keep a verifiable digest without publishing machine-specific paths."""
+    result=dict(record)
+    if result.get('torch_file'):
+        result['torch_file']='<local path redacted>'
+        result['torch_file_redacted']=True
+    result['raw_sha256']=hashlib.sha256(raw).hexdigest()
+    return result
 
 def validate_evidence(record, case, device, lock):
     if record.get('backend')!='jittor' or record.get('device')!=device:
@@ -16,9 +26,21 @@ def validate_evidence(record, case, device, lock):
         raise ValueError('evidence has a different upstream commit')
     if record.get('evidence_scope')!='node-device-verified':
         raise ValueError('Official execution is not node-level device acceptance; a dedicated placement harness is required')
+    if device not in ('cpu','cuda'):
+        raise ValueError('TestPad placement protocol supports only CPU and CUDA')
     if any(record.get('node_devices',{}).get(node)!=device for node in record.get('collected',[])):
         raise ValueError('Missing verified placement for each node')
-    config=json.loads((ROOT/'compatibility.json').read_text())
+    selected=record.get('collected',[])
+    if record.get('placement_scope')!=PAD_SCOPE or any(not n.startswith('tests/test_utils.py::TestPad::') for n in selected):
+        raise ValueError('no recognized per-node physical placement protocol')
+    for node in selected:
+        events=record.get('node_observations',{}).get(node,[])
+        if not {'tensor','pad_input','pad_output'}.issubset({e.get('kind') for e in events}):
+            raise ValueError('missing tensor, pad input or pad output observations')
+        location='device' if device=='cuda' else 'cpu'
+        if any(e.get('device')!=device or e.get('physical_location')!=location or e.get('dispatch_backend')!=device for e in events):
+            raise ValueError('physical placement or dispatch differs from claim')
+    config=json.loads((ROOT/'compatibility.json').read_text(encoding='utf-8'))
     if record.get('framework_source_commit')!=config['framework_source']['commit']:
         raise ValueError('framework source differs from the declared integration')
     if record.get('versions',{}).get(config['package'])!=config['version']:
@@ -26,7 +48,7 @@ def validate_evidence(record, case, device, lock):
     for name in ('jittor','jittor-compat'):
         if record.get('versions',{}).get(name)!=config['framework_source']['version']:
             raise ValueError('framework package version differs')
-    expected={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in (ROOT/config['module']).rglob('*.py')}
+    expected={p.relative_to(ROOT).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in (ROOT/config['module']).rglob('*.py')}
     if record.get('runtime_files_sha256')!=expected:
         raise ValueError('integration source hashes differ')
     if record.get('tensor_device','').split(':')[0]!=device or not record.get('hardware'):
@@ -44,7 +66,7 @@ def validate_evidence(record, case, device, lock):
     if any(r['outcome']!='passed' or r.get('wasxfail') for r in record.get('reports',[])):
         raise ValueError('skips, failures and expected failures cannot grant acceptance')
     calls={r['nodeid'] for r in record.get('reports',[]) if r['when']=='call' and r['outcome']=='passed'}
-    selected=set(record.get('collected',[]))
+    selected=set(selected)
     if not selected or calls!=selected:
         raise ValueError('collected and passing nodes differ')
     for node in selected:
@@ -95,7 +117,7 @@ def main():
     args=parser.parse_args()
     lock,catalog=check()
     scope_path=ROOT/'support/scope.json';results_path=ROOT/'support/results.json'
-    scope=json.loads(scope_path.read_text());results=json.loads(results_path.read_text())
+    scope=json.loads(scope_path.read_text(encoding='utf-8'));results=json.loads(results_path.read_text(encoding='utf-8'))
     refreshed=refresh(scope,catalog)
     if not args.update and not args.record and refreshed!=scope:
         raise ValueError('Official capability rows missing or stale; regenerate and review')
@@ -109,25 +131,25 @@ def main():
         if args.hardware!=record['hardware']:
             raise ValueError('hardware label must equal measured hardware identity')
         run_id=case['id']+':'+args.device
-        record['raw_sha256']=hashlib.sha256(raw).hexdigest()
+        record=repository_evidence(record,raw)
         results['official_runs'][run_id]=record
         case['backends'][args.device]=dict(status='bounded_pass',run_id=run_id,hardware=args.hardware,test_nodes=nodes)
         validate(scope,results,lock)
-        scope_path.write_text(json.dumps(scope,indent=2,ensure_ascii=False)+'\n')
-        results_path.write_text(json.dumps(results,indent=2,ensure_ascii=False)+'\n')
+        scope_path.write_text(json.dumps(scope,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
+        results_path.write_text(json.dumps(results,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
     validate(scope,results,lock)
     if args.update:
-        scope_path.write_text(json.dumps(scope,indent=2,ensure_ascii=False)+'\n')
+        scope_path.write_text(json.dumps(scope,indent=2,ensure_ascii=False)+'\n',encoding='utf-8',newline='\n')
     for english in (False,True):
         path=ROOT/'docs'/('support.en.md' if english else 'support.md')
         content=render(scope,results,lock,catalog,english)
-        if args.update or args.record:path.write_text(content)
-        elif path.read_text()!=content:raise ValueError('support page is stale; regenerate with --update')
+        if args.update or args.record:path.write_text(content,encoding='utf-8',newline='\n')
+        elif path.read_text(encoding='utf-8')!=content:raise ValueError('support page is stale; regenerate with --update')
     for english in (False,True):
         path=ROOT/'docs'/('validation.en.md' if english else 'validation.md')
         content=validation_report.render(scope,results,lock,english)
-        if args.update or args.record:path.write_text(content)
-        elif not path.exists() or path.read_text()!=content:
+        if args.update or args.record:path.write_text(content,encoding='utf-8',newline='\n')
+        elif not path.exists() or path.read_text(encoding='utf-8')!=content:
             raise ValueError('validation page is stale; regenerate with --update')
     print('Support source/evidence/table consistency verified')
 

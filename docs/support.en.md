@@ -10,7 +10,7 @@ Click a device status to see selected configurations and results.
 
 | Item | NVIDIA / CUDA | AMD / ROCm | Ascend |
 |---|---|---|---|
-| [Unit tests](testing.en.md) | [Unverified](validation.en.md#unit-tests) | [Unverified](validation.en.md#unit-tests) | [Unverified](validation.en.md#unit-tests) |
+| [Unit tests](testing.en.md) | [Partially verified](validation.en.md#unit-tests) | [Unverified](validation.en.md#unit-tests) | [Unverified](validation.en.md#unit-tests) |
 | [Supervised fine-tuning (SFT)](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_gemma3.py) | [Unverified](validation.en.md#examples-scripts-sft-gemma3-py) | [Unverified](validation.en.md#examples-scripts-sft-gemma3-py) | [Unverified](validation.en.md#examples-scripts-sft-gemma3-py) |
 | [Direct preference optimization (DPO)](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/dpo_vlm.py) | [Unverified](validation.en.md#examples-scripts-dpo-vlm-py) | [Unverified](validation.en.md#examples-scripts-dpo-vlm-py) | [Unverified](validation.en.md#examples-scripts-dpo-vlm-py) |
 | [Group relative policy optimization (GRPO)](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/grpo_agent.py) | [Unverified](validation.en.md#examples-scripts-grpo-agent-py) | [Unverified](validation.en.md#examples-scripts-grpo-agent-py) | [Unverified](validation.en.md#examples-scripts-grpo-agent-py) |

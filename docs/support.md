@@ -10,7 +10,7 @@
 
 | 项目 | NVIDIA / CUDA | AMD / ROCm | Ascend |
 |---|---|---|---|
-| [单测](testing.md) | [未验证](validation.md#unit-tests) | [未验证](validation.md#unit-tests) | [未验证](validation.md#unit-tests) |
+| [单测](testing.md) | [部分验证](validation.md#unit-tests) | [未验证](validation.md#unit-tests) | [未验证](validation.md#unit-tests) |
 | [监督微调（SFT）](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/sft_gemma3.py) | [未验证](validation.md#examples-scripts-sft-gemma3-py) | [未验证](validation.md#examples-scripts-sft-gemma3-py) | [未验证](validation.md#examples-scripts-sft-gemma3-py) |
 | [直接偏好优化（DPO）](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/dpo_vlm.py) | [未验证](validation.md#examples-scripts-dpo-vlm-py) | [未验证](validation.md#examples-scripts-dpo-vlm-py) | [未验证](validation.md#examples-scripts-dpo-vlm-py) |
 | [组相对策略优化（GRPO）](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/grpo_agent.py) | [未验证](validation.md#examples-scripts-grpo-agent-py) | [未验证](validation.md#examples-scripts-grpo-agent-py) | [未验证](validation.md#examples-scripts-grpo-agent-py) |
