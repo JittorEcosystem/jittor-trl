@@ -54,18 +54,6 @@
 | AMD / ROCm | 尚未登记配置 | 未验证 | — | 未选配置 |
 | Ascend | 尚未登记配置 | 未验证 | — | 未选配置 |
 
-<a id="examples-scripts-gkd-py"></a>
-
-## 广义知识蒸馏（GKD）
-
-[官方示例](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/gkd.py)
-
-| 设备 | 选定范围 | 结果 | 证据 | 未覆盖范围 |
-|---|---|---|---|---|
-| NVIDIA / CUDA | 尚未登记配置 | 未验证 | — | 未选配置 |
-| AMD / ROCm | 尚未登记配置 | 未验证 | — | 未选配置 |
-| Ascend | 尚未登记配置 | 未验证 | — | 未选配置 |
-
 <a id="examples-scripts-reward-modeling-py"></a>
 
 ## 奖励模型训练
@@ -83,6 +71,30 @@
 ## 近端策略优化（PPO）
 
 [官方示例](https://github.com/huggingface/trl/tree/617406a4e69551c115c145114497999618d24f3c/examples/scripts/ppo)
+
+| 设备 | 选定范围 | 结果 | 证据 | 未覆盖范围 |
+|---|---|---|---|---|
+| NVIDIA / CUDA | 尚未登记配置 | 未验证 | — | 未选配置 |
+| AMD / ROCm | 尚未登记配置 | 未验证 | — | 未选配置 |
+| Ascend | 尚未登记配置 | 未验证 | — | 未选配置 |
+
+<a id="examples-scripts-gkd-py"></a>
+
+## 广义知识蒸馏（GKD）
+
+[官方示例](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/gkd.py)
+
+| 设备 | 选定范围 | 结果 | 证据 | 未覆盖范围 |
+|---|---|---|---|---|
+| NVIDIA / CUDA | 尚未登记配置 | 未验证 | — | 未选配置 |
+| AMD / ROCm | 尚未登记配置 | 未验证 | — | 未选配置 |
+| Ascend | 尚未登记配置 | 未验证 | — | 未选配置 |
+
+<a id="examples-datasets"></a>
+
+## 训练数据准备
+
+[官方示例](https://github.com/huggingface/trl/tree/617406a4e69551c115c145114497999618d24f3c/examples/datasets)
 
 | 设备 | 选定范围 | 结果 | 证据 | 未覆盖范围 |
 |---|---|---|---|---|
@@ -215,18 +227,6 @@
 ## 探索式偏好优化（XPO）
 
 [官方示例](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/xpo.py)
-
-| 设备 | 选定范围 | 结果 | 证据 | 未覆盖范围 |
-|---|---|---|---|---|
-| NVIDIA / CUDA | 尚未登记配置 | 未验证 | — | 未选配置 |
-| AMD / ROCm | 尚未登记配置 | 未验证 | — | 未选配置 |
-| Ascend | 尚未登记配置 | 未验证 | — | 未选配置 |
-
-<a id="examples-datasets"></a>
-
-## 训练数据准备
-
-[官方示例](https://github.com/huggingface/trl/tree/617406a4e69551c115c145114497999618d24f3c/examples/datasets)
 
 | 设备 | 选定范围 | 结果 | 证据 | 未覆盖范围 |
 |---|---|---|---|---|

@@ -54,18 +54,6 @@ Selected configurations, device results and execution evidence for each task.
 | AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
 | Ascend | No selection recorded | Unverified | — | Unselected configurations |
 
-<a id="examples-scripts-gkd-py"></a>
-
-## Generalized knowledge distillation (GKD)
-
-[Official examples](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/gkd.py)
-
-| Device | Selected scope | Result | Evidence | Not covered |
-|---|---|---|---|---|
-| NVIDIA / CUDA | No selection recorded | Unverified | — | Unselected configurations |
-| AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
-| Ascend | No selection recorded | Unverified | — | Unselected configurations |
-
 <a id="examples-scripts-reward-modeling-py"></a>
 
 ## Reward-model training
@@ -83,6 +71,30 @@ Selected configurations, device results and execution evidence for each task.
 ## Proximal policy optimization (PPO)
 
 [Official examples](https://github.com/huggingface/trl/tree/617406a4e69551c115c145114497999618d24f3c/examples/scripts/ppo)
+
+| Device | Selected scope | Result | Evidence | Not covered |
+|---|---|---|---|---|
+| NVIDIA / CUDA | No selection recorded | Unverified | — | Unselected configurations |
+| AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
+| Ascend | No selection recorded | Unverified | — | Unselected configurations |
+
+<a id="examples-scripts-gkd-py"></a>
+
+## Generalized knowledge distillation (GKD)
+
+[Official examples](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/gkd.py)
+
+| Device | Selected scope | Result | Evidence | Not covered |
+|---|---|---|---|---|
+| NVIDIA / CUDA | No selection recorded | Unverified | — | Unselected configurations |
+| AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
+| Ascend | No selection recorded | Unverified | — | Unselected configurations |
+
+<a id="examples-datasets"></a>
+
+## Training data preparation
+
+[Official examples](https://github.com/huggingface/trl/tree/617406a4e69551c115c145114497999618d24f3c/examples/datasets)
 
 | Device | Selected scope | Result | Evidence | Not covered |
 |---|---|---|---|---|
@@ -215,18 +227,6 @@ Selected configurations, device results and execution evidence for each task.
 ## Exploratory preference optimization (XPO)
 
 [Official examples](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/examples/scripts/xpo.py)
-
-| Device | Selected scope | Result | Evidence | Not covered |
-|---|---|---|---|---|
-| NVIDIA / CUDA | No selection recorded | Unverified | — | Unselected configurations |
-| AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
-| Ascend | No selection recorded | Unverified | — | Unselected configurations |
-
-<a id="examples-datasets"></a>
-
-## Training data preparation
-
-[Official examples](https://github.com/huggingface/trl/tree/617406a4e69551c115c145114497999618d24f3c/examples/datasets)
 
 | Device | Selected scope | Result | Evidence | Not covered |
 |---|---|---|---|---|

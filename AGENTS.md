@@ -19,3 +19,5 @@
 - In validation task tables, render CPU only when a CPU selection, status or execution record exists; omit empty CPU placeholders while preserving recorded CPU evidence.
 
 - Never use container directories such as `examples/scripts` or `examples/notebooks` as task rows. Flat examples need explicit algorithm ownership and a real representative file link; model variants may share that algorithm task. Preserve per-source evidence when regrouping.
+
+- Review every official example against `tools/task_sources.py`: each script has exactly one semantic task owner. A new nested script requires explicit review, even under an existing directory. Independent algorithms/workflows stay separate; model/device/launcher variants stay together. Order core training/inference before extensions, scaling and specialist benchmarks. Preserve per-source evidence when regrouping.

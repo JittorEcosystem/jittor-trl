@@ -80,6 +80,8 @@ NOTEBOOK_TASK = {
 
 def example_groups(rows):
     """Keep task directories, with explicit semantic ownership for flat examples."""
+    from task_sources import TASK_SOURCES
+    reviewed = {source: task for task, sources in TASK_SOURCES.items() for source in sources}
     groups = {}
     for row in rows:
         source = row['sources'][0]
@@ -94,6 +96,8 @@ def example_groups(rows):
             task = mapping[stem]
         else:
             task = '/'.join(parts[:3]) if source.startswith('examples/scripts/') and len(parts)>3 else '/'.join(parts[:2])
+        if reviewed.get(source) != task:
+            raise ValueError('Unclassified official example task: ' + source)
         groups.setdefault(task, []).append(row)
     return sorted(groups.items())
 

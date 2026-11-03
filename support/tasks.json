@@ -11,10 +11,6 @@
     "zh": "组相对策略优化（GRPO）",
     "en": "Group relative policy optimization (GRPO)"
   },
-  "examples/scripts/gkd.py": {
-    "zh": "广义知识蒸馏（GKD）",
-    "en": "Generalized knowledge distillation (GKD)"
-  },
   "examples/scripts/reward_modeling.py": {
     "zh": "奖励模型训练",
     "en": "Reward-model training"
@@ -22,6 +18,14 @@
   "examples/scripts/ppo": {
     "zh": "近端策略优化（PPO）",
     "en": "Proximal policy optimization (PPO)"
+  },
+  "examples/scripts/gkd.py": {
+    "zh": "广义知识蒸馏（GKD）",
+    "en": "Generalized knowledge distillation (GKD)"
+  },
+  "examples/datasets": {
+    "zh": "训练数据准备",
+    "en": "Training data preparation"
   },
   "examples/scripts/kto.py": {
     "zh": "KTO 偏好优化",
@@ -66,10 +70,6 @@
   "examples/scripts/xpo.py": {
     "zh": "探索式偏好优化（XPO）",
     "en": "Exploratory preference optimization (XPO)"
-  },
-  "examples/datasets": {
-    "zh": "训练数据准备",
-    "en": "Training data preparation"
   },
   "examples/scripts/evals": {
     "zh": "模型输出评估",

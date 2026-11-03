@@ -61,3 +61,23 @@ def test_cpu_selection_is_visible_without_empty_cpu_placeholders():
         text = vr.render(scope, results, lock, english)
         assert '| CPU |' in text
         assert 'small CPU reference configuration' in text
+
+
+def test_full_example_scope_has_unique_algorithm_ownership():
+    from feature_inventory import example_groups
+    scope = json.loads((ROOT/'support/scope.json').read_text())
+    examples = [r for r in scope['upstream_features'] if r['group'] == 'examples' and r['sources'][0].startswith('examples/')]
+    groups = example_groups(examples)
+    ids = [r['id'] for _, rows in groups for r in rows]
+    assert len(ids) == len(set(ids)) == len(examples)
+    assert set(ids) == {r['id'] for r in examples}
+    assert not {'examples/scripts', 'examples/notebooks'} & {key for key, _ in groups}
+    names = list(json.loads((ROOT/'support/tasks.json').read_text()))
+    assert names[:3] == ['examples/scripts/sft_gemma3.py', 'examples/scripts/dpo_vlm.py', 'examples/scripts/grpo_agent.py']
+
+
+def test_new_nested_algorithm_requires_review():
+    import pytest
+    from feature_inventory import example_groups
+    with pytest.raises(ValueError, match='Unclassified official example task'):
+        example_groups([{'sources':['examples/scripts/openenv/new_algorithm.py']}])
