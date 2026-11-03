@@ -44,22 +44,15 @@ def refresh(scope,catalog):
     return result
 
 def example_groups(rows):
-    """Prefer task directories; merge flat trainer variants by public task."""
-    groups={}
-    families=('online_dpo','reward_modeling','sft','dpo','grpo','gspo','rloo','kto')
+    """Group official examples by task directory; CLI modules stay in navigation."""
+    groups = {}
     for row in rows:
-        source=row['sources'][0]
-        parts=source.split('/')
-        if source.startswith('examples/datasets/'):
-            task='examples/datasets'
-        elif source.startswith('examples/scripts/') and len(parts)>3:
-            task='/'.join(parts[:3])
-        else:
-            stem=Path(source).stem
-            family=next((name for name in families if stem==name or stem.startswith(name+'_')),stem)
-            if family=='reward_modeling':family='reward'
-            task=family
-        groups.setdefault(task,[]).append(row)
+        source = row['sources'][0]
+        if not source.startswith('examples/'):
+            continue
+        parts = source.split('/')
+        task = '/'.join(parts[:3]) if source.startswith('examples/scripts/') and len(parts)>3 else '/'.join(parts[:2])
+        groups.setdefault(task, []).append(row)
     return sorted(groups.items())
 
 

@@ -1,20 +1,4 @@
 {
-  "bco": {
-    "zh": "二元分类偏好优化（BCO）",
-    "en": "Binary classifier optimization (BCO)"
-  },
-  "cpo": {
-    "zh": "对比偏好优化（CPO）",
-    "en": "Contrastive preference optimization (CPO)"
-  },
-  "dpo": {
-    "zh": "直接偏好优化（DPO）",
-    "en": "Direct preference optimization (DPO)"
-  },
-  "env": {
-    "zh": "运行环境检查",
-    "en": "Environment inspection"
-  },
   "examples/datasets": {
     "zh": "训练数据准备",
     "en": "Training data preparation"
@@ -35,60 +19,8 @@
     "zh": "近端策略优化（PPO）",
     "en": "Proximal policy optimization (PPO)"
   },
-  "gkd": {
-    "zh": "广义知识蒸馏（GKD）",
-    "en": "Generalized knowledge distillation (GKD)"
-  },
-  "grpo": {
-    "zh": "组相对策略优化（GRPO）",
-    "en": "Group relative policy optimization (GRPO)"
-  },
-  "gspo": {
-    "zh": "组序列策略优化（GSPO）",
-    "en": "Group sequence policy optimization (GSPO)"
-  },
-  "kto": {
-    "zh": "Kahneman–Tversky 偏好优化（KTO）",
-    "en": "Kahneman–Tversky optimization (KTO)"
-  },
-  "mpo_vlm": {
-    "zh": "多模态混合偏好优化（MPO）",
-    "en": "Multimodal mixed preference optimization (MPO)"
-  },
-  "nash_md": {
-    "zh": "Nash-MD 偏好优化",
-    "en": "Nash-MD preference optimization"
-  },
-  "online_dpo": {
-    "zh": "在线直接偏好优化",
-    "en": "Online direct preference optimization"
-  },
-  "orpo": {
-    "zh": "优势比偏好优化（ORPO）",
-    "en": "Odds ratio preference optimization (ORPO)"
-  },
-  "prm": {
-    "zh": "过程奖励模型训练",
-    "en": "Process reward model training"
-  },
-  "reward": {
-    "zh": "奖励模型训练",
-    "en": "Reward model training"
-  },
-  "rloo": {
-    "zh": "留一基线策略优化（RLOO）",
-    "en": "REINFORCE leave-one-out (RLOO)"
-  },
-  "sft": {
-    "zh": "监督微调（SFT）",
-    "en": "Supervised fine-tuning (SFT)"
-  },
-  "vllm_serve": {
-    "zh": "vLLM 推理服务",
-    "en": "vLLM inference serving"
-  },
-  "xpo": {
-    "zh": "探索偏好优化（XPO）",
-    "en": "Exploratory preference optimization (XPO)"
+  "examples/scripts": {
+    "zh": "偏好优化、蒸馏与微调训练",
+    "en": "Preference optimization, distillation and fine-tuning"
   }
 }

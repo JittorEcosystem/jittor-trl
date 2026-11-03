@@ -290,7 +290,7 @@ def test_matrix_starts_with_tests_and_defines_acceptance_depth(english):
     assert text.count('| '+label+' |')==1
     assert 'testing'+suffix+'.md#acceptance-criteria' in text
     assert '/tests/test_utils.py)' not in text
-    assert text.index(label)<text.index('/trl/scripts/sft.py)')
+    assert text.index(label)<text.index('/examples/scripts)')
     criteria=(ROOT/('docs/testing'+suffix+'.md')).read_text()
     for required in ('L1','L2','L3','L4','atol/rtol','NaN/Inf','bounded_pass','fallback'):
         assert required in criteria
@@ -351,16 +351,17 @@ def test_examples_group_tasks_without_losing_script_variants():
     scope=json.loads((ROOT/'support/scope.json').read_text())
     rows=[row for row in scope['upstream_features'] if row['group']=='examples']
     groups=dict(feature_inventory.example_groups(rows))
-    assert sum(map(len,groups.values()))==len(rows)
-    assert len(groups['sft'])>1
-    assert len(groups['dpo'])==2
+    assert sum(map(len,groups.values()))==sum(r['sources'][0].startswith('examples/') for r in rows)
+    assert len(groups['examples/scripts'])>1
     assert len(groups['examples/scripts/openenv'])>1
-    assert 'examples/scripts' not in groups
+    assert not any(r['sources'][0].startswith('trl/scripts/') for members in groups.values() for r in members)
     lock,_=upstream_inventory.check()
     text='\n'.join(feature_inventory.sections(scope,lock,False))
-    assert text.count('| [监督微调（SFT）](')==1
+    assert text.count('| [偏好优化、蒸馏与微调训练](')==1
     assert '/tree/'+lock['commit']+'/examples/scripts/openenv)' in text
+    assert '/trl/scripts/' not in text
     assert 'sft_vlm_gemma3.py)' not in text
+
 
 
 @pytest.mark.parametrize('english',[False,True])

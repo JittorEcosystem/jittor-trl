@@ -9,3 +9,7 @@
 - [vllm_integration](https://github.com/huggingface/trl/blob/617406a4e69551c115c145114497999618d24f3c/docs/source/vllm_integration.md)
 
 All links use the pinned official commit. The support page tracks official tests and runnable examples, including experimental paths. See [support](support.en.md).
+
+## Command-line tools
+
+[Official CLI entry points](https://github.com/huggingface/trl/tree/617406a4e69551c115c145114497999618d24f3c/trl/scripts) include training commands, environment inspection and the vLLM server. The support table follows the official example task directories; choose representative scripts within each directory.

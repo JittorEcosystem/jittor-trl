@@ -9,3 +9,5 @@
 - Stage explicit task paths. Do not publish credentials.
 
 - Follow `support/README.md#validation-template`. Support/validation pages are generated together by `tools/support_matrix.py`; never hand-edit them or add dated narrative reports. Keep task names bilingual, anchors stable, and device states evidence-bound. Run the generation check and template regressions for edits.
+
+- Follow the vLLM reader template: one unit-test row first, then official example task directories. Public/internal CLI modules belong in tutorial navigation, not support rows. Preserve their underlying records. Keep bilingual task names solely in `support/tasks.json`, four device links per row, and task-first validation sections.
