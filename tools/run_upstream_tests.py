@@ -105,6 +105,8 @@ def main():
             record.update(exit_code=code, collected=evidence.collected, reports=evidence.reports,
                           collection_errors=evidence.collection_errors)
         record.update(identity)
+        if observer is not None:
+            record['placement_scope']='TestPad tensor factories and pad inputs/outputs only; no trainer or worker coverage'
         return code
     except Exception as error:
         record.update(exit_code=1,error=type(error).__name__+': '+str(error))
