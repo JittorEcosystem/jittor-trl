@@ -10,8 +10,8 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = {file = "LICENSE.txt"}
 dependencies = [
-  "jittor @ https://github.com/Jittor/jittor/archive/0a23c2410cf3571e15200466b4caf4019f90d8cf.tar.gz",
-  "jittor-compat @ https://github.com/Jittor/jittor/archive/0a23c2410cf3571e15200466b4caf4019f90d8cf.tar.gz#subdirectory=compat",
+  "jittor @ https://github.com/Jittor/jittor/archive/151a1a7b4457757e5c078f636cb0d5630f39c7c3.tar.gz",
+  "jittor-compat @ https://github.com/Jittor/jittor/archive/151a1a7b4457757e5c078f636cb0d5630f39c7c3.tar.gz#subdirectory=compat",
   "trl==0.29.1",
   "transformers==4.56.2",
   "accelerate==1.10.1",
