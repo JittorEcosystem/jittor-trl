@@ -15,3 +15,5 @@
 - `support/tasks.json` key insertion order is the sole manual task priority. Keep unit tests first, then core workflows, extensions, scaling and specialized tasks; render both languages and both support/validation pages in that order. Explicitly place new tasks; never alphabetize or sort by validation status.
 
 - The training support matrix displays CUDA, ROCm and Ascend only (`SUPPORT_DEVICES`); evidence validation retains CPU plus all three accelerators (`DEVICES`). Keep CPU runners, CI and validation history. Examples do not require CPU-first acceptance: compare directly on the target hardware with the independent native backend, preserving numerical/gradient and zero-fallback checks.
+
+- In validation task tables, render CPU only when a CPU selection, status or execution record exists; omit empty CPU placeholders while preserving recorded CPU evidence.

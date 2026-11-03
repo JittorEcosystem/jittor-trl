@@ -48,3 +48,5 @@ Every runtime level requires actual per-node and worker placement on the declare
 `bounded_pass` records successful official assertions for the listed nodes.
 
 The training support matrix displays NVIDIA / CUDA, AMD / ROCm and Ascend. CPU testing and recorded CPU evidence remain available in validation. Examples do not require CPU-first acceptance: run the selected configuration directly on its target device against an independent native reference on matching hardware, with the required numerical and gradient comparisons and zero fallback.
+
+Validation shows CPU rows only for recorded CPU selections, results or execution evidence; it does not add an empty CPU checklist to every task.

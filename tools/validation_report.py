@@ -96,6 +96,8 @@ def render(scope, results, lock, english=False):
         lines += ['| '+('Device | Selected scope | Result | Evidence | Not covered' if english else '设备 | 选定范围 | 结果 | 证据 | 未覆盖范围')+' |', '|---|---|---|---|---|']
         for device, label in zip(DEVICES, DEVICE_NAMES):
             chosen = registered(task['cases'], device)
+            if device == 'cpu' and not chosen:
+                continue
             ids = sorted({c['backends'][device]['run_id'] for c in chosen if c['backends'][device].get('run_id')})
             for key in ids:
                 if key not in runs or runs[key].get('backend')!='jittor' or runs[key].get('device')!=device:

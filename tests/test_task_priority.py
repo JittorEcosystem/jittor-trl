@@ -40,7 +40,6 @@ def test_support_display_keeps_cpu_evidence_validation():
         ledger = (ROOT / ('docs/validation' + suffix + '.md')).read_text()
         assert '| CPU |' not in matrix
         assert '| NVIDIA / CUDA | AMD / ROCm | Ascend |' in matrix
-        assert '| CPU |' in ledger
     scope = json.loads((ROOT / 'support/scope.json').read_text())
     results = json.loads((ROOT / 'support/results.json').read_text())
     lock = json.loads((ROOT / 'upstream/lock.json').read_text())
@@ -48,3 +47,17 @@ def test_support_display_keeps_cpu_evidence_validation():
     import pytest
     with pytest.raises(ValueError, match='execution record'):
         sm.validate(scope, results, lock)
+
+
+def test_cpu_selection_is_visible_without_empty_cpu_placeholders():
+    scope = json.loads((ROOT / 'support/scope.json').read_text())
+    results = json.loads((ROOT / 'support/results.json').read_text())
+    lock = json.loads((ROOT / 'upstream/lock.json').read_text())
+    for english in (False, True):
+        assert '| CPU |' not in vr.render(scope, results, lock, english)
+    case = scope['upstream_features'][0]
+    case['backends']['cpu']['selection'] = {'reason': 'small CPU reference configuration'}
+    for english in (False, True):
+        text = vr.render(scope, results, lock, english)
+        assert '| CPU |' in text
+        assert 'small CPU reference configuration' in text

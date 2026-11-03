@@ -14,7 +14,6 @@ Selected configurations, device results and execution evidence for each task.
 
 | Device | Selected scope | Result | Evidence | Not covered |
 |---|---|---|---|---|
-| CPU | No selection recorded | Unverified | — | Unselected configurations |
 | NVIDIA / CUDA | No selection recorded | Unverified | — | Unselected configurations |
 | AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
 | Ascend | No selection recorded | Unverified | — | Unselected configurations |
@@ -27,7 +26,6 @@ Selected configurations, device results and execution evidence for each task.
 
 | Device | Selected scope | Result | Evidence | Not covered |
 |---|---|---|---|---|
-| CPU | No selection recorded | Unverified | — | Unselected configurations |
 | NVIDIA / CUDA | No selection recorded | Unverified | — | Unselected configurations |
 | AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
 | Ascend | No selection recorded | Unverified | — | Unselected configurations |
@@ -40,7 +38,6 @@ Selected configurations, device results and execution evidence for each task.
 
 | Device | Selected scope | Result | Evidence | Not covered |
 |---|---|---|---|---|
-| CPU | No selection recorded | Unverified | — | Unselected configurations |
 | NVIDIA / CUDA | No selection recorded | Unverified | — | Unselected configurations |
 | AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
 | Ascend | No selection recorded | Unverified | — | Unselected configurations |
@@ -53,7 +50,6 @@ Selected configurations, device results and execution evidence for each task.
 
 | Device | Selected scope | Result | Evidence | Not covered |
 |---|---|---|---|---|
-| CPU | No selection recorded | Unverified | — | Unselected configurations |
 | NVIDIA / CUDA | No selection recorded | Unverified | — | Unselected configurations |
 | AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
 | Ascend | No selection recorded | Unverified | — | Unselected configurations |
@@ -66,7 +62,6 @@ Selected configurations, device results and execution evidence for each task.
 
 | Device | Selected scope | Result | Evidence | Not covered |
 |---|---|---|---|---|
-| CPU | No selection recorded | Unverified | — | Unselected configurations |
 | NVIDIA / CUDA | No selection recorded | Unverified | — | Unselected configurations |
 | AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
 | Ascend | No selection recorded | Unverified | — | Unselected configurations |
@@ -79,7 +74,6 @@ Selected configurations, device results and execution evidence for each task.
 
 | Device | Selected scope | Result | Evidence | Not covered |
 |---|---|---|---|---|
-| CPU | No selection recorded | Unverified | — | Unselected configurations |
 | NVIDIA / CUDA | No selection recorded | Unverified | — | Unselected configurations |
 | AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
 | Ascend | No selection recorded | Unverified | — | Unselected configurations |
@@ -92,7 +86,6 @@ Selected configurations, device results and execution evidence for each task.
 
 | Device | Selected scope | Result | Evidence | Not covered |
 |---|---|---|---|---|
-| CPU | No selection recorded | Unverified | — | Unselected configurations |
 | NVIDIA / CUDA | No selection recorded | Unverified | — | Unselected configurations |
 | AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
 | Ascend | No selection recorded | Unverified | — | Unselected configurations |
@@ -105,7 +98,6 @@ Selected configurations, device results and execution evidence for each task.
 
 | Device | Selected scope | Result | Evidence | Not covered |
 |---|---|---|---|---|
-| CPU | No selection recorded | Unverified | — | Unselected configurations |
 | NVIDIA / CUDA | No selection recorded | Unverified | — | Unselected configurations |
 | AMD / ROCm | No selection recorded | Unverified | — | Unselected configurations |
 | Ascend | No selection recorded | Unverified | — | Unselected configurations |
