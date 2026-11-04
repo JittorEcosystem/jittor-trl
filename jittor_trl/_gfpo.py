@@ -18,6 +18,19 @@ def _verify_source(module):
     grpo = gfpo.parents[2] / "trainer" / "grpo_trainer.py"
     if sha256(gfpo.read_bytes()).hexdigest() != _GFPO_SHA or sha256(grpo.read_bytes()).hexdigest() != _GRPO_SHA:
         raise RuntimeError("GFPO/GRPO source does not match the pinned adapter")
+    return gfpo, grpo
+
+
+def _verify_methods(cls, gfpo, grpo):
+    for name, expected_module, expected_file in (
+        ("_generate_and_score_completions", _TARGET, gfpo),
+        ("_generate", "trl.trainer.grpo_trainer", grpo),
+    ):
+        method = getattr(cls, name, None)
+        code = getattr(method, "__code__", None)
+        if (not callable(method) or getattr(method, "__module__", None) != expected_module
+                or code is None or Path(code.co_filename).resolve() != expected_file):
+            raise RuntimeError("GFPO method changed by another owner: " + name)
 
 
 def _adapt_generate(original):
@@ -47,20 +60,19 @@ def _adapt_score(original):
     return score
 
 
-def patch(module, *, _set_attr=None):
+def patch(module, *, _replace=None):
     """Register reversible class hooks after checking both upstream files."""
-    _verify_source(module)
+    files = _verify_source(module)
     cls = module.GFPOTrainer
     original_score = cls._generate_and_score_completions
     if getattr(original_score, "_jittor_trl_gfpo_adapter", False):
         return False
+    _verify_methods(cls, *files)
     original_generate = cls._generate
-    if not callable(original_generate) or not callable(original_score):
-        raise RuntimeError("GFPO generation methods are unavailable")
-    if _set_attr is None:
-        from jittor.compat.transaction import set_attr as _set_attr
-    _set_attr(cls, "_generate", _adapt_generate(original_generate))
-    _set_attr(cls, "_generate_and_score_completions", _adapt_score(original_score))
+    if _replace is None:
+        from jittor.compat.module_patcher import patch_method as _replace
+    _replace(cls, "_generate", _adapt_generate(original_generate), expected=original_generate)
+    _replace(cls, "_generate_and_score_completions", _adapt_score(original_score), expected=original_score)
     return True
 
 

@@ -14,7 +14,8 @@ def target():
 
 
 def test_hook_rollback_restores_inherited_methods(monkeypatch):
-    monkeypatch.setattr(_gfpo,"_verify_source",lambda module:None)
+    monkeypatch.setattr(_gfpo,"_verify_source",lambda module:(None,None))
+    monkeypatch.setattr(_gfpo,"_verify_methods",lambda *args:None)
     module,cls=target(); original=cls._generate_and_score_completions
     with runtime_hook("trl.gfpo.test.rollback"):
         _gfpo.patch(module)
@@ -25,7 +26,8 @@ def test_hook_rollback_restores_inherited_methods(monkeypatch):
 
 
 def test_hook_detects_external_replacement(monkeypatch):
-    monkeypatch.setattr(_gfpo,"_verify_source",lambda module:None)
+    monkeypatch.setattr(_gfpo,"_verify_source",lambda module:(None,None))
+    monkeypatch.setattr(_gfpo,"_verify_methods",lambda *args:None)
     module,cls=target()
     with runtime_hook("trl.gfpo.test.conflict"):
         _gfpo.patch(module)
@@ -37,7 +39,8 @@ def test_hook_detects_external_replacement(monkeypatch):
 
 
 def test_partial_install_is_rolled_back(monkeypatch):
-    monkeypatch.setattr(_gfpo,"_verify_source",lambda module:None)
+    monkeypatch.setattr(_gfpo,"_verify_source",lambda module:(None,None))
+    monkeypatch.setattr(_gfpo,"_verify_methods",lambda *args:None)
     def fail(_):raise RuntimeError("injected")
     monkeypatch.setattr(_gfpo,"_adapt_score",fail)
     module,cls=target(); original=cls._generate_and_score_completions

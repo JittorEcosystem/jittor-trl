@@ -152,7 +152,7 @@
       "torch_file": "<local path redacted>",
       "hardware": "NVIDIA GeForce RTX 4090",
       "runtime_files_sha256": {
-        "jittor_trl/_gfpo.py": "758c775590fc9d183acd11d19edf9fe0b4892e9ebafac30a1ed33d32c30ef517",
+        "jittor_trl/_gfpo.py": "09a1ef750eb4409c85e98995155edf786ba15c944e4e3ac1cc77a9a12b546c9a",
         "jittor_trl/__init__.py": "3fb95490907375d8e18039d6e18612bb3b2d30786bac5bf5e89b7787e5a50d28"
       },
       "backend": "jittor",
@@ -733,7 +733,7 @@
       "collection_errors": [],
       "fallback_after": 0,
       "torch_file_redacted": true,
-      "raw_sha256": "1bb3487eadb135569f42a00fdba7f10dd28a8be46be92c96d88a55ca5fbb5022"
+      "raw_sha256": "3345f0dca6a5d328f52ef5a43215a6b4b15d1cb5de3433fc75b94f77b27fa3f9"
     }
   },
   "reference_checks": {
