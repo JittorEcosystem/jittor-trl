@@ -169,7 +169,7 @@
         "jittor-compat": "2.0.2",
         "jittor-trl": "2.0.0.dev1"
       },
-      "framework_source_commit": "55e44b2c994febc881df31b5194787e9f01fefeb",
+      "framework_source_commit": "513ecf2f09a4d3ca404c9661fb5886075ccc69d7",
       "placement_scope": "TestPad tensor factories and pad inputs/outputs only; no trainer or worker coverage",
       "fallback_before": 0,
       "node_devices": {
@@ -733,7 +733,7 @@
       "collection_errors": [],
       "fallback_after": 0,
       "torch_file_redacted": true,
-      "raw_sha256": "3345f0dca6a5d328f52ef5a43215a6b4b15d1cb5de3433fc75b94f77b27fa3f9"
+      "raw_sha256": "6aac4866900024b59c753ad6c87bd38960d136acd98f02b19db4f827860a1708"
     }
   },
   "reference_checks": {
