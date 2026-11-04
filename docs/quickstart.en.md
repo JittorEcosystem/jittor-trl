@@ -27,4 +27,6 @@ python examples/sft.py --model "${MODEL_DIR:-$STATE/models/model}" \
 
 CPU is the default. CUDA also requires the full SDK, `JT_BACKEND=cuda` and `--device cuda`. ROCm/Ascend runners are not implemented.
 
-This TRL release requires optional vLLM `>=0.10.2,<0.13.0`, incompatible with the current jittor-vllm 0.29.0 pin. GRPO rollout with this vLLM integration remains unavailable. See [official tutorials](upstream-guide.en.md) and [support](support.en.md).
+This TRL release requires optional vLLM `>=0.10.2,<0.13.0`, which differs from the current jittor-vllm 0.29.0 pin. GRPO rollout with this vLLM integration has not been tested end to end. See [official tutorials](upstream-guide.en.md) and [support](support.en.md).
+
+This package provides a source-verified generation return adapter for experimental GFPO in the pinned TRL 0.29.1, limited to paths without tool calls or environment masks. It registers automatically when starting through the deployed Torch frontend. If the program imports Jittor first, call `import jittor_trl; jittor_trl.arm()` after importing the Torch frontend and before importing GFPO.

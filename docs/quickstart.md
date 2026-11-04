@@ -27,4 +27,6 @@ python examples/sft.py --model "${MODEL_DIR:-$STATE/models/model}" \
 
 CPU 为默认设备；CUDA 另需完整 SDK、`JT_BACKEND=cuda` 与 `--device cuda`。ROCm/Ascend 执行器暂未接入。
 
-TRL 本版本可选 vLLM 要求 `>=0.10.2,<0.13.0`，与当前 jittor-vllm 的 0.29.0 不兼容；此 vLLM 集成的 GRPO rollout 暂不可用。参见[官方教程](upstream-guide.md)、[支持范围](support.md)。
+TRL 本版本可选 vLLM 要求 `>=0.10.2,<0.13.0`，与当前 jittor-vllm 的 0.29.0 版本声明不一致；此 vLLM 集成的 GRPO rollout 尚未完成联调。参见[官方教程](upstream-guide.md)、[支持范围](support.md)。
+
+本包对固定 TRL 0.29.1 的实验性 GFPO 提供有源码校验的生成返回值适配，范围限定为不使用工具调用或环境掩码的路径。通过部署的 Torch 前端启动时自动注册；若程序先导入 Jittor，导入 Torch 前端后、导入 GFPO 前调用 `import jittor_trl; jittor_trl.arm()`。

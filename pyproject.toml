@@ -10,14 +10,17 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = {file = "LICENSE.txt"}
 dependencies = [
-  "jittor @ https://github.com/Jittor/jittor/archive/572efd7d05a3e955cbbe5d23312221f844458c4c.tar.gz",
-  "jittor-compat @ https://github.com/Jittor/jittor/archive/572efd7d05a3e955cbbe5d23312221f844458c4c.tar.gz#subdirectory=compat",
+  "jittor @ https://github.com/Jittor/jittor/archive/55e44b2c994febc881df31b5194787e9f01fefeb.tar.gz",
+  "jittor-compat @ https://github.com/Jittor/jittor/archive/55e44b2c994febc881df31b5194787e9f01fefeb.tar.gz#subdirectory=compat",
   "trl==0.29.1",
   "transformers==4.56.2",
   "accelerate==1.10.1",
   "datasets==5.0.1",
   "numpy==2.2.6",
 ]
+
+[project.entry-points."jittor.module_patches"]
+jittor_trl = "jittor_trl:register"
 
 [project.urls]
 Repository = "https://github.com/JittorEcosystem/jittor-trl"
