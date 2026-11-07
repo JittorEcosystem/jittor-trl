@@ -4,6 +4,8 @@
 
 Use Python 3.11 from this checkout. Defaults live under the user state directory and can be overridden. Installation pins Jittor/compat, TRL 0.29.1 and Transformers 4.56.2.
 
+Jittor/compat currently resolve to a full commit on the public fix branch, pending upstream integration; installation does not follow a moving main branch. With uv, replace the environment creation and installation commands below with `uv venv --python 3.11 "$VENV_DIR"` and `uv pip install --python "$VENV_DIR/bin/python" .`. The frontend activation steps remain the same.
+
 ```bash
 export STATE="${STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/jittor-trl}"
 VENV_DIR="${VENV_DIR:-$STATE/venv}"

@@ -1,5 +1,6 @@
 """Keep installable, source-bound framework requirements for uv and pip."""
 import json
+import re
 from pathlib import Path
 import tomllib
 from urllib.parse import parse_qs, urlsplit
@@ -18,8 +19,12 @@ def test_framework_archive_requirements_are_installable_and_pinned():
     core = requirements["jittor"]
     compat = requirements["jittor-compat"]
     commit = config["framework_source"]["commit"]
+    repository = urlsplit(config["framework_source"]["repository"])
+    assert repository.scheme == "https" and repository.netloc == "github.com"
+    assert re.fullmatch(r"/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository.path)
+    assert re.fullmatch(r"[0-9a-f]{40}", commit)
     assert core.scheme == "https" and core.netloc == "github.com"
-    assert core.path == "/Jittor/jittor/archive/" + commit + ".tar.gz"
+    assert core.path == repository.path + "/archive/" + commit + ".tar.gz"
     assert not core.fragment
     assert compat._replace(fragment="") == core
     assert parse_qs(compat.fragment) == {"subdirectory": ["compat"]}

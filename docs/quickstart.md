@@ -4,6 +4,8 @@
 
 使用 Python 3.11，在本仓目录执行。路径默认放用户状态目录，可通过变量覆盖。安装固定 Jittor/compat、TRL 0.29.1 和 Transformers 4.56.2。
 
+当前 Jittor/compat 依赖固定到公开修复分支的完整提交，尚待上游合并；安装器不会自动跟随主分支。使用 uv 时，可将下面的创建环境和安装命令替换为 `uv venv --python 3.11 "$VENV_DIR"` 与 `uv pip install --python "$VENV_DIR/bin/python" .`，其余启用前端的步骤相同。
+
 ```bash
 export STATE="${STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/jittor-trl}"
 VENV_DIR="${VENV_DIR:-$STATE/venv}"

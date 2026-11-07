@@ -392,7 +392,7 @@
 
 | 记录 | 通过 | 失败 | 跳过 | 范围 |
 |---|---|---|---|---|
-| Host | 61 | 0 | 0 | 工具与 fixture 契约 |
+| Host | 145 | 0 | 0 | 工具与 fixture 契约 |
 | 原生 PyTorch 参考 | 9 | 未记录 | 未记录 | 原生 CPU 基线 |
 
 官方测试记录：1 份；独立的 API 训练轨迹记录：21 份；CPU 工作流记录：2 份。
@@ -439,7 +439,7 @@
 
 Original UltraFeedback transformation, 20 synthetic rating-boundary rows and deterministic 19/1 split only. CPU data preparation; no GPU computation, dataset download, Hub upload or other dataset examples.
 
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-workflow-examples-scripts-evals-judge-tldr-py-cpu"></a>
 
@@ -451,135 +451,7 @@ Original UltraFeedback transformation, 20 synthetic rating-boundary rows and det
 
 Official OpenAIPairwiseJudge API on two actual native vLLM generations; CPU client integration only. The original example script was not executed. No Jittor GPU inference, native-vLLM weight synchronization, hosted GPT/HF service, TLDR dataset win rate or judge-quality claim.
 
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-dpo-cuda"></a>
-
-### 候选端执行
-
-API L3 训练轨迹；未声明执行官方示例脚本。
-
-配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
-
-步数 / 张量数 / 元素数 / 最大绝对差：3 / 247 / 142762 / 4.76837158203125e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-ppo-cuda"></a>
-
-### 候选端执行
-
-API L3 训练轨迹；未声明执行官方示例脚本。
-
-配置：tiny Qwen3 PPO actor and value model, FP32, one CUDA GPU, SGD momentum, constrained greedy rollout, random reward model; no stochastic sampling, LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
-
-步数 / 张量数 / 元素数 / 最大绝对差：3 / 525 / 256770 / 7.152557373046875e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-dpo-vlm-cuda"></a>
-
-### 候选端执行
-
-API L3 训练轨迹；未声明执行官方示例脚本。
-
-配置：tiny random Qwen2-VL, image-only FP32, one CUDA GPU, synthetic 28x28 RGB images, SGD momentum, no LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
-
-步数 / 张量数 / 元素数 / 最大绝对差：3 / 520 / 1162186 / 9.5367431640625e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-mpo-cuda"></a>
-
-### 候选端执行
-
-API L3 训练轨迹；未声明执行官方示例脚本。
-
-配置：tiny random Qwen2-VL, image-only FP32, one CUDA GPU, synthetic 28x28 RGB images, SGD momentum, no LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
-
-步数 / 张量数 / 元素数 / 最大绝对差：3 / 520 / 1162186 / 9.5367431640625e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-nash-md-cuda"></a>
-
-### 候选端执行
-
-API L3 训练轨迹；未声明执行官方示例脚本。
-
-配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim; NVIDIA GeForce RTX 4090
-
-步数 / 张量数 / 元素数 / 最大绝对差：3 / 412 / 171258 / 9.5367431640625e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-reward-cuda"></a>
-
-### 候选端执行
-
-API L3 训练轨迹；未声明执行官方示例脚本。
-
-配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
-
-步数 / 张量数 / 元素数 / 最大绝对差：3 / 190 / 104411 / 4.4889748096466064e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-rloo-cuda"></a>
-
-### 候选端执行
-
-API L3 训练轨迹；未声明执行官方示例脚本。
-
-配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim; NVIDIA GeForce RTX 4090
-
-步数 / 张量数 / 元素数 / 最大绝对差：3 / 379 / 161341 / 9.5367431640625e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-sft-cuda"></a>
-
-### 候选端执行
-
-API L3 训练轨迹；未声明执行官方示例脚本。
-
-配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
-
-步数 / 张量数 / 元素数 / 最大绝对差：3 / 193 / 115576 / 2.384185791015625e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-bco-cuda"></a>
 
@@ -595,7 +467,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-cpo-cuda"></a>
 
@@ -611,7 +483,39 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-dpo-cuda"></a>
+
+### 候选端执行
+
+API L3 训练轨迹；未声明执行官方示例脚本。
+
+配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
+
+步数 / 张量数 / 元素数 / 最大绝对差：3 / 247 / 142762 / 4.76837158203125e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-dpo-vlm-cuda"></a>
+
+### 候选端执行
+
+API L3 训练轨迹；未声明执行官方示例脚本。
+
+配置：tiny random Qwen2-VL, image-only FP32, one CUDA GPU, synthetic 28x28 RGB images, SGD momentum, no LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
+
+步数 / 张量数 / 元素数 / 最大绝对差：3 / 520 / 1162186 / 9.5367431640625e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-gkd-cuda"></a>
 
@@ -627,7 +531,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-grpo-cuda"></a>
 
@@ -643,7 +547,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-gspo-cuda"></a>
 
@@ -659,7 +563,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-kto-cuda"></a>
 
@@ -675,7 +579,39 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-mpo-cuda"></a>
+
+### 候选端执行
+
+API L3 训练轨迹；未声明执行官方示例脚本。
+
+配置：tiny random Qwen2-VL, image-only FP32, one CUDA GPU, synthetic 28x28 RGB images, SGD momentum, no LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
+
+步数 / 张量数 / 元素数 / 最大绝对差：3 / 520 / 1162186 / 9.5367431640625e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-nash-md-cuda"></a>
+
+### 候选端执行
+
+API L3 训练轨迹；未声明执行官方示例脚本。
+
+配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim; NVIDIA GeForce RTX 4090
+
+步数 / 张量数 / 元素数 / 最大绝对差：3 / 412 / 171258 / 9.5367431640625e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-online-dpo-cuda"></a>
 
@@ -691,71 +627,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-orpo-cuda"></a>
-
-### 候选端执行
-
-API L3 训练轨迹；未声明执行官方示例脚本。
-
-配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
-
-步数 / 张量数 / 元素数 / 最大绝对差：3 / 220 / 117526 / 1.2293457984924316e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-prm-cuda"></a>
-
-### 候选端执行
-
-API L3 训练轨迹；未声明执行官方示例脚本。
-
-配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
-
-步数 / 张量数 / 元素数 / 最大绝对差：3 / 194 / 104679 / 2.384185791015625e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-sft-vlm-cuda"></a>
-
-### 候选端执行
-
-API L3 训练轨迹；未声明执行官方示例脚本。
-
-配置：tiny random Qwen2-VL, image-only FP32, one CUDA GPU, synthetic 28x28 RGB images, SGD momentum, no LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
-
-步数 / 张量数 / 元素数 / 最大绝对差：3 / 416 / 860912 / 7.450580596923828e-08
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-xpo-cuda"></a>
-
-### 候选端执行
-
-API L3 训练轨迹；未声明执行官方示例脚本。
-
-配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim; NVIDIA GeForce RTX 4090
-
-步数 / 张量数 / 元素数 / 最大绝对差：3 / 382 / 166794 / 1.9073486328125e-06
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-openenv-cuda"></a>
 
@@ -771,7 +643,135 @@ atol=1e-05; rtol=0.0001
 
 Bounded real OpenEnv Catch integration through GRPO rollout_func, tiny random CUDA policy, greedy legal-token actions, occupied-grid encoding and declared positive/negative seed selection only. No official example-script execution, policy-quality, stochastic sampling, vLLM, LoRA, checkpoint-resume, other environments, precision or hardware acceptance.
 
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-orpo-cuda"></a>
+
+### 候选端执行
+
+API L3 训练轨迹；未声明执行官方示例脚本。
+
+配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
+
+步数 / 张量数 / 元素数 / 最大绝对差：3 / 220 / 117526 / 1.2293457984924316e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-ppo-cuda"></a>
+
+### 候选端执行
+
+API L3 训练轨迹；未声明执行官方示例脚本。
+
+配置：tiny Qwen3 PPO actor and value model, FP32, one CUDA GPU, SGD momentum, constrained greedy rollout, random reward model; no stochastic sampling, LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
+
+步数 / 张量数 / 元素数 / 最大绝对差：3 / 525 / 256770 / 7.152557373046875e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-prm-cuda"></a>
+
+### 候选端执行
+
+API L3 训练轨迹；未声明执行官方示例脚本。
+
+配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
+
+步数 / 张量数 / 元素数 / 最大绝对差：3 / 194 / 104679 / 2.384185791015625e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-reward-cuda"></a>
+
+### 候选端执行
+
+API L3 训练轨迹；未声明执行官方示例脚本。
+
+配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
+
+步数 / 张量数 / 元素数 / 最大绝对差：3 / 190 / 104411 / 5.029141902923584e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-rloo-cuda"></a>
+
+### 候选端执行
+
+API L3 训练轨迹；未声明执行官方示例脚本。
+
+配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim; NVIDIA GeForce RTX 4090
+
+步数 / 张量数 / 元素数 / 最大绝对差：3 / 379 / 161341 / 9.5367431640625e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-sft-cuda"></a>
+
+### 候选端执行
+
+API L3 训练轨迹；未声明执行官方示例脚本。
+
+配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
+
+步数 / 张量数 / 元素数 / 最大绝对差：3 / 193 / 115576 / 2.384185791015625e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-sft-vlm-cuda"></a>
+
+### 候选端执行
+
+API L3 训练轨迹；未声明执行官方示例脚本。
+
+配置：tiny random Qwen2-VL, image-only FP32, one CUDA GPU, synthetic 28x28 RGB images, SGD momentum, no LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
+
+步数 / 张量数 / 元素数 / 最大绝对差：3 / 416 / 860912 / 7.450580596923828e-08
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-xpo-cuda"></a>
+
+### 候选端执行
+
+API L3 训练轨迹；未声明执行官方示例脚本。
+
+配置：tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim; NVIDIA GeForce RTX 4090
+
+步数 / 张量数 / 元素数 / 最大绝对差：3 / 382 / 166794 / 1.9073486328125e-06
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-nemo-cuda"></a>
 
@@ -787,6 +787,6 @@ atol=1e-05; rtol=0.0001
 
 Bounded real NeMo Gym weather-tool integration through the official HTTP/parser helper and GRPO rollout_func. A frozen native vLLM Qwen3-0.6B policy supplies external rollouts to a tiny random CUDA training model; this is NOT on-policy weight synchronization. No original example-script execution, policy quality, stochastic sampling, other tools, LoRA, checkpoint-resume, precision or hardware acceptance.
 
-框架提交：5712d2b9926adc214211340dfcced62770cbaa9f
+框架提交：34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 复现方式见[测试说明](testing.md)。机器记录和仓外产物摘要供维护者核查，见[维护说明](../support/README.md)。

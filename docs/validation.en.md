@@ -392,7 +392,7 @@ Selected configurations, device results and execution evidence for each task.
 
 | Record | Passed | Failed | Skipped | Scope |
 |---|---|---|---|---|
-| Host | 61 | 0 | 0 | Tool and fixture contracts |
+| Host | 145 | 0 | 0 | Tool and fixture contracts |
 | Native PyTorch reference | 9 | Not recorded | Not recorded | Native CPU baseline |
 
 Official test records: 1; separate API trajectory records: 21; CPU workflow records: 2.
@@ -439,7 +439,7 @@ Rows / positive labels / negative labels: 20 / 12 / 8
 
 Original UltraFeedback transformation, 20 synthetic rating-boundary rows and deterministic 19/1 split only. CPU data preparation; no GPU computation, dataset download, Hub upload or other dataset examples.
 
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-workflow-examples-scripts-evals-judge-tldr-py-cpu"></a>
 
@@ -451,135 +451,7 @@ Pairwise results: 0, 0
 
 Official OpenAIPairwiseJudge API on two actual native vLLM generations; CPU client integration only. The original example script was not executed. No Jittor GPU inference, native-vLLM weight synchronization, hosted GPT/HF service, TLDR dataset win rate or judge-quality claim.
 
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-dpo-cuda"></a>
-
-### Candidate execution
-
-API L3 trajectory; not official example-script execution.
-
-Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
-
-Steps / tensors / elements / maximum absolute difference: 3 / 247 / 142762 / 4.76837158203125e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-ppo-cuda"></a>
-
-### Candidate execution
-
-API L3 trajectory; not official example-script execution.
-
-Configuration: tiny Qwen3 PPO actor and value model, FP32, one CUDA GPU, SGD momentum, constrained greedy rollout, random reward model; no stochastic sampling, LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
-
-Steps / tensors / elements / maximum absolute difference: 3 / 525 / 256770 / 7.152557373046875e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-dpo-vlm-cuda"></a>
-
-### Candidate execution
-
-API L3 trajectory; not official example-script execution.
-
-Configuration: tiny random Qwen2-VL, image-only FP32, one CUDA GPU, synthetic 28x28 RGB images, SGD momentum, no LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
-
-Steps / tensors / elements / maximum absolute difference: 3 / 520 / 1162186 / 9.5367431640625e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-mpo-cuda"></a>
-
-### Candidate execution
-
-API L3 trajectory; not official example-script execution.
-
-Configuration: tiny random Qwen2-VL, image-only FP32, one CUDA GPU, synthetic 28x28 RGB images, SGD momentum, no LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
-
-Steps / tensors / elements / maximum absolute difference: 3 / 520 / 1162186 / 9.5367431640625e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-nash-md-cuda"></a>
-
-### Candidate execution
-
-API L3 trajectory; not official example-script execution.
-
-Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim; NVIDIA GeForce RTX 4090
-
-Steps / tensors / elements / maximum absolute difference: 3 / 412 / 171258 / 9.5367431640625e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-reward-cuda"></a>
-
-### Candidate execution
-
-API L3 trajectory; not official example-script execution.
-
-Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
-
-Steps / tensors / elements / maximum absolute difference: 3 / 190 / 104411 / 4.4889748096466064e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-rloo-cuda"></a>
-
-### Candidate execution
-
-API L3 trajectory; not official example-script execution.
-
-Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim; NVIDIA GeForce RTX 4090
-
-Steps / tensors / elements / maximum absolute difference: 3 / 379 / 161341 / 9.5367431640625e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-sft-cuda"></a>
-
-### Candidate execution
-
-API L3 trajectory; not official example-script execution.
-
-Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
-
-Steps / tensors / elements / maximum absolute difference: 3 / 193 / 115576 / 2.384185791015625e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-bco-cuda"></a>
 
@@ -595,7 +467,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-cpo-cuda"></a>
 
@@ -611,7 +483,39 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-dpo-cuda"></a>
+
+### Candidate execution
+
+API L3 trajectory; not official example-script execution.
+
+Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
+
+Steps / tensors / elements / maximum absolute difference: 3 / 247 / 142762 / 4.76837158203125e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-dpo-vlm-cuda"></a>
+
+### Candidate execution
+
+API L3 trajectory; not official example-script execution.
+
+Configuration: tiny random Qwen2-VL, image-only FP32, one CUDA GPU, synthetic 28x28 RGB images, SGD momentum, no LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
+
+Steps / tensors / elements / maximum absolute difference: 3 / 520 / 1162186 / 9.5367431640625e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-gkd-cuda"></a>
 
@@ -627,7 +531,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-grpo-cuda"></a>
 
@@ -643,7 +547,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-gspo-cuda"></a>
 
@@ -659,7 +563,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-kto-cuda"></a>
 
@@ -675,7 +579,39 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-mpo-cuda"></a>
+
+### Candidate execution
+
+API L3 trajectory; not official example-script execution.
+
+Configuration: tiny random Qwen2-VL, image-only FP32, one CUDA GPU, synthetic 28x28 RGB images, SGD momentum, no LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
+
+Steps / tensors / elements / maximum absolute difference: 3 / 520 / 1162186 / 9.5367431640625e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-nash-md-cuda"></a>
+
+### Candidate execution
+
+API L3 trajectory; not official example-script execution.
+
+Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim; NVIDIA GeForce RTX 4090
+
+Steps / tensors / elements / maximum absolute difference: 3 / 412 / 171258 / 9.5367431640625e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-online-dpo-cuda"></a>
 
@@ -691,71 +627,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-orpo-cuda"></a>
-
-### Candidate execution
-
-API L3 trajectory; not official example-script execution.
-
-Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
-
-Steps / tensors / elements / maximum absolute difference: 3 / 220 / 117526 / 1.2293457984924316e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-prm-cuda"></a>
-
-### Candidate execution
-
-API L3 trajectory; not official example-script execution.
-
-Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
-
-Steps / tensors / elements / maximum absolute difference: 3 / 194 / 104679 / 2.384185791015625e-07
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-sft-vlm-cuda"></a>
-
-### Candidate execution
-
-API L3 trajectory; not official example-script execution.
-
-Configuration: tiny random Qwen2-VL, image-only FP32, one CUDA GPU, synthetic 28x28 RGB images, SGD momentum, no LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
-
-Steps / tensors / elements / maximum absolute difference: 3 / 416 / 860912 / 7.450580596923828e-08
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
-
-<a id="execution-trainer-api-xpo-cuda"></a>
-
-### Candidate execution
-
-API L3 trajectory; not official example-script execution.
-
-Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim; NVIDIA GeForce RTX 4090
-
-Steps / tensors / elements / maximum absolute difference: 3 / 382 / 166794 / 1.9073486328125e-06
-
-atol=1e-05; rtol=0.0001
-
-API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
-
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-openenv-cuda"></a>
 
@@ -771,7 +643,135 @@ atol=1e-05; rtol=0.0001
 
 Bounded real OpenEnv Catch integration through GRPO rollout_func, tiny random CUDA policy, greedy legal-token actions, occupied-grid encoding and declared positive/negative seed selection only. No official example-script execution, policy-quality, stochastic sampling, vLLM, LoRA, checkpoint-resume, other environments, precision or hardware acceptance.
 
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-orpo-cuda"></a>
+
+### Candidate execution
+
+API L3 trajectory; not official example-script execution.
+
+Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
+
+Steps / tensors / elements / maximum absolute difference: 3 / 220 / 117526 / 1.2293457984924316e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-ppo-cuda"></a>
+
+### Candidate execution
+
+API L3 trajectory; not official example-script execution.
+
+Configuration: tiny Qwen3 PPO actor and value model, FP32, one CUDA GPU, SGD momentum, constrained greedy rollout, random reward model; no stochastic sampling, LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
+
+Steps / tensors / elements / maximum absolute difference: 3 / 525 / 256770 / 7.152557373046875e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-prm-cuda"></a>
+
+### Candidate execution
+
+API L3 trajectory; not official example-script execution.
+
+Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
+
+Steps / tensors / elements / maximum absolute difference: 3 / 194 / 104679 / 2.384185791015625e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-reward-cuda"></a>
+
+### Candidate execution
+
+API L3 trajectory; not official example-script execution.
+
+Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
+
+Steps / tensors / elements / maximum absolute difference: 3 / 190 / 104411 / 5.029141902923584e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-rloo-cuda"></a>
+
+### Candidate execution
+
+API L3 trajectory; not official example-script execution.
+
+Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim; NVIDIA GeForce RTX 4090
+
+Steps / tensors / elements / maximum absolute difference: 3 / 379 / 161341 / 9.5367431640625e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-sft-cuda"></a>
+
+### Candidate execution
+
+API L3 trajectory; not official example-script execution.
+
+Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; NVIDIA GeForce RTX 4090
+
+Steps / tensors / elements / maximum absolute difference: 3 / 193 / 115576 / 2.384185791015625e-07
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-sft-vlm-cuda"></a>
+
+### Candidate execution
+
+API L3 trajectory; not official example-script execution.
+
+Configuration: tiny random Qwen2-VL, image-only FP32, one CUDA GPU, synthetic 28x28 RGB images, SGD momentum, no LoRA or checkpoint-resume; NVIDIA GeForce RTX 4090
+
+Steps / tensors / elements / maximum absolute difference: 3 / 416 / 860912 / 7.450580596923828e-08
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+
+<a id="execution-trainer-api-xpo-cuda"></a>
+
+### Candidate execution
+
+API L3 trajectory; not official example-script execution.
+
+Configuration: tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim; NVIDIA GeForce RTX 4090
+
+Steps / tensors / elements / maximum absolute difference: 3 / 382 / 166794 / 1.9073486328125e-06
+
+atol=1e-05; rtol=0.0001
+
+API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
+
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 <a id="execution-trainer-api-nemo-cuda"></a>
 
@@ -787,6 +787,6 @@ atol=1e-05; rtol=0.0001
 
 Bounded real NeMo Gym weather-tool integration through the official HTTP/parser helper and GRPO rollout_func. A frozen native vLLM Qwen3-0.6B policy supplies external rollouts to a tiny random CUDA training model; this is NOT on-policy weight synchronization. No original example-script execution, policy quality, stochastic sampling, other tools, LoRA, checkpoint-resume, precision or hardware acceptance.
 
-Framework commit: 5712d2b9926adc214211340dfcced62770cbaa9f
+Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
 
 Reproduce with [testing](testing.en.md). Machine records and external artifact digests are documented in the [maintainer guide](../support/README.en.md).
