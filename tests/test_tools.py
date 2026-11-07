@@ -159,6 +159,18 @@ def test_repository_evidence_redacts_path_and_preserves_raw_digest():
     assert support_matrix.validate_evidence(result,case,'cpu',lock)==record['collected']
 
 
+def test_nested_training_paths_are_redacted_without_mutating_evidence():
+    record={'candidate':{'identity':{'torch_file':'/private/torch/__init__.py'},
+                         'training_arguments':{'output_dir':'/private/output'}},
+            'history':[{'raw_sha256':'retained-original-digest','torch_file':'/private/old.py'}]}
+    raw=json.dumps(record).encode()
+    result=support_matrix.repository_evidence(record,raw)
+    assert '/private/' not in json.dumps(result)
+    assert result['history'][0]['raw_sha256']=='retained-original-digest'
+    assert result['raw_sha256']==hashlib.sha256(raw).hexdigest()
+    assert record['candidate']['training_arguments']['output_dir']=='/private/output'
+
+
 def test_result_paths_cannot_overwrite_or_pollute_checkout(tmp_path):
     path=tmp_path/'result.json';path.write_text('{}')
     with pytest.raises(FileExistsError):_runtime.outside_output(path)
@@ -412,7 +424,7 @@ def test_generated_validation_links_and_reference_scope(english):
     assert len(targets)==3*len(report.tasks(scope,lock))
     assert '9' in ledger and '2.11.0+cpu' in ledger
     assert ('Native CPU baseline' if english else '原生 CPU 基线') in ledger
-    has_bounded=any(claim['status']=='bounded_pass' for case in scope['cases']+scope['upstream_features'] for claim in case['backends'].values())
+    has_bounded=any(claim['status'] in ('bounded_pass','api_bounded_pass','workflow_bounded_pass') for case in scope['cases']+scope['upstream_features'] for claim in case['backends'].values())
     assert (('Partially verified' if english else '部分验证') in ledger)==has_bounded
     assert not re.search(r'\]\([^)]*\.json',matrix+ledger)
 
@@ -501,8 +513,9 @@ def test_flat_algorithms_keep_independent_evidence_and_real_links():
         assert path in lock['files']
     sft=groups['examples/scripts/sft_gemma3.py']['cases']
     assert all(Path(row['sources'][0]).stem.startswith('sft_') for row in sft)
+    gkd_before=validation_report.status(groups['examples/scripts/gkd.py']['cases'],'cuda',True)
     sft[0]['backends']['cuda']={'status':'bounded_pass','run_id':'selected-sft'}
-    assert validation_report.status(groups['examples/scripts/gkd.py']['cases'],'cuda',True)=='Unverified'
+    assert validation_report.status(groups['examples/scripts/gkd.py']['cases'],'cuda',True)==gkd_before
     for path in ['examples/scripts/new_algorithm.py','examples/notebooks/new_algorithm.ipynb']:
         with pytest.raises(ValueError,match='Unclassified'):
             feature_inventory.example_groups([{'sources':[path]}])

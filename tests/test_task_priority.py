@@ -53,6 +53,9 @@ def test_cpu_selection_is_visible_without_empty_cpu_placeholders():
     scope = json.loads((ROOT / 'support/scope.json').read_text())
     results = json.loads((ROOT / 'support/results.json').read_text())
     lock = json.loads((ROOT / 'upstream/lock.json').read_text())
+    # Start from an explicitly empty selection; real CPU evidence may grow.
+    for case in scope['cases'] + scope['upstream_features']:
+        case['backends']['cpu'] = {'status': 'unverified'}
     for english in (False, True):
         assert '| CPU |' not in vr.render(scope, results, lock, english)
     case = scope['upstream_features'][0]
