@@ -37,7 +37,7 @@
 ## 仓库结构
 
 ```text
-jittor_trl/     版本身份
+jittor_trl/     版本身份与最小适配层
 upstream/       固定官方原件与来源校验
 tests/          本仓工具负向测试
 examples/       最小官方 API 示例

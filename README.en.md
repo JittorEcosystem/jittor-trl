@@ -37,7 +37,7 @@ The pinned core commit includes compatibility fixes awaiting upstream integratio
 ## Repository layout
 
 ```text
-jittor_trl/     Version identity
+jittor_trl/     Version identity and minimal adapters
 upstream/       Pinned official originals and provenance
 tests/          Tool negative controls
 examples/       Minimal official API examples
