@@ -5,7 +5,7 @@
   "version": "2.0.0.dev1",
   "framework_source": {
     "repository": "https://github.com/osiaex/jittor",
-    "commit": "34d1e8e7d63ef7c80517a735f8a449bd042ad2d8",
+    "commit": "936c967643d615c257eaa676b48f98d102e93c46",
     "version": "2.0.2",
     "upstream_repository": "https://github.com/Jittor/jittor",
     "upstream_base_commit": "dd1a1d7e9b550d1faa22ecb5e58f7fb023154239"

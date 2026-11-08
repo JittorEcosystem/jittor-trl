@@ -439,7 +439,7 @@ Rows / positive labels / negative labels: 20 / 12 / 8
 
 Original UltraFeedback transformation, 20 synthetic rating-boundary rows and deterministic 19/1 split only. CPU data preparation; no GPU computation, dataset download, Hub upload or other dataset examples.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-workflow-examples-scripts-evals-judge-tldr-py-cpu"></a>
 
@@ -451,7 +451,7 @@ Pairwise results: 0, 0
 
 Official OpenAIPairwiseJudge API on two actual native vLLM generations; CPU client integration only. The original example script was not executed. No Jittor GPU inference, native-vLLM weight synchronization, hosted GPT/HF service, TLDR dataset win rate or judge-quality claim.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-bco-cuda"></a>
 
@@ -467,7 +467,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-cpo-cuda"></a>
 
@@ -483,7 +483,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-dpo-cuda"></a>
 
@@ -499,7 +499,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-dpo-vlm-cuda"></a>
 
@@ -515,7 +515,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-gkd-cuda"></a>
 
@@ -531,7 +531,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-grpo-cuda"></a>
 
@@ -547,7 +547,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-gspo-cuda"></a>
 
@@ -563,7 +563,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-kto-cuda"></a>
 
@@ -579,7 +579,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-mpo-cuda"></a>
 
@@ -595,7 +595,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-nash-md-cuda"></a>
 
@@ -611,7 +611,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-online-dpo-cuda"></a>
 
@@ -627,7 +627,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-openenv-cuda"></a>
 
@@ -643,7 +643,7 @@ atol=1e-05; rtol=0.0001
 
 Bounded real OpenEnv Catch integration through GRPO rollout_func, tiny random CUDA policy, greedy legal-token actions, occupied-grid encoding and declared positive/negative seed selection only. No official example-script execution, policy-quality, stochastic sampling, vLLM, LoRA, checkpoint-resume, other environments, precision or hardware acceptance.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-orpo-cuda"></a>
 
@@ -659,7 +659,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-ppo-cuda"></a>
 
@@ -675,7 +675,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-prm-cuda"></a>
 
@@ -691,7 +691,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-reward-cuda"></a>
 
@@ -707,7 +707,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-rloo-cuda"></a>
 
@@ -723,7 +723,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-sft-cuda"></a>
 
@@ -739,7 +739,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-sft-vlm-cuda"></a>
 
@@ -755,7 +755,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-xpo-cuda"></a>
 
@@ -771,7 +771,7 @@ atol=1e-05; rtol=0.0001
 
 API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 <a id="execution-trainer-api-nemo-cuda"></a>
 
@@ -787,6 +787,6 @@ atol=1e-05; rtol=0.0001
 
 Bounded real NeMo Gym weather-tool integration through the official HTTP/parser helper and GRPO rollout_func. A frozen native vLLM Qwen3-0.6B policy supplies external rollouts to a tiny random CUDA training model; this is NOT on-policy weight synchronization. No original example-script execution, policy quality, stochastic sampling, other tools, LoRA, checkpoint-resume, precision or hardware acceptance.
 
-Framework commit: 34d1e8e7d63ef7c80517a735f8a449bd042ad2d8
+Framework commit: 936c967643d615c257eaa676b48f98d102e93c46
 
 Reproduce with [testing](testing.en.md). Machine records and external artifact digests are documented in the [maintainer guide](../support/README.en.md).
