@@ -7,20 +7,29 @@ from pathlib import Path
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--device',choices=('cuda','ascend'),default='cuda')
     p.add_argument('--backend',choices=('torch','jittor'),required=True)
     p.add_argument('--algorithm',choices=('sft_vlm','dpo_vlm','mpo'),required=True)
     p.add_argument('--output',type=Path,required=True);p.add_argument('--initial',type=Path,required=True)
+    p.add_argument('--image-patch-size',type=int,choices=(4,14),default=14)
     p.add_argument('--steps',type=int,default=3);a=p.parse_args()
     from _runtime import runtime_context,outside_output
     out=outside_output(a.output);out.mkdir()
     result=dict(status='running',algorithm=a.algorithm,steps=a.steps,
         scope='tiny random Qwen2-VL, image-only FP32, one CUDA GPU, synthetic 28x28 RGB images, SGD momentum, no LoRA or checkpoint-resume')
+    side = 2 * a.image_patch_size
+    result['scope'] = result['scope'].replace('28x28', f'{side}x{side}')
     arrays={};metadata={}
+    if a.device == 'ascend':
+        result['scope'] = result['scope'].replace('one CUDA GPU', 'one Ascend 910B3')
     try:
         if a.backend=='jittor':
-            import torch,jittor_deepspeed,jittor_trl
-            jittor_deepspeed.arm();jittor_trl.arm()
-        with runtime_context(a.backend,'cuda') as (torch,device,identity):
+            import torch,jittor_trl
+            if a.device == 'cuda':
+                import jittor_deepspeed
+                jittor_deepspeed.arm()
+            jittor_trl.arm()
+        with runtime_context(a.backend,a.device) as (torch,device,identity):
             import numpy as np
             from PIL import Image
             from datasets import Dataset
@@ -31,8 +40,11 @@ def main():
                 Qwen2VLImageProcessor,Qwen2VLProcessor,ProcessorMixin,TrainerCallback)
             from trl import SFTConfig,SFTTrainer,DPOConfig,DPOTrainer
             torch.manual_seed(17);np.random.seed(17)
-            if a.backend=='torch':
+            if a.backend=='torch' and a.device=='cuda':
                 torch.backends.cuda.matmul.allow_tf32=False;torch.backends.cudnn.allow_tf32=False
+            elif a.backend == 'torch' and a.device == 'ascend':
+                torch.npu.conv.allow_hf32 = False
+                torch.npu.matmul.allow_hf32 = False
             words=['<pad>','<eos>','<bos>','<unk>','user','assistant','What','color','Red','Blue','.','?',
                 '<|im_start|>','<|im_end|>','<|vision_start|>','<|vision_end|>','<|image_pad|>','<|video_pad|>']
             tok=Tokenizer(WordLevel({w:i for i,w in enumerate(words)},unk_token='<unk>'));tok.pre_tokenizer=Whitespace()
@@ -46,12 +58,12 @@ def main():
                     self.image_token_id=tok.convert_tokens_to_ids(self.image_token);self.video_token_id=tok.convert_tokens_to_ids(self.video_token)
                     self.video_processor=None
                     ProcessorMixin.__init__(self,ip,tok,chat_template=template)
-            processor=ImageOnlyProcessor(Qwen2VLImageProcessor(min_pixels=784,max_pixels=784),tokenizer)
+            processor=ImageOnlyProcessor(Qwen2VLImageProcessor(min_pixels=side*side,max_pixels=side*side,patch_size=a.image_patch_size),tokenizer)
             config=Qwen2VLConfig(text_config=dict(vocab_size=len(tokenizer),hidden_size=32,intermediate_size=64,
                 num_hidden_layers=1,num_attention_heads=2,num_key_value_heads=1,max_position_embeddings=128,
                 rope_scaling={'rope_type':'default','mrope_section':[2,3,3]},pad_token_id=0,eos_token_id=1),
                 vision_config=dict(depth=1,embed_dim=32,hidden_size=32,mlp_ratio=2,num_heads=2,in_channels=3,
-                patch_size=14,spatial_merge_size=2,temporal_patch_size=2),image_token_id=16,vision_start_token_id=14,
+                patch_size=a.image_patch_size,spatial_merge_size=2,temporal_patch_size=2),image_token_id=16,vision_start_token_id=14,
                 vision_end_token_id=15,pad_token_id=0,eos_token_id=1)
             config._attn_implementation='eager';config.text_config._attn_implementation='eager';config.vision_config._attn_implementation='eager'
             model=Qwen2VLForConditionalGeneration(config).to(device)
@@ -67,7 +79,7 @@ def main():
                     if a.backend=='jittor':
                         import jittor as jt
                         value.sync()
-                        if value.location()!='device' or jt.core.dispatch_context([value])[0]!='cuda':raise RuntimeError('physical placement failed: '+key)
+                        if value.location()!='device' or jt.core.dispatch_context([value])[0] != ('acl' if a.device == 'ascend' else 'cuda'):raise RuntimeError('physical placement failed: '+key)
                     physical_count+=1;arrays[key]=value.detach().cpu().numpy().copy();metadata[key]=str(value.dtype)
                 elif isinstance(value,Mapping):
                     for k,v in value.items():capture(key+'/'+str(k),v)
@@ -88,7 +100,7 @@ def main():
                             for n,t in tensors(m).items():t.copy_(torch.tensor(saved[role+'/'+n],dtype=t.dtype,device=device))
             for role,m in models.items():capture('initial/'+role,tensors(m))
             result['initial_sha256']=hashlib.sha256(a.initial.read_bytes()).hexdigest()
-            images=[Image.new('RGB',(28,28),(240,30,10)),Image.new('RGB',(28,28),(10,30,240))]
+            images=[Image.new('RGB',(side,side),(240,30,10)),Image.new('RGB',(side,side),(10,30,240))]
             rows=[]
             for i,img in enumerate(images):
                 prompt=[{'role':'user','content':'What color?'}]

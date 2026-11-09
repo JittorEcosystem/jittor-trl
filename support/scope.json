@@ -1179,7 +1179,20 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "bounded_pass",
+          "run_id": "official:test:tests/test_utils.py:ascend",
+          "hardware": "Ascend910B3",
+          "test_nodes": [
+            "tests/test_utils.py::TestPad::test_pad_1_dim_left",
+            "tests/test_utils.py::TestPad::test_pad_1_dim_right",
+            "tests/test_utils.py::TestPad::test_pad_2_dim_left",
+            "tests/test_utils.py::TestPad::test_pad_2_dim_right",
+            "tests/test_utils.py::TestPad::test_pad_2_dim_right_multidim",
+            "tests/test_utils.py::TestPad::test_pad_to_multiple_of_1",
+            "tests/test_utils.py::TestPad::test_pad_to_multiple_of_2",
+            "tests/test_utils.py::TestPad::test_pad_to_multiple_of_no_extra_padding",
+            "tests/test_utils.py::TestPad::test_pad_to_multiple_of_side_left"
+          ]
         }
       },
       "limitations": "",
@@ -1986,10 +1999,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:bco:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny Qwen3, FP32, one Ascend 910B3, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim. API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/bco.py",
       "group": "examples",
       "title": {
@@ -2029,10 +2045,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:cpo:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny Qwen3, FP32, one Ascend 910B3, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim. API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/cpo.py",
       "group": "examples",
       "title": {
@@ -2072,10 +2091,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:dpo_vlm:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny random Qwen2-VL, image-only FP32, one Ascend 910B3, synthetic 8x8 RGB images, SGD momentum, no LoRA or checkpoint-resume. API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/dpo_vlm.py",
       "group": "examples",
       "title": {
@@ -2152,10 +2174,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:gkd:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny Qwen3, FP32, one Ascend 910B3, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim. API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/gkd.py",
       "group": "examples",
       "title": {
@@ -2225,10 +2250,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:grpo:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny Qwen3, FP32, one Ascend 910B3, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; declared rollout_func with fixed completions, no generation or environment acceptance. API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/grpo_agent.py",
       "group": "examples",
       "title": {
@@ -2298,10 +2326,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:gspo:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny Qwen3, FP32, one Ascend 910B3, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; declared rollout_func with fixed completions, no generation or environment acceptance. API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/gspo.py",
       "group": "examples",
       "title": {
@@ -2371,10 +2402,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:kto:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny Qwen3, FP32, one Ascend 910B3, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim. API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/kto.py",
       "group": "examples",
       "title": {
@@ -2414,10 +2448,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:mpo:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny random Qwen2-VL, image-only FP32, one Ascend 910B3, synthetic 8x8 RGB images, SGD momentum, no LoRA or checkpoint-resume. API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/mpo_vlm.py",
       "group": "examples",
       "title": {
@@ -2457,10 +2494,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:nash_md:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny Qwen3, FP32, one Ascend 910B3, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim. API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/nash_md.py",
       "group": "examples",
       "title": {
@@ -2567,10 +2607,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:online_dpo:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny Qwen3, FP32, one Ascend 910B3, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim. API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/online_dpo.py",
       "group": "examples",
       "title": {
@@ -2690,10 +2733,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:openenv:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "Bounded real OpenEnv Catch integration through GRPO rollout_func, tiny random CUDA policy, greedy legal-token actions, occupied-grid encoding and declared positive/negative seed selection only. No official example-script execution, policy-quality, stochastic sampling, vLLM, LoRA, checkpoint-resume, other environments, precision or hardware acceptance.",
+      "limitations": "tiny Qwen3 FP32 GRPO, one Ascend 910B3, SGD momentum, real OpenEnv Catch server; current-policy greedy actions among three legal tokens; occupied-grid observation encoding; env_mask; seed selection for both terminal rewards; no LoRA, stochastic sampling, vLLM or quality claim. Bounded real OpenEnv Catch integration through GRPO rollout_func, tiny random Ascend policy, greedy legal-token actions, occupied-grid encoding and declared positive/negative seed selection only. No official example-script execution, policy-quality, stochastic sampling, vLLM, LoRA, checkpoint-resume, other environments, precision or hardware acceptance.",
       "id": "official:example:examples/scripts/openenv/catch.py",
       "group": "examples",
       "title": {
@@ -2823,10 +2869,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:orpo:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny Qwen3, FP32, one Ascend 910B3, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim. API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/orpo.py",
       "group": "examples",
       "title": {
@@ -2866,10 +2915,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:ppo:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny Qwen3 PPO actor and value model, FP32, one Ascend 910B3, SGD momentum, constrained greedy rollout, random reward model; no stochastic sampling, LoRA or checkpoint-resume. API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/ppo/ppo.py",
       "group": "examples",
       "title": {
@@ -2939,10 +2991,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:prm:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny Qwen3, FP32, one Ascend 910B3, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim. API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/prm.py",
       "group": "examples",
       "title": {
@@ -2982,10 +3037,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:reward:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny Qwen3, FP32, one Ascend 910B3, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim. API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/reward_modeling.py",
       "group": "examples",
       "title": {
@@ -3025,10 +3083,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:rloo:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny Qwen3, FP32, one Ascend 910B3, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim. API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/rloo.py",
       "group": "examples",
       "title": {
@@ -3098,10 +3159,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:sft:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny Qwen3, FP32, one Ascend 910B3, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim. API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/sft_gemma3.py",
       "group": "examples",
       "title": {
@@ -3221,10 +3285,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:sft_vlm:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny random Qwen2-VL, image-only FP32, one Ascend 910B3, synthetic 28x28 RGB images, SGD momentum, no LoRA or checkpoint-resume. API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/sft_vlm.py",
       "group": "examples",
       "title": {
@@ -3294,10 +3361,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:xpo:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
+      "limitations": "tiny Qwen3, FP32, one Ascend 910B3, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim; real constrained greedy generation with row-dependent token domains; random reward model; no stochastic-sampling claim. API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/xpo.py",
       "group": "examples",
       "title": {

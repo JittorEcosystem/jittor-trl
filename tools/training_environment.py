@@ -11,6 +11,7 @@ TRAINER_CLASSES={'openenv':'GRPOTrainer'}
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--device',choices=('cuda','ascend'),default='cuda')
     p.add_argument('--backend', choices=['torch', 'jittor'], required=True)
     p.add_argument('--algorithm', choices=['openenv'], required=True)
     p.add_argument('--environment-python', type=Path, required=True)
@@ -25,16 +26,19 @@ def main():
                   scope='tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim')
     arrays, metadata = {}, {}
     environment=None
+    if a.device == 'ascend':
+        result['scope'] = result['scope'].replace('one CUDA GPU', 'one Ascend 910B3')
     try:
         if a.backend == 'jittor':
             # Source-mode launchers may have imported native Jittor before the
             # Torch frontend. That supported import order requires explicit arm.
             import torch
-            import jittor_deepspeed
             import jittor_trl
-            jittor_deepspeed.arm()
+            if a.device == 'cuda':
+                import jittor_deepspeed
+                jittor_deepspeed.arm()
             jittor_trl.arm()
-        with runtime_context(a.backend, 'cuda') as (torch, device, identity):
+        with runtime_context(a.backend,a.device) as (torch, device, identity):
             import numpy as np
             from datasets import Dataset
             from tokenizers import Tokenizer
@@ -44,22 +48,29 @@ def main():
                                       Qwen3ForSequenceClassification, Qwen3ForTokenClassification, TrainerCallback)
             torch.manual_seed(17)
             np.random.seed(17)
-            if a.backend == 'torch':
+            if a.backend == 'torch' and a.device == 'cuda':
                 torch.backends.cuda.matmul.allow_tf32 = False
                 torch.backends.cudnn.allow_tf32 = False
             words = ['<pad>','<eos>','<bos>','<unk>','user','assistant','Two','plus','three','equals',
                      'five','seven','The','capital','of','France','is','Paris','Berlin','A','week','has',
                      'days','Hello','world','Good','bad','.','?','one','two','four']
+            if a.device == 'ascend':
+                words = ['<pad>','<eos>','<bos>','<unk>','two','plus','equals','four','three','five']
             tok = Tokenizer(WordLevel({w:i for i,w in enumerate(words)}, unk_token='<unk>'))
             tok.pre_tokenizer = Whitespace()
             tokenizer = PreTrainedTokenizerFast(tokenizer_object=tok, pad_token='<pad>', eos_token='<eos>',
                 bos_token='<bos>', unk_token='<unk>', model_max_length=64)
             tokenizer.chat_template = "{% for m in messages %}{{ m['role'] + ' ' + m['content'] + ' <eos> ' }}{% endfor %}{% if add_generation_prompt %}assistant {% endif %}"
-            config = Qwen3Config(vocab_size=32, hidden_size=32, intermediate_size=64, num_hidden_layers=1,
+            config = Qwen3Config(vocab_size=len(words), hidden_size=32, intermediate_size=64, num_hidden_layers=1,
                 num_attention_heads=2, num_key_value_heads=1, head_dim=16, max_position_embeddings=128,
                 pad_token_id=0, eos_token_id=1, bos_token_id=2, attention_dropout=0., tie_word_embeddings=False)
             config._attn_implementation = 'eager'
-            model = Qwen3ForCausalLM(config).to(device)
+            model = Qwen3ForCausalLM(config)
+            if a.device == 'ascend' and a.backend == 'torch':
+                from safetensors.torch import load_file
+                fixture = Path(os.environ['TRL_ASCEND_TINY_CHECKPOINT'])
+                model.load_state_dict(load_file(str(fixture / 'model.safetensors')))
+            model = model.to(device)
             refs = {};online = False
             models = {'policy':model, **refs}
             result['parameter_names']={role:[n for n,_ in m.named_parameters()] for role,m in models.items()}
@@ -72,7 +83,7 @@ def main():
                 if a.backend == 'jittor':
                     import jittor as jt
                     t.sync()
-                    if t.location() != 'device' or jt.core.dispatch_context([t])[0] != 'cuda':
+                    if t.location() != 'device' or jt.core.dispatch_context([t])[0] != ('acl' if a.device == 'ascend' else 'cuda'):
                         raise RuntimeError('tensor not physically resident/dispatched on CUDA')
                 physical_count += 1
             def capture(key, value):
@@ -120,9 +131,14 @@ def main():
                           loss_type='grpo',importance_sampling_level='token',mask_truncated_completions=False)
             data=Dataset.from_list([{'prompt':r['prompt']} for r in pair])
             environment=OpenEnvRollout(torch,a.environment_python,out)
+            if a.device == 'ascend':
+                environment.action_base = 7
+                environment.observation_span = 3
             def reward(completions,env_reward,**kw):return env_reward
             kwargs.update(rollout_func=environment,reward_funcs=reward)
             result['scope']='tiny Qwen3 FP32 GRPO, one CUDA GPU, SGD momentum, real OpenEnv Catch server; current-policy greedy actions among three legal tokens; occupied-grid observation encoding; env_mask; seed selection for both terminal rewards; no LoRA, stochastic sampling, vLLM or quality claim'
+            if a.device == 'ascend':
+                result['scope'] = result['scope'].replace('one CUDA GPU', 'one Ascend 910B3')
             optimizer=torch.optim.SGD(model.parameters(), lr=1e-3, momentum=0.9)
             if Trainer.__name__!=TRAINER_CLASSES[a.algorithm]:raise RuntimeError('algorithm dispatched to wrong Trainer class')
             result['trainer_class']=Trainer.__module__+'.'+Trainer.__qualname__

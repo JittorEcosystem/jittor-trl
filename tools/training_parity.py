@@ -23,23 +23,26 @@ def main():
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--initial', type=Path, required=True)
     p.add_argument('--steps', type=int, default=3)
+    p.add_argument('--device', choices=('cuda','ascend'), default='cuda')
     a = p.parse_args()
     from _runtime import runtime_context, outside_output
     out = outside_output(a.output)
     out.mkdir()
     result = dict(status='running', algorithm=a.algorithm, steps=a.steps,
                   scope='tiny Qwen3, FP32, one CUDA GPU, no LoRA, synthetic data, SGD momentum; no checkpoint-resume claim')
+    if a.device == 'ascend': result['scope'] = result['scope'].replace('one CUDA GPU', 'one Ascend 910B3')
     arrays, metadata = {}, {}
     try:
         if a.backend == 'jittor':
             # Source-mode launchers may have imported native Jittor before the
             # Torch frontend. That supported import order requires explicit arm.
             import torch
-            import jittor_deepspeed
             import jittor_trl
-            jittor_deepspeed.arm()
+            if a.device == 'cuda':
+                import jittor_deepspeed
+                jittor_deepspeed.arm()
             jittor_trl.arm()
-        with runtime_context(a.backend, 'cuda') as (torch, device, identity):
+        with runtime_context(a.backend, a.device) as (torch, device, identity):
             import numpy as np
             from datasets import Dataset
             from tokenizers import Tokenizer
@@ -49,24 +52,33 @@ def main():
                                       Qwen3ForSequenceClassification, Qwen3ForTokenClassification, TrainerCallback)
             torch.manual_seed(17)
             np.random.seed(17)
-            if a.backend == 'torch':
+            if a.backend == 'torch' and a.device == 'cuda':
                 torch.backends.cuda.matmul.allow_tf32 = False
                 torch.backends.cudnn.allow_tf32 = False
             words = ['<pad>','<eos>','<bos>','<unk>','user','assistant','Two','plus','three','equals',
                      'five','seven','The','capital','of','France','is','Paris','Berlin','A','week','has',
                      'days','Hello','world','Good','bad','.','?','one','two','four']
+            if a.device == 'ascend':
+                words = ['<pad>','<eos>','<bos>','<unk>','two','plus','equals','four','three','five']
             tok = Tokenizer(WordLevel({w:i for i,w in enumerate(words)}, unk_token='<unk>'))
             tok.pre_tokenizer = Whitespace()
             tokenizer = PreTrainedTokenizerFast(tokenizer_object=tok, pad_token='<pad>', eos_token='<eos>',
                 bos_token='<bos>', unk_token='<unk>', model_max_length=64)
             tokenizer.chat_template = "{% for m in messages %}{{ m['role'] + ' ' + m['content'] + ' <eos> ' }}{% endfor %}{% if add_generation_prompt %}assistant {% endif %}"
-            config = Qwen3Config(vocab_size=32, hidden_size=32, intermediate_size=64, num_hidden_layers=1,
+            config = Qwen3Config(vocab_size=len(words), hidden_size=32, intermediate_size=64, num_hidden_layers=1,
                 num_attention_heads=2, num_key_value_heads=1, head_dim=16, max_position_embeddings=128,
                 pad_token_id=0, eos_token_id=1, bos_token_id=2, attention_dropout=0., tie_word_embeddings=False)
             config._attn_implementation = 'eager'
             config.num_labels = 1 if a.algorithm == 'reward' else 2
             cls = Qwen3ForSequenceClassification if a.algorithm=='reward' else Qwen3ForTokenClassification if a.algorithm=='prm' else Qwen3ForCausalLM
-            model = cls(config).to(device)
+            model = cls(config)
+            if a.device == 'ascend' and a.backend == 'torch' and cls is Qwen3ForCausalLM:
+                from safetensors.torch import load_file
+                fixture = os.environ['TRL_ASCEND_TINY_CHECKPOINT']
+                model.load_state_dict(load_file(str(Path(fixture) / 'model.safetensors')))
+            if a.device == 'ascend' and a.algorithm == 'rloo':
+                model.config._name_or_path = os.environ['TRL_ASCEND_TINY_CHECKPOINT']
+            model = model.to(device)
             refs = {}
             if a.algorithm == 'gkd':
                 refs['teacher'] = Qwen3ForCausalLM(config).to(device)
@@ -88,8 +100,8 @@ def main():
                 if a.backend == 'jittor':
                     import jittor as jt
                     t.sync()
-                    if t.location() != 'device' or jt.core.dispatch_context([t])[0] != 'cuda':
-                        raise RuntimeError('tensor not physically resident/dispatched on CUDA')
+                    if t.location() != 'device' or jt.core.dispatch_context([t])[0] != ('acl' if a.device == 'ascend' else 'cuda'):
+                        raise RuntimeError('tensor not physically resident/dispatched on selected backend')
                 physical_count += 1
             def capture(key, value):
                 if isinstance(value, torch.Tensor):
@@ -124,6 +136,9 @@ def main():
             result['initial_sha256'] = hashlib.sha256(a.initial.read_bytes()).hexdigest()
             pair = [{'prompt':'Two plus three equals','chosen':' five <eos>','rejected':' seven <eos>'},
                     {'prompt':'The capital of France is','chosen':' Paris <eos>','rejected':' Berlin <eos>'}]
+            if a.device == 'ascend':
+                pair = [{'prompt':'two plus two equals','chosen':' four <eos>','rejected':' five <eos>'},
+                        {'prompt':'two plus three equals','chosen':' five <eos>','rejected':' four <eos>'}]
             common = dict(output_dir=str(out/'trainer'), max_steps=a.steps, learning_rate=1e-3,
                 per_device_train_batch_size=2, gradient_accumulation_steps=1, gradient_checkpointing=False,
                 bf16=False, fp16=False, tf32=False, optim='sgd', max_grad_norm=0., save_strategy='no',
@@ -159,7 +174,7 @@ def main():
             elif a.algorithm=='prm':
                 from trl.experimental.prm import PRMConfig as Config, PRMTrainer as Trainer
                 common.update(max_length=32)
-                data=Dataset.from_list([{'input_ids':[6,7,8,9,10+i,1],'labels':[-100]*4+[i,-100]} for i in range(2)])
+                data=Dataset.from_list([{'input_ids':[6,7,8,9,(7+2*i if a.device == 'ascend' else 10+i),1],'labels':[-100]*4+[i,-100]} for i in range(2)])
             elif a.algorithm=='gkd':
                 from trl.experimental.gkd import GKDConfig as Config, GKDTrainer as Trainer
                 common.update(max_length=32, lmbda=0., max_new_tokens=3)
@@ -193,7 +208,7 @@ def main():
                 data=Dataset.from_list([{'prompt':r['prompt']} for r in pair])
                 def fixed_rollouts(prompts,trainer):
                     return dict(prompt_ids=[tokenizer(x,add_special_tokens=False)['input_ids'] for x in prompts],
-                                completion_ids=[[10+i%2,1] for i in range(len(prompts))], logprobs=None)
+                                completion_ids=[[(7+2*(i%2) if a.device == 'ascend' else 10+i%2),1] for i in range(len(prompts))], logprobs=None)
                 def reward(completions,**kw):
                     return [1. if 'five' in c else -1. for c in completions]
                 kwargs.update(rollout_func=fixed_rollouts,reward_funcs=reward)
@@ -232,8 +247,9 @@ def main():
                     def __call__(self,input_ids,scores):
                         mask=torch.full_like(scores,float('-inf'))
                         for row in range(scores.shape[0]):
-                            start=4+8*(row%2)
-                            mask[row,start:start+8]=0
+                            width = 3 if a.device == 'ascend' else 8
+                            start = 4 + width*(row%2)
+                            mask[row,start:start+width]=0
                         return scores+mask
                 for generation_model in (model,refs['reference']):
                     original_generate=generation_model.generate

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from compare_training import compare
 from upstream_inventory import ROOT, check
+from _runtime import framework_source_for_device
 
 TASKS={
  'sft':'examples/scripts/sft_gemma3.py', 'dpo':'examples/scripts/dpo_vlm.py',
@@ -19,10 +20,10 @@ TASKS={
  'openenv':'examples/scripts/openenv/catch.py','nemo':'examples/scripts/nemo_gym/train_multi_environment.py',
 }
 
-def harness(algorithm):
+def harness(algorithm, device='cuda'):
     name=('training_environment.py' if algorithm=='openenv' else 'training_nemo.py' if algorithm=='nemo'
           else 'training_vlm.py' if algorithm in ('sft_vlm','dpo_vlm','mpo') else 'training_ppo.py' if algorithm=='ppo'
-          else 'training_online_edges.py' if algorithm in ('nash_md','rloo') else 'training_parity.py')
+          else 'training_online_edges.py' if algorithm == 'nash_md' or (algorithm == 'rloo' and device == 'cuda') else 'training_parity.py')
     return ROOT/'tools'/name
 
 
@@ -59,9 +60,9 @@ def validate(record, config, lock):
     if candidate['identity']['backend']!='jittor' or reference['identity']['backend']!='torch':
         raise ValueError('incorrect backend identities')
     ci,ri=candidate['identity'],reference['identity']
-    if ci['device']!='cuda' or ri['device']!='cuda' or ci['hardware']!=ri['hardware']:
-        raise ValueError('same hardware CUDA reference required')
-    if ci['framework_source_commit']!=config['framework_source']['commit']:
+    if ci['device'] not in ('cuda','ascend') or ci['device']!=ri['device'] or ci['hardware']!=ri['hardware']:
+        raise ValueError('same hardware and accelerator reference required')
+    if ci['framework_source_commit']!=framework_source_for_device(config, ci['device'])['commit']:
         raise ValueError('framework source differs')
     expected={p:h for p,h in lock['files'].items() if p.startswith('trl/')}
     for identity in (ci,ri):
@@ -73,11 +74,20 @@ def validate(record, config, lock):
     if ci['runtime_files_sha256']!=runtime:raise ValueError('integration source differs')
     for key in ('harness_sha256','initial_sha256','parameter_names','buffer_names'):
         if candidate[key]!=reference[key]:raise ValueError('trajectory source or inventory mismatch')
-    if candidate['harness_sha256']!=hashlib.sha256(harness(algorithm).read_bytes()).hexdigest():
+    harness_path = harness(algorithm, ci['device'])
+    accepted_hashes = {hashlib.sha256(harness_path.read_bytes()).hexdigest()}
+    if ci['device'] == 'cuda':
+        historical_hash = config.get('historical_cuda_harnesses', {}).get(harness_path.name)
+        if historical_hash is not None:
+            accepted_hashes.add(historical_hash)
+    if candidate['harness_sha256'] not in accepted_hashes:
         raise ValueError('capture harness changed')
     if algorithm in ('openenv','nemo'):
         files=('environment_rollout.py','openenv_worker.py') if algorithm=='openenv' else ('nemo_rollout.py','nemo_worker.py')
         expected={n:hashlib.sha256((ROOT/'tools'/n).read_bytes()).hexdigest() for n in files}
+        if ci['device'] == 'cuda':
+            historical = config.get('historical_cuda_harnesses', {})
+            expected = {name: historical.get(name, digest) for name,digest in expected.items()}
         for report in (reference,candidate):
             if report.get('environment_harness_sha256')!=expected or len(report.get('environment_trajectory_sha256',''))!=64:
                 raise ValueError('environment adapter/trace evidence differs')
@@ -107,6 +117,8 @@ def main():
         record['limitations']='Bounded real OpenEnv Catch integration through GRPO rollout_func, tiny random CUDA policy, greedy legal-token actions, occupied-grid encoding and declared positive/negative seed selection only. No official example-script execution, policy-quality, stochastic sampling, vLLM, LoRA, checkpoint-resume, other environments, precision or hardware acceptance.'
     elif candidate['algorithm']=='nemo':
         record['limitations']='Bounded real NeMo Gym weather-tool integration through the official HTTP/parser helper and GRPO rollout_func. A frozen native vLLM Qwen3-0.6B policy supplies external rollouts to a tiny random CUDA training model; this is NOT on-policy weight synchronization. No original example-script execution, policy quality, stochastic sampling, other tools, LoRA, checkpoint-resume, precision or hardware acceptance.'
+    if candidate['identity']['device'] == 'ascend':
+        record['limitations'] = candidate['scope'] + '. ' + record['limitations'].replace('CUDA policy','Ascend policy')
     config=json.loads((ROOT/'compatibility.json').read_text());lock,_=check()
     validate(record,config,lock)
     a.output.write_text(json.dumps(record,indent=2)+'\n')
