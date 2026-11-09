@@ -2564,10 +2564,13 @@
           "status": "unverified"
         },
         "ascend": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:nemo:ascend",
+          "hardware": "Ascend910B3",
+          "selection": {}
         }
       },
-      "limitations": "Bounded real NeMo Gym weather-tool integration through the official HTTP/parser helper and GRPO rollout_func. A frozen native vLLM Qwen3-0.6B policy supplies external rollouts to a tiny random CUDA training model; this is NOT on-policy weight synchronization. No original example-script execution, policy quality, stochastic sampling, other tools, LoRA, checkpoint-resume, precision or hardware acceptance.",
+      "limitations": "9,984-parameter Qwen3 FP32 GRPO on one Ascend 910B3 with SGD momentum; real NeMo Gym weather tool and both verifier branches; frozen official Qwen3-0.6B non-thinking rollout on Torch NPU; compact encoding into the tiny vocabulary. Three FP32 steps through real NeMo Gym weather tool and verifier on Ascend, using a frozen official Qwen3-0.6B Transformers rollout service. The trainer uses compact encodings of external tokens and no external importance correction. Scope excludes policy quality, on-policy weight synchronization, vLLM, other tools, LoRA, and checkpoint resume.",
       "id": "official:example:examples/scripts/nemo_gym/train_multi_environment.py",
       "group": "examples",
       "title": {

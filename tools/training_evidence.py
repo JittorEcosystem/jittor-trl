@@ -115,6 +115,12 @@ def main():
         'LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.')
     if candidate['algorithm']=='openenv':
         record['limitations']='Bounded real OpenEnv Catch integration through GRPO rollout_func, tiny random CUDA policy, greedy legal-token actions, occupied-grid encoding and declared positive/negative seed selection only. No official example-script execution, policy-quality, stochastic sampling, vLLM, LoRA, checkpoint-resume, other environments, precision or hardware acceptance.'
+    elif candidate['algorithm']=='nemo' and candidate['identity']['device']=='ascend':
+        record['limitations'] = ('Three FP32 steps through real NeMo Gym weather tool and verifier on Ascend, '
+                                 'using a frozen official Qwen3-0.6B Transformers rollout service. '
+                                 'The trainer uses compact encodings of external tokens and no external '
+                                 'importance correction. Scope excludes policy quality, on-policy weight '
+                                 'synchronization, vLLM, other tools, LoRA, and checkpoint resume.')
     elif candidate['algorithm']=='nemo':
         record['limitations']='Bounded real NeMo Gym weather-tool integration through the official HTTP/parser helper and GRPO rollout_func. A frozen native vLLM Qwen3-0.6B policy supplies external rollouts to a tiny random CUDA training model; this is NOT on-policy weight synchronization. No original example-script execution, policy quality, stochastic sampling, other tools, LoRA, checkpoint-resume, precision or hardware acceptance.'
     if candidate['identity']['device'] == 'ascend':

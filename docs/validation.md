@@ -396,14 +396,15 @@
 
 | 设备 | 选定范围 | 结果 | 证据 | 未覆盖范围 |
 |---|---|---|---|---|
-| NVIDIA / CUDA | 2 个配置 | 部分验证 | [执行结果](#execution-trainer-api-nemo-cuda) | Bounded real NeMo Gym weather-tool integration through the official HTTP/parser helper and GRPO rollout_func. A frozen native vLLM Qwen3-0.6B policy supplies external rollouts to a tiny random CUDA training model; this is NOT on-policy weight synchronization. No original example-script execution, policy quality, stochastic sampling, other tools, LoRA, checkpoint-resume, precision or hardware acceptance. |
-| AMD / ROCm | 尚未登记配置 | 未验证 | — | Bounded real NeMo Gym weather-tool integration through the official HTTP/parser helper and GRPO rollout_func. A frozen native vLLM Qwen3-0.6B policy supplies external rollouts to a tiny random CUDA training model; this is NOT on-policy weight synchronization. No original example-script execution, policy quality, stochastic sampling, other tools, LoRA, checkpoint-resume, precision or hardware acceptance. |
-| Ascend | 尚未登记配置 | 未验证 | — | Bounded real NeMo Gym weather-tool integration through the official HTTP/parser helper and GRPO rollout_func. A frozen native vLLM Qwen3-0.6B policy supplies external rollouts to a tiny random CUDA training model; this is NOT on-policy weight synchronization. No original example-script execution, policy quality, stochastic sampling, other tools, LoRA, checkpoint-resume, precision or hardware acceptance. |
+| NVIDIA / CUDA | 2 个配置 | 部分验证 | [执行结果](#execution-trainer-api-nemo-cuda) | 9,984-parameter Qwen3 FP32 GRPO on one Ascend 910B3 with SGD momentum; real NeMo Gym weather tool and both verifier branches; frozen official Qwen3-0.6B non-thinking rollout on Torch NPU; compact encoding into the tiny vocabulary. Three FP32 steps through real NeMo Gym weather tool and verifier on Ascend, using a frozen official Qwen3-0.6B Transformers rollout service. The trainer uses compact encodings of external tokens and no external importance correction. Scope excludes policy quality, on-policy weight synchronization, vLLM, other tools, LoRA, and checkpoint resume. |
+| AMD / ROCm | 尚未登记配置 | 未验证 | — | 9,984-parameter Qwen3 FP32 GRPO on one Ascend 910B3 with SGD momentum; real NeMo Gym weather tool and both verifier branches; frozen official Qwen3-0.6B non-thinking rollout on Torch NPU; compact encoding into the tiny vocabulary. Three FP32 steps through real NeMo Gym weather tool and verifier on Ascend, using a frozen official Qwen3-0.6B Transformers rollout service. The trainer uses compact encodings of external tokens and no external importance correction. Scope excludes policy quality, on-policy weight synchronization, vLLM, other tools, LoRA, and checkpoint resume. |
+| Ascend | 1 个配置 | 部分验证 | [执行结果](#execution-trainer-api-nemo-ascend) | 9,984-parameter Qwen3 FP32 GRPO on one Ascend 910B3 with SGD momentum; real NeMo Gym weather tool and both verifier branches; frozen official Qwen3-0.6B non-thinking rollout on Torch NPU; compact encoding into the tiny vocabulary. Three FP32 steps through real NeMo Gym weather tool and verifier on Ascend, using a frozen official Qwen3-0.6B Transformers rollout service. The trainer uses compact encodings of external tokens and no external importance correction. Scope excludes policy quality, on-policy weight synchronization, vLLM, other tools, LoRA, and checkpoint resume. |
 
 | 配置 / 设备 | 选择依据与范围 | 结果及限制 |
 |---|---|---|
 | submit.sh — examples/scripts/nemo_gym/submit.sh / cuda | scope: Real NeMo Gym and vLLM service interaction plus GRPO update; maximum three GPUs combined; target: end-to-end environment training | 未验证; 未记录 |
-| train_multi_environment — examples/scripts/nemo_gym/train_multi_environment.py / cuda | 未记录 | 部分验证; Bounded real NeMo Gym weather-tool integration through the official HTTP/parser helper and GRPO rollout_func. A frozen native vLLM Qwen3-0.6B policy supplies external rollouts to a tiny random CUDA training model; this is NOT on-policy weight synchronization. No original example-script execution, policy quality, stochastic sampling, other tools, LoRA, checkpoint-resume, precision or hardware acceptance. |
+| train_multi_environment — examples/scripts/nemo_gym/train_multi_environment.py / cuda | 未记录 | 部分验证; 9,984-parameter Qwen3 FP32 GRPO on one Ascend 910B3 with SGD momentum; real NeMo Gym weather tool and both verifier branches; frozen official Qwen3-0.6B non-thinking rollout on Torch NPU; compact encoding into the tiny vocabulary. Three FP32 steps through real NeMo Gym weather tool and verifier on Ascend, using a frozen official Qwen3-0.6B Transformers rollout service. The trainer uses compact encodings of external tokens and no external importance correction. Scope excludes policy quality, on-policy weight synchronization, vLLM, other tools, LoRA, and checkpoint resume. |
+| train_multi_environment — examples/scripts/nemo_gym/train_multi_environment.py / ascend | 未记录 | 部分验证; 9,984-parameter Qwen3 FP32 GRPO on one Ascend 910B3 with SGD momentum; real NeMo Gym weather tool and both verifier branches; frozen official Qwen3-0.6B non-thinking rollout on Torch NPU; compact encoding into the tiny vocabulary. Three FP32 steps through real NeMo Gym weather tool and verifier on Ascend, using a frozen official Qwen3-0.6B Transformers rollout service. The trainer uses compact encodings of external tokens and no external importance correction. Scope excludes policy quality, on-policy weight synchronization, vLLM, other tools, LoRA, and checkpoint resume. |
 
 
 <a id="execution-results"></a>
@@ -415,7 +416,7 @@
 | Host | 145 | 0 | 0 | 工具与 fixture 契约 |
 | 原生 PyTorch 参考 | 9 | 未记录 | 未记录 | 原生 CPU 基线 |
 
-官方测试记录：2 份；独立的 API 训练轨迹记录：41 份；CPU 工作流记录：2 份。
+官方测试记录：2 份；独立的 API 训练轨迹记录：42 份；CPU 工作流记录：2 份。
 
 <a id="native-reference"></a>
 
@@ -1142,6 +1143,22 @@ API L3 训练轨迹；未声明执行官方示例脚本。
 atol=1e-05; rtol=0.0001
 
 tiny Qwen3 FP32 GRPO, one Ascend 910B3, SGD momentum, real OpenEnv Catch server; current-policy greedy actions among three legal tokens; occupied-grid observation encoding; env_mask; seed selection for both terminal rewards; no LoRA, stochastic sampling, vLLM or quality claim. Bounded real OpenEnv Catch integration through GRPO rollout_func, tiny random Ascend policy, greedy legal-token actions, occupied-grid encoding and declared positive/negative seed selection only. No official example-script execution, policy-quality, stochastic sampling, vLLM, LoRA, checkpoint-resume, other environments, precision or hardware acceptance.
+
+框架提交：1e8512d0621cb26e36ce1b38c98c5d0a950912b2
+
+<a id="execution-trainer-api-nemo-ascend"></a>
+
+### 候选端执行
+
+API L3 训练轨迹；未声明执行官方示例脚本。
+
+配置：9,984-parameter Qwen3 FP32 GRPO on one Ascend 910B3 with SGD momentum; real NeMo Gym weather tool and both verifier branches; frozen official Qwen3-0.6B non-thinking rollout on Torch NPU; compact encoding into the tiny vocabulary; Ascend910B3
+
+步数 / 张量数 / 元素数 / 最大绝对差：3 / 254 / 118453 / 4.470348358154297e-08
+
+atol=1e-05; rtol=0.0001
+
+9,984-parameter Qwen3 FP32 GRPO on one Ascend 910B3 with SGD momentum; real NeMo Gym weather tool and both verifier branches; frozen official Qwen3-0.6B non-thinking rollout on Torch NPU; compact encoding into the tiny vocabulary. Three FP32 steps through real NeMo Gym weather tool and verifier on Ascend, using a frozen official Qwen3-0.6B Transformers rollout service. The trainer uses compact encodings of external tokens and no external importance correction. Scope excludes policy quality, on-policy weight synchronization, vLLM, other tools, LoRA, and checkpoint resume.
 
 框架提交：1e8512d0621cb26e36ce1b38c98c5d0a950912b2
 

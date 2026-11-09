@@ -1,6 +1,6 @@
 """Real NeMo Gym rollouts through the pinned upstream example's HTTP/parser code.
 
-The native vLLM rollout policy is frozen. This fixture checks the external
+The external rollout policy is frozen. This fixture checks the external
 rollout interface and gradient trajectory, not on-policy weight synchronization.
 """
 import copy
@@ -14,8 +14,9 @@ from types import SimpleNamespace
 from upstream_inventory import ROOT, check
 
 class NemoGymRollout:
-    def __init__(self, python, config, endpoint, output):
+    def __init__(self, python, config, endpoint, output, *, project_tiny_vocab=False):
         self.output=output;self.records=[]
+        self.project_tiny_vocab = project_tiny_vocab
         settings=json.loads(Path(config).read_text())
         self.source_commit=settings['gym_commit']
         rows=[json.loads(line) for line in (Path(settings['gym_root'])/'resources_servers/example_single_tool_call/data/example.jsonl').read_text().splitlines()]
@@ -27,15 +28,17 @@ class NemoGymRollout:
             self.items.append(row)
         env={k:v for k,v in os.environ.items() if k not in ('PYTHONPATH','JITTOR_TORCH_SHIM')}
         env.update(CUDA_VISIBLE_DEVICES='',OMP_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1')
+        if self.project_tiny_vocab:
+            env['TRL_NEMO_POLICY_MODEL'] = 'Qwen/Qwen3-0.6B'
+        lock,_=check();source='examples/scripts/nemo_gym/train_multi_environment.py'
+        self.upstream_source_sha256=lock['files'][source]
+        self.functions=runpy.run_path(str(ROOT/'upstream/trl'/source),run_name='nemo_fixture_helpers')
         self.log=(output/'environment-client.log').open('w')
         self.proc=subprocess.Popen([str(python),str(Path(__file__).with_name('nemo_worker.py')),'--config',str(config),
             '--model-endpoint',endpoint,'--output',str(output/'environment')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=self.log,text=True,env=env,bufsize=1)
         ready=json.loads(self.proc.stdout.readline())
         if not ready.get('ready') or ready.get('source_commit')!=self.source_commit:raise RuntimeError('Gym source/startup mismatch')
         self.agent_url=ready['agent_url']
-        lock,_=check();source='examples/scripts/nemo_gym/train_multi_environment.py'
-        self.upstream_source_sha256=lock['files'][source]
-        self.functions=runpy.run_path(str(ROOT/'upstream/trl'/source),run_name='nemo_fixture_helpers')
         # Observe actual HTTP responses before the unmodified parser consumes
         # them. Rejected/empty service responses may never become training data.
         original=self.functions['call_nemo_gym_agents']
@@ -69,7 +72,29 @@ class NemoGymRollout:
             train_dataset=Dataset.from_list(items),eval_dataset=None,log=trainer.log)
         result=self.functions['nemo_gym_rollout_func'](['0','1'],proxy)
         self.records.append(result)
+        if self.project_tiny_vocab:
+            return self._encode_tiny_vocab(result)
         return result
+
+    @staticmethod
+    def _encode_tiny_vocab(result):
+        # Preserve each distinct source token in this group with a fixed-width
+        # base-six code using IDs 4..9. Keep a prompt suffix and every generated
+        # token. The external policy's logprobs belong to its own vocabulary.
+        prompts = [tokens[-16:] for tokens in result['prompt_ids']]
+        completions = result['completion_ids']
+        vocabulary = sorted({token for row in prompts + completions for token in row})
+        if len(vocabulary) > 6 ** 3:
+            raise ValueError('rollout exceeds the compact token inventory')
+        codes = {token: (4 + index // 36, 4 + index // 6 % 6, 4 + index % 6)
+                 for index, token in enumerate(vocabulary)}
+
+        def encode(rows):
+            return [[digit for token in row for digit in codes[token]] for row in rows]
+
+        return {**result, 'prompt_ids': encode(prompts), 'completion_ids': encode(completions),
+                'env_mask': [[value for value in row for _ in range(3)] for row in result['env_mask']],
+                'logprobs': None}
     def close(self):
         if self.proc.poll() is None:
             self.proc.stdin.write('{"op":"close"}\n');self.proc.stdin.flush();self.proc.wait(timeout=30)

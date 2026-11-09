@@ -11,7 +11,7 @@ with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[
 configs='resources_servers/example_single_tool_call/configs/example_single_tool_call.yaml,responses_api_models/vllm_model/configs/vllm_model_for_training.yaml'
 cmd=[settings['gym_cli'],'env','start',f'+config_paths=[{configs}]',
      '++policy_base_url='+a.model_endpoint+'/v1','++policy_api_key=local-service-placeholder',
-     '++policy_model_name=qwen3-local-judge',f'++uv_venv_dir={venvs}',
+     '++policy_model_name='+os.environ.get('TRL_NEMO_POLICY_MODEL','qwen3-local-judge'),f'++uv_venv_dir={venvs}',
      '++skip_venv_if_present=true','++model_endpoint_readiness_timeout_seconds=0',
      '++server_spinup_timeout_seconds=120','++head_server.host=127.0.0.1',f'++head_server.port={port}',
      '++policy_model.responses_api_models.vllm_model.uses_reasoning_parser=false',
