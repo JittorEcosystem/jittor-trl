@@ -2,6 +2,8 @@
 
 [English](real-model-validation.en.md)
 
+昇腾 910B3 和 CANN 9.1.0 的实测见 [Ascend L2 验收](ascend-real-model-validation.md)。
+
 本验证配置使用 Transformers **5.9.0**、原生 PyTorch **2.8.0+cu128** 和 RTX 4090 上的 Jittor Torch 兼容前端。项目默认的 [compatibility.json](../compatibility.json) 固定 Transformers 4.56.2。通用 CUDA 和 Torch 算子修复归属 [Jittor 配套 PR](https://github.com/Jittor/jittor/pull/18125) 或相应算子改动。部分实验还依赖隔离的 Jittor 或 Transformers 适配器候选。
 
 ## 当前覆盖

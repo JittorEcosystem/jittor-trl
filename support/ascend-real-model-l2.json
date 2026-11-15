@@ -1,0 +1,1359 @@
+{
+  "schema_version": 1,
+  "scope": "Representative real-checkpoint runs across candidate revisions",
+  "device": "Ascend 910B3",
+  "cann_version": "9.1.0",
+  "upstream_trl_commit": "617406a4e69551c115c145114497999618d24f3c",
+  "trl_version": "0.29.1",
+  "comparison": {
+    "dtype": "float32",
+    "atol": 1e-05,
+    "rtol": 0.0001
+  },
+  "core_source": {
+    "repo": "osiaex/jittor",
+    "packaged_commit": "05586a44dcb2666dec3594672327bf077bb781dd",
+    "upstream_base": "3aff473e39466fbb10e754e174acb8306251d65f",
+    "tested_worktree_base": "f887cebba1a21904923ffd2519f4223a747f9f93",
+    "packaged_patch_sha256": "7d5a1b1b9b51de9a7294d52781ffd2bec2e799850862380f81bc1c43664ad04a"
+  },
+  "shared": {
+    "unit_tests": {
+      "device": "Ascend 910B3",
+      "upstream_test": "tests/test_utils.py::TestPad",
+      "nodes_passed": 9
+    },
+    "dataset": {
+      "device": "cpu",
+      "source": "examples/datasets/ultrafeedback.py",
+      "rows_compared": 20
+    }
+  },
+  "summary": {
+    "total": 66,
+    "passed": 66,
+    "remaining": 0,
+    "per_model": {
+      "Qwen3.5-2B": 22,
+      "gemma-4-E2B-it": 22,
+      "SmolVLM2-2.2B-Instruct": 22
+    }
+  },
+  "models": {
+    "Qwen3.5-2B": {
+      "checkpoint": "Qwen/Qwen3.5-2B",
+      "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+      "cases": {
+        "unit_tests": {
+          "status": "shared_passed"
+        },
+        "sft": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1242,
+          "differences": {},
+          "fallback_delta": 0,
+          "evidence_sha256": {
+            "jittor.json": "b1d098966b73e100b5136324daf8e690bef7123c8a2b9a4e0e0cc66e75a2998a",
+            "reference_index.json": "1088e87f74c8b757ebf23870c723e582bf69ffbb6952f73be8c0cb08b5bbc817"
+          }
+        },
+        "dpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1873,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "1a68a2ad7c27fda74772452fcdc9460cde4ad8f6086bef15e691a9aa20ac3d48"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1"
+          },
+          "evidence_sha256": {
+            "jittor.json": "4844da0045eb51cffca2d8f365a184a47867763aca7a816e797a1f7aea4316cc",
+            "torch.json": "99b9a4d43d1e37f8a054c24570af8f4e2dd276522c3cf2fee0392c62d107e253",
+            "reference_index.json": "56659653c2363df14768a4444164da185e1eb70272f7b877c203bcc4c842f969"
+          }
+        },
+        "grpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1245,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "evidence_sha256": {
+            "jittor.json": "fb13e55dd2f378696eaebb2d55f3fc8a52ca351cfddc7b64727ce7c6e33d4d3a",
+            "reference_index.json": "8219e83c40874b52b590dc82923a9a8c5cd32d015a2a2881d1c55b681c8c121e"
+          }
+        },
+        "reward": {
+          "status": "single_batch_passed",
+          "compared_tensors": 648,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "ba576fde7a012ad8657a9c7c44fb2d263a6c7a7389881e8417f6c693e608e60a"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1"
+          },
+          "evidence_sha256": {
+            "jittor.json": "4cccad6f465d9a06d17398785ed726075ba4bf9c4ec7c40b64e8c50e52b7f4c1",
+            "torch.json": "fccc141c2c30d52852693b6c6726c1948a36dc4a5585fae26096d9030543b29a",
+            "reference_index.json": "70cff2ed2d1dcaa03a5eb0d463e078c88760504cb382505365ae24cc12dd2d6b"
+          }
+        },
+        "ppo": {
+          "status": "live_single_batch_passed",
+          "compared_tensors": 680,
+          "differences": {},
+          "fallback_delta": 0,
+          "evidence_sha256": {
+            "l2-comparison.json": "cc9ac2879b0ae8c9a2a758977dd702bd9440812a4be7237d6308db726f65976d"
+          }
+        },
+        "gkd": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1864,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "evidence_sha256": {
+            "jittor.json": "b4d247fe5ba2aef7463d43fe88e8cf9dd47f4572dc5b547502ff738e285eae0f",
+            "reference_index.json": "747a42192408e58159f1f2c42e48de23f01013b3d0bf78ae32cf71894ad72a7d"
+          }
+        },
+        "dataset": {
+          "status": "shared_passed"
+        },
+        "kto": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1881,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "evidence_sha256": {
+            "jittor.json": "5d99b6e8c0ce0bff60ef3b8f84d38c28d6d45c6b625c872766cf15b26406839e",
+            "reference_index.json": "bae4a9777257628aca222e549c8c5e7e8e1e262ac6e64a4152ce25ffb7eddb35"
+          }
+        },
+        "rloo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1245,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "4f4e84678a4adc07272f6e5d13422e4a916658f4a5062024a1e0e34106860569"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1"
+          },
+          "evidence_sha256": {
+            "jittor.json": "5ca6c2621cbed5a458fbca01b73ff4c1e9e18fca4d16a160bcefcb192b924080",
+            "torch.json": "2bfe1f19f5bf8c6f4c97d37f3a232906d5d377e0d10c1557e1e159a6deb94155",
+            "reference_index.json": "331e77a3c5af0189f04bfc0933fc1a76909375ca3bc2f33a4c82c18849ca8a98"
+          }
+        },
+        "online_dpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1862,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3"
+          },
+          "evidence_sha256": {
+            "jittor.json": "f8f481c0f2dd485040f05aa1f2e15bc0e1eba9873956f1d4e60e4e053b325329",
+            "torch.json": "0675c6e773c6e88b63212c54b3a83e4f975d8d6d141ae9a70399f94e3ec60d5f",
+            "reference_index.json": "68cb96adfdc127628dbeaff4c32545ec50317aaf521934348673c4fbdb84cec4"
+          }
+        },
+        "gspo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1245,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "evidence_sha256": {
+            "jittor.json": "fb13e55dd2f378696eaebb2d55f3fc8a52ca351cfddc7b64727ce7c6e33d4d3a",
+            "reference_index.json": "8219e83c40874b52b590dc82923a9a8c5cd32d015a2a2881d1c55b681c8c121e"
+          }
+        },
+        "prm": {
+          "status": "single_batch_passed",
+          "compared_tensors": 649,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "f67cabd875b729fdf6c13247df446f4ba67eb353b6136734fa7322f7de7c319c"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_patch_sha256": "ba576fde7a012ad8657a9c7c44fb2d263a6c7a7389881e8417f6c693e608e60a"
+          },
+          "evidence_sha256": {
+            "jittor.json": "86976db826e174cb097ec1575d8fd55cbf7a9fed4a60555d767b721c3cd30970",
+            "torch.json": "233e9c7fbcae998840835decff7dbd8f7b9c229a85590986023835c78af9d8e7",
+            "reference_index.json": "8446c09ff7094f912c860f0adfbe3e4e4552dfd7b834b82885ad711398cf1bd3"
+          }
+        },
+        "bco": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1871,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "evidence_sha256": {
+            "jittor.json": "150f3c3288a8e005096a52e2955a99757a1391f974817085cd2fd405ebdb02b6",
+            "reference_index.json": "166a57cc5a7db7db1af0a95a5f385842d9023a980b74f16222ab027dcab048b7"
+          }
+        },
+        "cpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1256,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "69883bdd60f29b1d0bad74d7f148f163352dd7fa6a2f3198f9f456f3221a00db"
+          },
+          "evidence_sha256": {
+            "jittor.json": "5a8222ee6f5494bde38ba51da07ba2bc2702b3cd7e4e2a1a0723d8458f407c05",
+            "reference_index.json": "da75e0cb032ec1e1ff72b987c72aebf6f590a2640bf6ca9d380d9ebfb9507d38"
+          }
+        },
+        "orpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1258,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1"
+          },
+          "evidence_sha256": {
+            "jittor.json": "01b544858c3bf50ab07e724135f492199db6e7d6b6a4d910030e1ebd3a896897",
+            "torch.json": "131e36761dbf7b0fa0ab2181f51338635378d26e2294020f61ad4e55a6f3a0c6",
+            "reference_index.json": "e79689892f84cf3c05fbf8e49624b666db86f1f6e99a26072d3a4a22301bde97"
+          }
+        },
+        "mpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1873,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "4f4e84678a4adc07272f6e5d13422e4a916658f4a5062024a1e0e34106860569"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1"
+          },
+          "evidence_sha256": {
+            "jittor.json": "a874bcb8d867c51e88c51f59fd3d35f9d86973529780dbe17b3b9ead8bc96a96",
+            "torch.json": "99b9a4d43d1e37f8a054c24570af8f4e2dd276522c3cf2fee0392c62d107e253",
+            "reference_index.json": "2e3b1514b47a9c85b521c530658e5a0dcbd02b5e8287f0400a310892f96fce07"
+          }
+        },
+        "nash_md": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1865,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "evidence_sha256": {
+            "jittor.json": "05001ba51e7903de8987a0a4b088ff0a5ec2dba53ce82a0d5b01acfba5e706d0",
+            "reference_index.json": "a87d8ec181b806cccb378a686ee5ac0b341d46b13f781581c844970055ad42fd"
+          }
+        },
+        "xpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1863,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "4f4e84678a4adc07272f6e5d13422e4a916658f4a5062024a1e0e34106860569"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3"
+          },
+          "evidence_sha256": {
+            "jittor.json": "07ea51aa1e73984097530e5dd77bbaee4c4cc06c16dc65a9104d0638aba38575",
+            "torch.json": "6654051f196b0057d02ad79f878f3c1864d4bb9cb2781e8f1cb6eb1eb4a55183",
+            "reference_index.json": "5695e0367e3ea4f15a0c207d3fe62b60082b5918583aaa43af537bada89011a2"
+          }
+        },
+        "judge": {
+          "status": "pairwise_inference_passed",
+          "evidence_sha256": {
+            "torch.json": "8cfb3a097bbbd5658a98dcc57978eb2a4ef516445204ea4512415266d01aa358",
+            "jittor.json": "8cfb3a097bbbd5658a98dcc57978eb2a4ef516445204ea4512415266d01aa358"
+          }
+        },
+        "openenv": {
+          "status": "live_single_batch_passed",
+          "compared_tensors": 1246,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4"
+          },
+          "environment_trajectory_sha256": "607449b4e7c8103895dae33886ca0f4d7c6ac721083f96a00e423c165b4b5968",
+          "evidence_sha256": {
+            "jittor.json": "941ccf4962a9c647f29854ee001f39ef089d57a9de0bf2fca0d447ddd60473f5",
+            "torch.json": "0a9013325813d405aa1ce568a5b71e16f6b75121dae1c39e3ebb1c84d34fc2e8",
+            "reference_index.json": "38133809dd57aea7cda44429b2114d888d020c7b6cf0c129e2651c981402a64c"
+          }
+        },
+        "nemo": {
+          "status": "live_single_batch_passed",
+          "compared_tensors": 1247,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1"
+          },
+          "environment_trajectory_sha256": "6b5e1250c2abb68afff31ba5c52812880c8c13ef5554a02d5f3868796a8969fc",
+          "evidence_sha256": {
+            "jittor.json": "6ea2e6ab7e5fd0f1a852d58f567ed441c5d7b5bafa290328a0b865822e648f6a",
+            "torch.json": "2bf088f1602f4a04d437f04fc371c0ba57cf8dc49a64d388175d4aac09c8d83a",
+            "reference_index.json": "01df2ba844c283d59f8e222a26437ce884eb4ce539ccfe47590dc978aef9ebe8"
+          }
+        }
+      }
+    },
+    "gemma-4-E2B-it": {
+      "checkpoint": "google/gemma-4-E2B-it",
+      "revision": "4adf15748de9e1a0097b6274cee9c15836c41c37",
+      "cases": {
+        "unit_tests": {
+          "status": "shared_passed"
+        },
+        "sft": {
+          "status": "single_batch_passed",
+          "compared_tensors": 2965,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "4f4e84678a4adc07272f6e5d13422e4a916658f4a5062024a1e0e34106860569"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4"
+          },
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "039b1e5245b6b78775c6c12943ad1124949df6e4d004de178ef320faea116652",
+            "torch.json": "8b5747abbef764c84f36bf9cfe3bfe9b4b053b0a6ff65fcedea1c9d1e2ee3984",
+            "reference_index.json": "ca2cb2eb6b0bf77a555b4eeab338d4863b95bb60960ec86a0fd23d768c892e46"
+          }
+        },
+        "dpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 2967,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "4f4e84678a4adc07272f6e5d13422e4a916658f4a5062024a1e0e34106860569"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4"
+          },
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "b69468d120c8b71f3adc8f5e97188bb755c562c7f73153cee0fe67a05252096e",
+            "torch.json": "36a0ae8d4d377207cc2c3717e202597cb1e66941203b485129389f7fb9277b6a",
+            "reference_index.json": "de2a526101e73a96923343a6ab3eea754978779f2d51ba2e3704b4833da009cf"
+          }
+        },
+        "grpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 2968,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "683e1d1561cdecee559b4266442e7d06af053ce75d3fc4d5342e0776d86df518"
+          },
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "5e5dae4aa47acad65876e0b8019beaa5b90658a68b51e2d0f7a4dbae2d4013e2",
+            "reference_index.json": "ee510f56e298fb8610460f64ed34fafab96c429c09556b4e0b6ac631a58d32a7"
+          }
+        },
+        "reward": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1057,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "033bd4cb41b79219486ae7a14fac2835232022595b442004a4879d9a1ffd3e13"
+          },
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "199535ffe9258c2ea1ab8919172c34d2afbe089b2dc6374e8ef9b854885985aa",
+            "reference_index.json": "04fe4bfcefbb208df0e92bc52ad64ed40fdb56f414f98f37152b0a5ad5d841b9"
+          }
+        },
+        "ppo": {
+          "status": "live_single_batch_passed",
+          "compared_tensors": 1050,
+          "differences": {},
+          "fallback_delta": 0,
+          "evidence_sha256": {
+            "l2-comparison.json": "75232cc40d2e763a8ed6b517d6f23a070088005070bfee60fc3febf7c75f598e"
+          }
+        },
+        "gkd": {
+          "status": "single_batch_passed",
+          "compared_tensors": 4939,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "1a68a2ad7c27fda74772452fcdc9460cde4ad8f6086bef15e691a9aa20ac3d48"
+          },
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "d220419706bd67236c7e877622e6875875379a1d8b82e17c82c45c6399cfcf44",
+            "reference_index.json": "c7fc53a273256c9b4494329a46df2903862c27ff1cff2664f24498de2ab14db9"
+          }
+        },
+        "dataset": {
+          "status": "shared_passed"
+        },
+        "kto": {
+          "status": "single_batch_passed",
+          "compared_tensors": 2986,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "2c8446f12731eabc85e598313793f034c483a1ecddf867866bddb9749e7055ac",
+            "reference_index.json": "ee9094c95d5e08549d0c5984d91d84db023d6d7305466a68f48809dd760bffa8"
+          }
+        },
+        "rloo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 2968,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "7bc48cf4f39e9b15ef16904da0c1e1c53ade3ce29f307c838dda8ae1152e19e9",
+            "reference_index.json": "4c5c6a50ab47ae01c71181aafcf9ada0bd037c3777e08b1dc95f2bef1109cfd2"
+          }
+        },
+        "online_dpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 4937,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "4f4e84678a4adc07272f6e5d13422e4a916658f4a5062024a1e0e34106860569"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3"
+          },
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "28561acd1aa5fb2750d999177b561d543f19c71f1d97f86b7e091d751178f49b",
+            "torch.json": "65cb16724d5cca13a63b348bd1f59c0ada96b32861442374c2da44b82598097e",
+            "reference_index.json": "7931588ac946c38487cef34c648a06962cc50dcae30ca8e81b233ce720eefb7d"
+          }
+        },
+        "gspo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 2968,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "683e1d1561cdecee559b4266442e7d06af053ce75d3fc4d5342e0776d86df518"
+          },
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "5e5dae4aa47acad65876e0b8019beaa5b90658a68b51e2d0f7a4dbae2d4013e2",
+            "reference_index.json": "ee510f56e298fb8610460f64ed34fafab96c429c09556b4e0b6ac631a58d32a7"
+          }
+        },
+        "prm": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1058,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "evidence_sha256": {
+            "jittor.json": "97b38ccfe5e1ede2b6c060ea266cff85c75c98ad55218c5d1672b4fd02976cc6",
+            "reference_index.json": "79e20b0d18dca0d4599b80ecca5bc7e03a0829fb18f43c595be75487deb4e38d"
+          }
+        },
+        "bco": {
+          "status": "single_batch_passed",
+          "compared_tensors": 2975,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "1a68a2ad7c27fda74772452fcdc9460cde4ad8f6086bef15e691a9aa20ac3d48"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4"
+          },
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "7d7fff106ea7657c4f163d3ffd4d2a4168f0f3b7979c7a8f966166a452f69b85",
+            "torch.json": "dc4e4df6b764d2485d9c46108b41c34ac64317dfaa135c2b9c64f9603933337c",
+            "reference_index.json": "6bbbe17d0c1f729031f37243fafb6231d6115a78522039adccd51ecb57de617c"
+          }
+        },
+        "cpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 2979,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "69883bdd60f29b1d0bad74d7f148f163352dd7fa6a2f3198f9f456f3221a00db"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4"
+          },
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "d6c2ff33fd6fd8a6641cc43a090b61bf360f25bde9744e97d1a4a4f74995806e",
+            "torch.json": "efb4aa6b68fc1f112ed25c67b40b8f3de09a86142350c2e89abd3a0be861355b",
+            "reference_index.json": "3f890f7854c39d881e8740fb928c4741c2b3ce839edb742a62aeb732540c13af"
+          }
+        },
+        "orpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 2981,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "69883bdd60f29b1d0bad74d7f148f163352dd7fa6a2f3198f9f456f3221a00db"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4"
+          },
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "381daedc95c93088d02956f6793da989a70f23dde50f7229020ad6b9af3caaf2",
+            "torch.json": "80a15a81d6baf519b0ffd6cfddf8a495332b46db7c51d583450762977efc1c30",
+            "reference_index.json": "2e416cd240e54119676da9b67d7d4813b9b56f570e245a5b2df51f0b3b41afc1"
+          }
+        },
+        "mpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 2967,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "23f6c6c5e0d5918bd1d1df2a4aec7fc53e817a652753f4ef74434564ed7e3c03"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "4"
+          },
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "1bf7025ae76e9862b712a79d3aa142696037a2e2cb928caca80005187abd6a18",
+            "torch.json": "36a0ae8d4d377207cc2c3717e202597cb1e66941203b485129389f7fb9277b6a",
+            "reference_index.json": "9b963819dd39f1c8a8aa147973a9701f8dc208122db8d0134107578abba68543"
+          }
+        },
+        "nash_md": {
+          "status": "single_batch_passed",
+          "compared_tensors": 4940,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "4f4e84678a4adc07272f6e5d13422e4a916658f4a5062024a1e0e34106860569"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1"
+          },
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "fbe6ba38989e7f1311134daac34eb56ec7d5ebb07e8fef45dbf9d33778ab4286",
+            "torch.json": "2638b25b364c8adbeaa9913da58f47b7900741b9b2dd7e6d20ab5ea35182cf6e",
+            "reference_index.json": "1cd2a85dfcffb8c3ab3ffcb38815c157edfd6167631b6a55ebf1f24006d098ae"
+          }
+        },
+        "xpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 4938,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "033bd4cb41b79219486ae7a14fac2835232022595b442004a4879d9a1ffd3e13"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3"
+          },
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "63bf3a0340d592182160146ec26f2aae609ee57693632ef0ed3f80f4e13488cf",
+            "torch.json": "73f2f065e47dba5640d6b607568f2565c8e06fff8f0dbd8c31ade08ae521037d",
+            "reference_index.json": "89d04dbe150f2bd1f5085c015fdfe3c81d9cdaff0fb9f61b546428453011b9ae"
+          }
+        },
+        "judge": {
+          "status": "pairwise_inference_passed",
+          "evidence_sha256": {
+            "torch.json": "12a72f8e67d7630ebc64c201de565feb80b104563f8fa99993e46ca0d9888ab2",
+            "jittor.json": "12a72f8e67d7630ebc64c201de565feb80b104563f8fa99993e46ca0d9888ab2"
+          }
+        },
+        "openenv": {
+          "status": "live_single_batch_passed",
+          "compared_tensors": 2969,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1"
+          },
+          "environment_trajectory_sha256": "607449b4e7c8103895dae33886ca0f4d7c6ac721083f96a00e423c165b4b5968",
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "dddd7ce0d297d90dac66396cd7fd9f6245bb367b536c7523069bdfdee62c16c1",
+            "torch.json": "d673d138b01cbc1b2ca2764f782fb348b04cab6c0f4d8b4e0057330df2b1ad9f",
+            "reference_index.json": "71548aa7b4542f01e81409cd0615f64a91b866a70d18526d2bd37a29096dad0c"
+          }
+        },
+        "nemo": {
+          "status": "live_single_batch_passed",
+          "compared_tensors": 2969,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "b78699e4fc2250a28e3cab54499883581cd626e9e3846e45e45811061fb83adc"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3"
+          },
+          "environment_trajectory_sha256": "6b5e1250c2abb68afff31ba5c52812880c8c13ef5554a02d5f3868796a8969fc",
+          "evidence_sha256": {
+            "jittor-shared-buffers.json": "af77cb9df155fcb4814a2ec2133f3756da4d059a42be03a1e14e41c8cca86cd7",
+            "torch.json": "ea4e097450f491435358be2216872172d73d208436f1b2faf498985640660bc1",
+            "reference_index.json": "0ff6447e220a39f80debfd5b71785fc5c20579ad33a2310c8e22062c11849902"
+          }
+        }
+      }
+    },
+    "SmolVLM2-2.2B-Instruct": {
+      "checkpoint": "HuggingFaceTB/SmolVLM2-2.2B-Instruct",
+      "revision": "482adb537c021c86670beed01cd58990d01e72e4",
+      "cases": {
+        "unit_tests": {
+          "status": "shared_passed"
+        },
+        "sft": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1320,
+          "differences": {},
+          "fallback_delta": 0,
+          "evidence_sha256": {
+            "jittor.json": "20ebbb86c252def2edfe6ebc655e371b9de961cec899c7af4283a8ec16d2f912",
+            "reference_index.json": "cfbcc653023d0113ace83a3622523989ae859e04c4699014a3658cff8c101572"
+          }
+        },
+        "dpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1989,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "1a68a2ad7c27fda74772452fcdc9460cde4ad8f6086bef15e691a9aa20ac3d48"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "1"
+          },
+          "evidence_sha256": {
+            "jittor.json": "4c47479c0ee203cbabdbd6a5e41cece3ed9a83117f5761b30b4330df4730dbc0",
+            "torch.json": "80800be418794fb7ab1265e7d248b0c2f0daf8cd8139d68af12741e672a10cb6",
+            "reference_index.json": "7115d9641f47d79c07c0fa027eba8191f0712b3523bb083700115a6391f76c7d"
+          }
+        },
+        "grpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1323,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "033bd4cb41b79219486ae7a14fac2835232022595b442004a4879d9a1ffd3e13"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "3"
+          },
+          "evidence_sha256": {
+            "jittor.json": "39d879509ac1220adef33a48461e37361eaae4fc9cd4dfa85a8b720c8e2a2395",
+            "torch.json": "d50577019c9b5198f0d13bcda440f8473f2f3a912909b5c9cea2575eb2b8c67b",
+            "reference_index.json": "9a27aee4409d0ffd29b3ebb4551173d295291e039cecefb6a52087be076a67da"
+          }
+        },
+        "reward": {
+          "status": "single_batch_passed",
+          "compared_tensors": 443,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "889b598d0d6e54b8c316dfad4d03992d47c910b2380d727bb1f4b5c116d015f1"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_patch_sha256": "1a68a2ad7c27fda74772452fcdc9460cde4ad8f6086bef15e691a9aa20ac3d48"
+          },
+          "evidence_sha256": {
+            "jittor.json": "61a6f3e923acce58880c8bfc938277e83560002c71054053d3afe54e99f151d0",
+            "torch.json": "d2d9da2be58f3a3d6f428845b75488a48a3b24f02ed7af35dc70bdfa67e7b0f6",
+            "reference_index.json": "97e090d558ecf2e9cfb1401b6be735047f2f9f53c428c0b0c7aff891f30f46cb"
+          }
+        },
+        "ppo": {
+          "status": "live_single_batch_passed",
+          "compared_tensors": 477,
+          "differences": {},
+          "fallback_delta": 0,
+          "evidence_sha256": {
+            "l2-comparison.json": "45eea156f36568930ec0d6b28f89ecff9a5317afdec43e1ea555b9599a495fc2"
+          }
+        },
+        "gkd": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1980,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "3"
+          },
+          "evidence_sha256": {
+            "jittor.json": "e3bec6b0bd6459fce915b31af5b697f8367bef347b278122f136451ae82278d7",
+            "torch.json": "dec1ce180cc061d83d3086df1e4d4bf23ce2d857015be573e5977b3f3cb42e47",
+            "reference_index.json": "49aaf9b7b03ac5efb1c9c8ba3767caacbbedf0d7844ba97d764f9545fd6bbe26"
+          }
+        },
+        "dataset": {
+          "status": "shared_passed"
+        },
+        "kto": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1997,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "3"
+          },
+          "evidence_sha256": {
+            "jittor.json": "e22daa69b461a0a491dc18089f948ea7553cab499f5ad9471e49e214b8bb9d93",
+            "torch.json": "4c1df71fb3519e25306e51d326b1fa4b8da87b5af1bdd8c07a9c5dfc756ed666",
+            "reference_index.json": "1752fa9066776ad57e5e1dde37b8b969b0b7126e6cefc092899a999c11ad14fb"
+          }
+        },
+        "rloo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1323,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "033bd4cb41b79219486ae7a14fac2835232022595b442004a4879d9a1ffd3e13"
+          },
+          "evidence_sha256": {
+            "jittor.json": "39d879509ac1220adef33a48461e37361eaae4fc9cd4dfa85a8b720c8e2a2395",
+            "reference_index.json": "542892dffb09f2cc22561935db6e09f5ff5ee252e1185f74b1805fab64a90654"
+          }
+        },
+        "online_dpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1980,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1"
+          },
+          "evidence_sha256": {
+            "jittor.json": "f94c5f5a6cc4dd6e97520d438c67eefbfe1f3e1488ddc27b5dd48e551d1b46d8",
+            "torch.json": "c00dc7eb668e84d3edaced3604f12ca725510b4d9514a4ee3ecf91348bba9d3e",
+            "reference_index.json": "864974488a280e6e3eb1befd063ce12ce69fb63d051bec745d462bcb46e091bd"
+          }
+        },
+        "gspo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1323,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "033bd4cb41b79219486ae7a14fac2835232022595b442004a4879d9a1ffd3e13"
+          },
+          "evidence_sha256": {
+            "jittor.json": "39d879509ac1220adef33a48461e37361eaae4fc9cd4dfa85a8b720c8e2a2395",
+            "reference_index.json": "9a27aee4409d0ffd29b3ebb4551173d295291e039cecefb6a52087be076a67da"
+          }
+        },
+        "prm": {
+          "status": "single_batch_passed",
+          "compared_tensors": 444,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "889b598d0d6e54b8c316dfad4d03992d47c910b2380d727bb1f4b5c116d015f1"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_patch_sha256": "889b598d0d6e54b8c316dfad4d03992d47c910b2380d727bb1f4b5c116d015f1"
+          },
+          "evidence_sha256": {
+            "jittor.json": "d35450cfb89f56c9aa7d094698f130f0c0f5d918ce0f1014d38f6e1f18fb2a8d",
+            "torch.json": "5f770fcb9b08f176c54f3bf3a9712991d378fe2f17b754b7c1b9b99d45546656",
+            "reference_index.json": "206ef554476ceb0ad9411cee618411d5e245c4cc96030deb38cd71da0b5f8e10"
+          }
+        },
+        "bco": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1987,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "3"
+          },
+          "evidence_sha256": {
+            "jittor.json": "9dba3a9462f0a88042cc04db6e3125767517d4139cb5ce1d8e08dd75d3d2a586",
+            "torch.json": "64affa3970f3e6eaa64999ca2a002c3f307b2cf613a821c57270d2a11797415b",
+            "reference_index.json": "4f89bf29cee990c3b9ef743028ca65ab99748b321204b965b7c0d7afbe8c3ad9"
+          }
+        },
+        "cpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1334,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "69883bdd60f29b1d0bad74d7f148f163352dd7fa6a2f3198f9f456f3221a00db"
+          },
+          "evidence_sha256": {
+            "jittor.json": "33dd95bef175eb7b89c7265251ed22138a278d67c81c623401f2696b48042454",
+            "reference_index.json": "0ef89978e016539b9e13c5b141d386776ddc228392597a87ab3a5d8c0e0c6fa1"
+          }
+        },
+        "orpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1336,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "3"
+          },
+          "evidence_sha256": {
+            "jittor.json": "f9e98cdc120f85b6e3429a79c2a99dd731012a95be2bb3e5f08fe21536554bea",
+            "torch.json": "ac29c0c2a9cfed998a3418a0426a15966de391ebebaf01f945ebab706abaff14",
+            "reference_index.json": "d8f5144b6de6ef01a0288f05e0482d6b7c1e4fead35fb4c9b9188f13c2115bfe"
+          }
+        },
+        "mpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1989,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "69883bdd60f29b1d0bad74d7f148f163352dd7fa6a2f3198f9f456f3221a00db"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "4.56.2",
+            "trl": "0.29.1",
+            "card": "3"
+          },
+          "evidence_sha256": {
+            "jittor.json": "c38949f3065e37aef14d0aeb0f290523d1c2cc0b848f1738a42049156862af40",
+            "torch.json": "c748a432c578009214664cc7775bc996a8a46e1161ba618f7e7417a9960ed355",
+            "reference_index.json": "65a33547d73371642bbae2dfd600fd8f50b2ae3d692a3c45167ca43d8bb1198c"
+          }
+        },
+        "nash_md": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1983,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1"
+          },
+          "evidence_sha256": {
+            "jittor.json": "13ada87fc4d9ef40ec77ad0a8df942130683a0335efaf8314c4d4852549e5b90",
+            "torch.json": "80bbcd4d7e51f1bda3853918cae7e3673edfeb0e184478bea854d116d9b7e0a2",
+            "reference_index.json": "acba09341caea459b798defc97c763b1cffe35710a1b4c43d9409b126e7e35c8"
+          }
+        },
+        "xpo": {
+          "status": "single_batch_passed",
+          "compared_tensors": 1981,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93",
+            "jittor_patch_sha256": "033bd4cb41b79219486ae7a14fac2835232022595b442004a4879d9a1ffd3e13"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "1"
+          },
+          "evidence_sha256": {
+            "jittor.json": "ba6e311d6b7fb49bb7ee3c98e21b8091ac49f3545b2eef64d48c76c30899ea58",
+            "torch.json": "79c4db99bef8402d3fcf891ec6cd015a6209cc402f8d47ebcedcd2ca07cfd5dc",
+            "reference_index.json": "c117ed758c72330761c72e365fc92f252a5ccfaffd60064f9c47568db3866a9f"
+          }
+        },
+        "judge": {
+          "status": "pairwise_inference_passed",
+          "evidence_sha256": {
+            "torch.json": "8cfb3a097bbbd5658a98dcc57978eb2a4ef516445204ea4512415266d01aa358",
+            "jittor.json": "8cfb3a097bbbd5658a98dcc57978eb2a4ef516445204ea4512415266d01aa358"
+          }
+        },
+        "openenv": {
+          "status": "live_single_batch_passed",
+          "compared_tensors": 1325,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3"
+          },
+          "environment_trajectory_sha256": "02769eaff484f9a473bde1e6872998e29a259d23424533d7b1a97a8876df4f40",
+          "evidence_sha256": {
+            "jittor.json": "96d069d137fb5fe47ac55c7ff2323cfc68ddb7d067f3027ad46889ef57775b40",
+            "torch.json": "70230ff55a47e131cb9c7baa6570571983d552349e6c7e094d6690d4fd0bde27",
+            "reference_index.json": "52ae6aedf056b0cb1c3e63d24dd97581dfa7aa54738e9c7794b1c10cc21048f3"
+          }
+        },
+        "nemo": {
+          "status": "live_single_batch_passed",
+          "compared_tensors": 1325,
+          "differences": {},
+          "fallback_delta": 0,
+          "candidate": {
+            "torch": "2.0.2",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3",
+            "jittor_commit": "f887cebba1a21904923ffd2519f4223a747f9f93"
+          },
+          "reference": {
+            "torch": "2.11.0+cpu",
+            "transformers": "5.5.4",
+            "trl": "0.29.1",
+            "card": "3"
+          },
+          "environment_trajectory_sha256": "6b5e1250c2abb68afff31ba5c52812880c8c13ef5554a02d5f3868796a8969fc",
+          "evidence_sha256": {
+            "jittor.json": "96d069d137fb5fe47ac55c7ff2323cfc68ddb7d067f3027ad46889ef57775b40",
+            "torch.json": "70230ff55a47e131cb9c7baa6570571983d552349e6c7e094d6690d4fd0bde27",
+            "reference_index.json": "d89dc3f5974b1d1d90426b3d51826641ba7a33602a60ee1b929dbb05c240912f"
+          }
+        }
+      }
+    }
+  },
+  "final_attention_layout_reruns": {
+    "Qwen3.5-2B": {
+      "nemo": {
+        "compared_tensors": 1247,
+        "fallback_delta": 0,
+        "differences": {},
+        "jittor_patch_sha256": "683e1d1561cdecee559b4266442e7d06af053ce75d3fc4d5342e0776d86df518",
+        "report_sha256": "c79417d49dbae3d59aff23fa719e738f9c177941a58d8fab063a034ca7898ab4"
+      }
+    },
+    "gemma-4-E2B-it": {
+      "grpo": {
+        "compared_tensors": 2968,
+        "fallback_delta": 0,
+        "differences": {},
+        "jittor_patch_sha256": "683e1d1561cdecee559b4266442e7d06af053ce75d3fc4d5342e0776d86df518",
+        "report_sha256": "cd391430a31b3ca52d419e4441070b27721e0204fc086a7673f01e045abbfae8"
+      },
+      "gspo": {
+        "compared_tensors": 2968,
+        "fallback_delta": 0,
+        "differences": {},
+        "jittor_patch_sha256": "683e1d1561cdecee559b4266442e7d06af053ce75d3fc4d5342e0776d86df518",
+        "report_sha256": "1b8ddc754d7de9688232a88050d520c34125c014056e967eac753107011196e8"
+      },
+      "nemo": {
+        "compared_tensors": 2969,
+        "fallback_delta": 0,
+        "differences": {},
+        "jittor_patch_sha256": "b78699e4fc2250a28e3cab54499883581cd626e9e3846e45e45811061fb83adc",
+        "report_sha256": "caf0d0e59c1a3b68721c3b026fb947cc0c59a55c197d26c287d7e61f04f6eba0"
+      }
+    },
+    "SmolVLM2-2.2B-Instruct": {
+      "nemo": {
+        "compared_tensors": 1325,
+        "fallback_delta": 0,
+        "differences": {},
+        "jittor_patch_sha256": "683e1d1561cdecee559b4266442e7d06af053ce75d3fc4d5342e0776d86df518",
+        "report_sha256": "25370d53ed6ac0725be24bbf34c0f2edec65e43b0cbc8614afdb6b387ad92389"
+      }
+    }
+  }
+}
