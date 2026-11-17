@@ -6,39 +6,45 @@ This profile uses Transformers **5.9.0**, native PyTorch **2.8.0+cu128** and the
 
 ## Observed coverage
 
-- **B** — the selected training configuration met the FP32 single-step numerical threshold on the experimental baseline.
-- **C** — the selected configuration met the threshold with an isolated runtime candidate.
-- **W** — the selected workflow passed. Unit-test evidence is shared across models.
-- **—** — the selected configuration still has outstanding checks.
+On 2026-11-16 all **66/66** representative cells passed. This includes 57 real-model single-step training configurations and nine workflow cells. P marks a passing training configuration, including isolated candidates. W marks a passing workflow. Unit-test evidence is shared across models.
 
 | Task | Qwen3.5-2B | Gemma 4 E2B Instruct | SmolVLM2-2.2B Instruct |
 |---|---|---|---|
 | Unit tests | W | W | W |
-| Supervised fine-tuning (SFT) | — | — | — |
-| DPO | — | — | — |
-| GRPO | — | B | C |
-| Reward modeling | C | — | B |
-| PPO | — | C | C |
-| GKD | — | — | C |
+| Supervised fine-tuning (SFT) | P | P | P |
+| DPO | P | P | P |
+| GRPO | P | P | P |
+| Reward modeling | P | P | P |
+| PPO | P | P | P |
+| GKD | P | P | P |
 | Dataset preparation | W | W | W |
-| KTO | — | — | C |
-| RLOO | B | C | C |
-| Online DPO | B | B | C |
-| GSPO | — | C | C |
-| PRM | B | B | B |
-| BCO | — | — | C |
-| CPO | — | — | C |
-| ORPO | — | — | C |
-| MPO | — | — | — |
-| Nash-MD | B | — | C |
-| XPO | B | — | C |
+| KTO | P | P | P |
+| RLOO | P | P | P |
+| Online DPO | P | P | P |
+| GSPO | P | P | P |
+| PRM | P | P | P |
+| BCO | P | P | P |
+| CPO | P | P | P |
+| ORPO | P | P | P |
+| MPO | P | P | P |
+| Nash-MD | P | P | P |
+| XPO | P | P | P |
 | Model output evaluation | W | W | W |
-| OpenEnv | — | — | C |
-| NeMo Gym | — | — | C |
+| OpenEnv | P | P | P |
+| NeMo Gym | P | P | P |
 
-The matrix contains 37 passing cells and 29 outstanding cells. The 28 passing training cells comprise 10 baseline and 18 isolated-candidate runs. This matrix is experimental evidence and is separate from the generated [support matrix](support.en.md). Multi-step trajectories, performance, and other devices remain separate validation work.
+Paired training uses identical initial tensor values and inputs on the same physical GPU, FP32 with TF32 disabled, and `atol=1e-5`, `rtol=1e-4`. The JSON below covers the six closing configurations. The generated [support matrix](support.en.md) tracks results accepted by the repository evidence importer.
 
-Training comparisons use the same fixed fixture and physical GPU, FP32 with TF32 disabled, and `atol=1e-5`, `rtol=1e-4`. Examples include short arithmetic preference pairs, generated color-square images, fixed rewards or constrained rollouts, the live Catch environment, and a live weather-tool workflow. For SmolVLM2 PPO the corrected K layouts gave bitwise equality of generation, policy, and reference logits. SmolVLM2 OpenEnv and NeMo Gym passed both trajectory and training comparisons. Image SFT, DPO and MPO remain open for SmolVLM2.
+| Fixture | Slurm job | GPUs per node | Comparison |
+|---|---:|---:|---|
+| Gemma image SFT | 186973 | 1 | [gemma-sft.json](evidence/trl-l2-20261116/gemma-sft.json) |
+| Qwen OpenEnv | 186986 | 1 | [qwen-openenv.json](evidence/trl-l2-20261116/qwen-openenv.json) |
+| Qwen image DPO | 186989 | 1 | [qwen-dpo.json](evidence/trl-l2-20261116/qwen-dpo.json) |
+| Qwen image MPO | 186989 | 1 | [qwen-mpo.json](evidence/trl-l2-20261116/qwen-mpo.json) |
+| Gemma NeMo Gym | 187001 | 2 | [gemma-nemo.json](evidence/trl-l2-20261116/gemma-nemo.json) |
+| Qwen NeMo Gym | 187004 | 2 | [qwen-nemo.json](evidence/trl-l2-20261116/qwen-nemo.json) |
+
+All jobs used one node. NeMo jobs used one GPU for frozen tool-policy inference and one GPU for paired training. The [Jittor core commit used as the source snapshot](https://github.com/osiaex/jittor/commit/da5686d27c19dd609a233b9a5153ceda5ba928b9) contains the tracked core compatibility changes from the experimental worktree. Isolated Qwen projection and recurrent accumulation candidates and Gemma memory workarounds still require a documented integration path. The default runtime pin is unchanged.
 
 ## Reproduce the included cases
 

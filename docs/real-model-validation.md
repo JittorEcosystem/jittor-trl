@@ -4,41 +4,47 @@
 
 本验证配置使用 Transformers **5.9.0**、原生 PyTorch **2.8.0+cu128** 和 RTX 4090 上的 Jittor Torch 兼容前端。项目默认的 [compatibility.json](../compatibility.json) 固定 Transformers 4.56.2。通用 CUDA 和 Torch 算子修复归属 [Jittor 配套 PR](https://github.com/Jittor/jittor/pull/18125) 或相应算子改动。部分实验还依赖隔离的 Jittor 或 Transformers 适配器候选。
 
-## 当前覆盖
+## 验证覆盖
 
-- **B**：代表训练配置在实验基线上达到 FP32 单步数值门槛。
-- **C**：代表配置依靠隔离运行时候选达到同一门槛。
-- **W**：代表工作流通过。单测证据由三个模型共享。
-- **—**：选定配置仍有未通过的检查。
+2026 年 11 月 16 日，三模型代表配置通过 **66/66**。其中 57 格为真实模型单步训练，9 格为单测、数据准备或输出评估工作流。P 表示在本轮记录的配置下通过，W 表示工作流通过，单测证据由三模型共享。
 
 | 任务 | Qwen3.5-2B | Gemma 4 E2B Instruct | SmolVLM2-2.2B Instruct |
 |---|---|---|---|
 | 单测 | W | W | W |
-| 监督微调 SFT | — | — | — |
-| DPO | — | — | — |
-| GRPO | — | B | C |
-| 奖励模型训练 | C | — | B |
-| PPO | — | C | C |
-| GKD | — | — | C |
+| 监督微调 SFT | P | P | P |
+| DPO | P | P | P |
+| GRPO | P | P | P |
+| 奖励模型训练 | P | P | P |
+| PPO | P | P | P |
+| GKD | P | P | P |
 | 训练数据准备 | W | W | W |
-| KTO | — | — | C |
-| RLOO | B | C | C |
-| 在线 DPO | B | B | C |
-| GSPO | — | C | C |
-| PRM | B | B | B |
-| BCO | — | — | C |
-| CPO | — | — | C |
-| ORPO | — | — | C |
-| MPO | — | — | — |
-| Nash-MD | B | — | C |
-| XPO | B | — | C |
+| KTO | P | P | P |
+| RLOO | P | P | P |
+| 在线 DPO | P | P | P |
+| GSPO | P | P | P |
+| PRM | P | P | P |
+| BCO | P | P | P |
+| CPO | P | P | P |
+| ORPO | P | P | P |
+| MPO | P | P | P |
+| Nash-MD | P | P | P |
+| XPO | P | P | P |
 | 模型输出评估 | W | W | W |
-| OpenEnv | — | — | C |
-| NeMo Gym | — | — | C |
+| OpenEnv | P | P | P |
+| NeMo Gym | P | P | P |
 
-共 37 格达到本轮门槛，29 格待完成。28 个训练组合中，10 个使用实验基线，18 个使用隔离候选。上述结果单独记录在这里，正式状态见项目生成的[支持矩阵](support.md)。多步训练轨迹、性能和其他设备另行验收。
+对照固定同一模型权重、实际输入和物理 GPU。训练使用 FP32，禁用 TF32，容差为 `atol=1e-5, rtol=1e-4`。收尾六项的结果和配置见下表。部分作业在验证脚本里启用了隔离候选。项目正式支持表仍登记正式采集器接收的结果。
 
-训练对照使用相同的固定样本和同一物理 GPU，FP32 下关闭 TF32，容差为 `atol=1e-5`、`rtol=1e-4`。样本包括简单算术偏好对、合成色块图片、固定奖励或受限生成，以及实际 Catch 和天气工具交互。修正 K 矩阵布局后，SmolVLM2 PPO 的生成、策略和参考 logits 逐位一致。SmolVLM2 OpenEnv 和 NeMo Gym 的交互轨迹及训练对照也通过。SmolVLM2 的图文 SFT、DPO 和 MPO 仍待完成。
+| 用例 | Slurm 作业 | 每节点 GPU | 对照结果 |
+|---|---:|---:|---|
+| Gemma image SFT | 186973 | 1 | [gemma-sft.json](evidence/trl-l2-20261116/gemma-sft.json) |
+| Qwen OpenEnv | 186986 | 1 | [qwen-openenv.json](evidence/trl-l2-20261116/qwen-openenv.json) |
+| Qwen image DPO | 186989 | 1 | [qwen-dpo.json](evidence/trl-l2-20261116/qwen-dpo.json) |
+| Qwen image MPO | 186989 | 1 | [qwen-mpo.json](evidence/trl-l2-20261116/qwen-mpo.json) |
+| Gemma NeMo Gym | 187001 | 2 | [gemma-nemo.json](evidence/trl-l2-20261116/gemma-nemo.json) |
+| Qwen NeMo Gym | 187004 | 2 | [qwen-nemo.json](evidence/trl-l2-20261116/qwen-nemo.json) |
+
+这轮测试使用的 Jittor 核心工作树已有一个可审查的提交。该提交保留验证工作树中的通用修改。Qwen 的投影与分段累计候选，以及 Gemma 的显存运行方案，仍需接入可复现的入口。默认依赖保持原有固定版本。 [Jittor 核心快照](https://github.com/osiaex/jittor/commit/da5686d27c19dd609a233b9a5153ceda5ba928b9)
 
 ## 复现随附用例
 
