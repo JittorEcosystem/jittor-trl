@@ -1160,7 +1160,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "bounded_pass",
+          "run_id": "official:test:tests/test_utils.py:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "test_nodes": [
+            "tests/test_utils.py::TestPad::test_pad_1_dim_left",
+            "tests/test_utils.py::TestPad::test_pad_1_dim_right",
+            "tests/test_utils.py::TestPad::test_pad_2_dim_left",
+            "tests/test_utils.py::TestPad::test_pad_2_dim_right",
+            "tests/test_utils.py::TestPad::test_pad_2_dim_right_multidim",
+            "tests/test_utils.py::TestPad::test_pad_to_multiple_of_1",
+            "tests/test_utils.py::TestPad::test_pad_to_multiple_of_2",
+            "tests/test_utils.py::TestPad::test_pad_to_multiple_of_no_extra_padding",
+            "tests/test_utils.py::TestPad::test_pad_to_multiple_of_side_left"
+          ]
         },
         "rocm": {
           "status": "unverified"
@@ -1551,7 +1564,13 @@
     {
       "backends": {
         "cpu": {
-          "status": "unverified"
+          "status": "workflow_bounded_pass",
+          "run_id": "workflow:examples/datasets/ultrafeedback.py:cpu",
+          "hardware": "x86_64",
+          "selection": {
+            "scope": "Original UltraFeedback transformation, offline 20-row boundary fixture; no Hub publication",
+            "target": "exact data assertions"
+          }
         },
         "cuda": {
           "status": "unverified"
@@ -1563,7 +1582,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "Original UltraFeedback transformation, 20 synthetic rating-boundary rows and deterministic 19/1 split only. CPU data preparation; no GPU computation, dataset download, Hub upload or other dataset examples.",
       "id": "official:example:examples/datasets/ultrafeedback.py",
       "group": "examples",
       "title": {
@@ -1614,7 +1633,11 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "unverified",
+          "selection": {
+            "scope": "Real OpenEnv service interaction and GRPO update; fixed companion versions",
+            "target": "end-to-end environment training"
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -1944,7 +1967,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:bco:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -1953,7 +1989,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/bco.py",
       "group": "examples",
       "title": {
@@ -1974,7 +2010,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:cpo:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -1983,7 +2032,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/cpo.py",
       "group": "examples",
       "title": {
@@ -2004,7 +2053,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:dpo_vlm:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2013,7 +2075,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/dpo_vlm.py",
       "group": "examples",
       "title": {
@@ -2031,10 +2093,17 @@
     {
       "backends": {
         "cpu": {
-          "status": "unverified"
+          "status": "workflow_bounded_pass",
+          "run_id": "workflow:examples/scripts/evals/judge_tldr.py:cpu",
+          "hardware": "x86_64",
+          "selection": {}
         },
         "cuda": {
-          "status": "unverified"
+          "status": "unverified",
+          "selection": {
+            "scope": "Original vLLM generation plus real pairwise judge service; no synthetic judge acceptance",
+            "target": "end-to-end evaluation"
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2043,7 +2112,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "Official OpenAIPairwiseJudge API on two actual native vLLM generations; CPU client integration only. The original example script was not executed. No Jittor GPU inference, native-vLLM weight synchronization, hosted GPT/HF service, TLDR dataset win rate or judge-quality claim.",
       "id": "official:example:examples/scripts/evals/judge_tldr.py",
       "group": "examples",
       "title": {
@@ -2064,7 +2133,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:gkd:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2073,7 +2155,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/gkd.py",
       "group": "examples",
       "title": {
@@ -2124,7 +2206,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:grpo:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2133,7 +2228,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/grpo_agent.py",
       "group": "examples",
       "title": {
@@ -2184,7 +2279,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:gspo:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2193,7 +2301,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/gspo.py",
       "group": "examples",
       "title": {
@@ -2244,7 +2352,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:kto:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2253,7 +2374,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/kto.py",
       "group": "examples",
       "title": {
@@ -2274,7 +2395,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:mpo:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2283,7 +2417,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/mpo_vlm.py",
       "group": "examples",
       "title": {
@@ -2304,7 +2438,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:nash_md:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2313,7 +2460,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/nash_md.py",
       "group": "examples",
       "title": {
@@ -2334,7 +2481,11 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "unverified",
+          "selection": {
+            "scope": "Real NeMo Gym and vLLM service interaction plus GRPO update; maximum three GPUs combined",
+            "target": "end-to-end environment training"
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2364,7 +2515,10 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:nemo:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {}
         },
         "rocm": {
           "status": "unverified"
@@ -2373,7 +2527,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "Bounded real NeMo Gym weather-tool integration through the official HTTP/parser helper and GRPO rollout_func. A frozen native vLLM Qwen3-0.6B policy supplies external rollouts to a tiny random CUDA training model; this is NOT on-policy weight synchronization. No original example-script execution, policy quality, stochastic sampling, other tools, LoRA, checkpoint-resume, precision or hardware acceptance.",
       "id": "official:example:examples/scripts/nemo_gym/train_multi_environment.py",
       "group": "examples",
       "title": {
@@ -2394,7 +2548,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:online_dpo:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2403,7 +2570,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/online_dpo.py",
       "group": "examples",
       "title": {
@@ -2514,7 +2681,10 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:openenv:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {}
         },
         "rocm": {
           "status": "unverified"
@@ -2523,7 +2693,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "Bounded real OpenEnv Catch integration through GRPO rollout_func, tiny random CUDA policy, greedy legal-token actions, occupied-grid encoding and declared positive/negative seed selection only. No official example-script execution, policy-quality, stochastic sampling, vLLM, LoRA, checkpoint-resume, other environments, precision or hardware acceptance.",
       "id": "official:example:examples/scripts/openenv/catch.py",
       "group": "examples",
       "title": {
@@ -2634,7 +2804,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:orpo:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2643,7 +2826,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/orpo.py",
       "group": "examples",
       "title": {
@@ -2664,7 +2847,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:ppo:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2673,7 +2869,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/ppo/ppo.py",
       "group": "examples",
       "title": {
@@ -2724,7 +2920,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:prm:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2733,7 +2942,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/prm.py",
       "group": "examples",
       "title": {
@@ -2754,7 +2963,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:reward:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2763,7 +2985,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/reward_modeling.py",
       "group": "examples",
       "title": {
@@ -2784,7 +3006,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:rloo:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2793,7 +3028,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/rloo.py",
       "group": "examples",
       "title": {
@@ -2844,7 +3079,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:sft:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -2853,7 +3101,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/sft_gemma3.py",
       "group": "examples",
       "title": {
@@ -2964,7 +3212,10 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:sft_vlm:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {}
         },
         "rocm": {
           "status": "unverified"
@@ -2973,7 +3224,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen2-VL image-only FP32 fixture only; official example scripts were not executed; no pretrained task quality, video, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/sft_vlm.py",
       "group": "examples",
       "title": {
@@ -3024,7 +3275,20 @@
           "status": "unverified"
         },
         "cuda": {
-          "status": "unverified"
+          "status": "api_bounded_pass",
+          "run_id": "trainer-api:xpo:cuda",
+          "hardware": "NVIDIA GeForce RTX 4090",
+          "selection": {
+            "scope": "Representative official Trainer API; original example-script execution tracked separately",
+            "model": "tiny random Qwen3; Qwen2-VL for multimodal cases",
+            "nodes": 1,
+            "gpus_per_node": 1,
+            "dtype": "float32",
+            "lora": false,
+            "target": "L3: full numerical and three-step trajectory comparison",
+            "atol": 1e-05,
+            "rtol": 0.0001
+          }
         },
         "rocm": {
           "status": "unverified"
@@ -3033,7 +3297,7 @@
           "status": "unverified"
         }
       },
-      "limitations": "",
+      "limitations": "API-level tiny random Qwen3 FP32 fixture only; official example scripts were not executed; no pretrained task quality, multimodal, LoRA, stochastic sampling, external service, checkpoint-resume, other precision or hardware acceptance. Generation scope is described by the captured configuration.",
       "id": "official:example:examples/scripts/xpo.py",
       "group": "examples",
       "title": {

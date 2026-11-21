@@ -25,7 +25,7 @@ def payload_hashes(package_root):
     for path in package_root.rglob('*'):
         if not path.is_file() or '__pycache__' in path.parts:continue
         if path.suffix=='.pyc':raise RuntimeError('unexpected sourceless bytecode in runtime package')
-        hashes[str(path.relative_to(package_root.parent))]=hashlib.sha256(path.read_bytes()).hexdigest()
+        hashes[path.relative_to(package_root.parent).as_posix()]=hashlib.sha256(path.read_bytes()).hexdigest()
     return hashes
 
 def configure(backend):
@@ -119,7 +119,7 @@ def prepare(backend, device):
             raise RuntimeError('installed integration runtime file set differs')
         for path in (ROOT/config['module']).rglob('*.py'):
             installed=Path(dist.locate_file(path.relative_to(ROOT)))
-            runtime_hashes[str(path.relative_to(ROOT))]=hashlib.sha256(installed.read_bytes()).hexdigest()
+            runtime_hashes[path.relative_to(ROOT).as_posix()]=hashlib.sha256(installed.read_bytes()).hexdigest()
             if not installed.is_file() or hashlib.sha256(installed.read_bytes()).digest()!=hashlib.sha256(path.read_bytes()).digest():
                 raise RuntimeError('installed integration differs from this checkout: '+path.name)
     hardware=(torch.cuda.get_device_name(torch.cuda.current_device()) if device=='cuda' else platform.processor() or platform.machine())

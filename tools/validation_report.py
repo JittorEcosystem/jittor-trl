@@ -58,7 +58,7 @@ def tasks(scope, lock):
 
 
 def status(cases, device, english):
-    passed = any(r['backends'][device]['status']=='bounded_pass' for r in cases)
+    passed = any(r['backends'][device]['status'] in ('bounded_pass','api_bounded_pass','workflow_bounded_pass') for r in cases)
     return ('Partially verified' if english else '部分验证') if passed else ('Unverified' if english else '未验证')
 
 
@@ -81,7 +81,14 @@ def matrix(scope, lock, english):
 def render(scope, results, lock, english=False):
     suffix = '.en' if english else ''
     missing = 'Not recorded' if english else '未记录'
-    runs = results['official_runs']
+    runs = dict(results['official_runs'])
+    for key,record in results.get('workflow_runs',{}).items():
+        runs[key]={**record['candidate']['identity'], 'kind':record['kind'], 'workflow':record,
+                   'passed':record['candidate'].get('rows',len(record['candidate'].get('winners',[]))),'failed':0,'skipped':0,'exit_code':0}
+    for key,record in results.get('training_runs',{}).items():
+        candidate=record['candidate']
+        runs[key]={**candidate['identity'], 'kind':record['kind'], 'trajectory':record,
+                   'passed':record['comparison']['tensor_count'],'failed':0,'skipped':0,'exit_code':0}
     run_anchors = ['execution-'+anchor(key) for key in runs]
     if len(set(run_anchors)) != len(run_anchors):raise ValueError('execution anchors collide')
     lines = ['# '+('Validation records' if english else '验证记录'), '',
@@ -123,13 +130,35 @@ def render(scope, results, lock, english=False):
     ref = results.get('reference_checks')
     if ref:
         lines.append('| '+('Native PyTorch reference' if english else '原生 PyTorch 参考')+' | '+str(ref.get('passed',missing))+' | '+str(ref.get('failed',missing))+' | '+str(ref.get('skipped',missing))+' | '+('Native CPU baseline' if english else '原生 CPU 基线')+' |')
-    lines += ['', (f'Jittor official execution records: {len(runs)}.' if english else f'Jittor 官方执行记录：{len(runs)} 份。'), '']
+    count=len(results['official_runs']);api_count=len(results.get('training_runs',{}))
+    workflow_count=len(results.get('workflow_runs',{}))
+    lines += ['', (f'Official test records: {count}; separate API trajectory records: {api_count}; CPU workflow records: {workflow_count}.' if english else f'官方测试记录：{count} 份；独立的 API 训练轨迹记录：{api_count} 份；CPU 工作流记录：{workflow_count} 份。'), '']
     all_runs = [('reference',ref)] if ref else []
     all_runs += list(runs.items())
     for key, run in all_runs:
         # Prefix reference separately to avoid collision with candidate IDs.
         run_anchor = 'native-reference' if key=='reference' and run is ref else 'execution-'+anchor(key)
         lines += ['<a id="'+run_anchor+'"></a>', '', '### '+('Native reference' if english else '原生参考') if run is ref else '### '+('Candidate execution' if english else '候选端执行'), '']
+        if run.get('kind')=='judge-api-pair':
+            record=run['workflow'];candidate=record['candidate']
+            lines += [('Official judge API; CPU client with an explicit native vLLM GPU service.' if english else '官方评判 API；CPU 客户端连接明确配置的原生 vLLM GPU 服务。'),'',
+                      ('Pairwise results: ' if english else '成对评判结果：')+text(candidate['winners']),'',text(record['limitations']),'',
+                      ('Framework commit: ' if english else '框架提交：')+text(run['framework_source_commit']),'']
+            continue
+        if run.get('kind')=='dataset-transform-pair':
+            record=run['workflow'];candidate=record['candidate']
+            lines += [('Original data transformation; CPU-only, identical native/candidate output.' if english else '原始数据转换；仅 CPU，两端完整输出一致。'),'',
+                      ('Rows / positive labels / negative labels: ' if english else '行数 / 正标签 / 负标签：')+' / '.join(str(candidate[k]) for k in ('rows','positive_labels','negative_labels')),'',
+                      text(record['limitations']),'',('Framework commit: ' if english else '框架提交：')+text(run['framework_source_commit']),'']
+            continue
+        if run.get('kind')=='trainer-api-trajectory':
+            record=run['trajectory'];c=record['comparison'];candidate=record['candidate']
+            lines += [('API L3 trajectory; not official example-script execution.' if english else 'API L3 训练轨迹；未声明执行官方示例脚本。'),'',
+                ('Configuration: ' if english else '配置：')+text(candidate['scope'])+'; '+text(run['hardware']), '',
+                ('Steps / tensors / elements / maximum absolute difference: ' if english else '步数 / 张量数 / 元素数 / 最大绝对差：')+' / '.join(str(c[k]) for k in ('steps','tensor_count','elements','max_abs')),'',
+                f"atol={c['atol']}; rtol={c['rtol']}",'',text(record['limitations']),'',
+                ('Framework commit: ' if english else '框架提交：')+text(run['framework_source_commit']),'']
+            continue
         lines += [('Device: ' if english else '设备：')+text(run.get('hardware'), missing)+'; '+text(run.get('device'),missing), '',
                   ('Versions: ' if english else '版本：')+text(run.get('versions'), missing), '',
                   '| '+('Passed | Failed | Skipped | Exit code' if english else '通过 | 失败 | 跳过 | 退出码')+' |', '|---|---|---|---|',

@@ -4,6 +4,8 @@
 
 使用 Python 3.11，在本仓目录执行。路径默认放用户状态目录，可通过变量覆盖。安装固定 Jittor/compat、TRL 0.29.1 和 Transformers 4.56.2。
 
+当前 Jittor/compat 依赖固定到公开修复分支的完整提交，尚待上游合并；安装器不会自动跟随主分支。使用 uv 时，可将下面的创建环境和安装命令替换为 `uv venv --python 3.11 "$VENV_DIR"` 与 `uv pip install --python "$VENV_DIR/bin/python" .`，其余启用前端的步骤相同。
+
 ```bash
 export STATE="${STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/jittor-trl}"
 VENV_DIR="${VENV_DIR:-$STATE/venv}"
@@ -27,4 +29,6 @@ python examples/sft.py --model "${MODEL_DIR:-$STATE/models/model}" \
 
 CPU 为默认设备；CUDA 另需完整 SDK、`JT_BACKEND=cuda` 与 `--device cuda`。ROCm/Ascend 执行器暂未接入。
 
-TRL 本版本可选 vLLM 要求 `>=0.10.2,<0.13.0`，与当前 jittor-vllm 的 0.29.0 不兼容；此 vLLM 集成的 GRPO rollout 暂不可用。参见[官方教程](upstream-guide.md)、[支持范围](support.md)。
+TRL 本版本可选 vLLM 要求 `>=0.10.2,<0.13.0`，与当前 jittor-vllm 的 0.29.0 版本声明不一致；此 vLLM 集成的 GRPO rollout 尚未完成联调。参见[官方教程](upstream-guide.md)、[支持范围](support.md)。
+
+本包对固定 TRL 0.29.1 的实验性 GFPO 提供有源码校验的生成返回值适配，范围限定为不使用工具调用或环境掩码的路径。通过部署的 Torch 前端启动时自动注册；若程序先导入 Jittor，导入 Torch 前端后、导入 GFPO 前调用 `import jittor_trl; jittor_trl.arm()`。

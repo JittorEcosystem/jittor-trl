@@ -14,7 +14,9 @@ Validate a pinned **TRL** release with **Jittor + jittor-compat**, retaining off
 | Jittor / jittor-compat | 2.0.2 |
 | jittor-trl | 2.0.0.dev1 |
 
-Candidate numerical/device acceptance remains pending. See [feature and hardware support](docs/support.en.md).
+Measured representative numerical, gradient and training trajectories are listed in [feature and hardware support](docs/support.en.md). Results remain partial verification and do not cover every model, precision or distributed configuration.
+
+The pinned core commit includes compatibility fixes awaiting upstream integration. Its source is `osiaex/jittor`, based on `Jittor/jittor`'s `2.0-refactor`. Exact provenance and commits are recorded in `compatibility.json`; this is not a new official stable release.
 
 ## Getting started
 
@@ -35,7 +37,7 @@ Candidate numerical/device acceptance remains pending. See [feature and hardware
 ## Repository layout
 
 ```text
-jittor_trl/     Version identity
+jittor_trl/     Version identity and minimal adapters
 upstream/       Pinned official originals and provenance
 tests/          Tool negative controls
 examples/       Minimal official API examples

@@ -14,7 +14,9 @@
 | Jittor / jittor-compat | 2.0.2 |
 | jittor-trl | 2.0.0.dev1 |
 
-候选端数值与硬件验收仍待完成。见[功能与芯片支持](docs/support.md)。
+已测代表性配置的数值、梯度与训练轨迹见[功能与芯片支持](docs/support.md)。结果按实际覆盖标为部分验证，不代表所有模型、精度或分布式配置。
+
+当前固定的核心提交包含尚待上游合并的兼容修复，来源为 `osiaex/jittor`，上游基线为 `Jittor/jittor` 的 `2.0-refactor`。具体提交和来源记录在 `compatibility.json`；这不是新的官方稳定发行版。
 
 ## 开始使用
 
@@ -35,7 +37,7 @@
 ## 仓库结构
 
 ```text
-jittor_trl/     版本身份
+jittor_trl/     版本身份与最小适配层
 upstream/       固定官方原件与来源校验
 tests/          本仓工具负向测试
 examples/       最小官方 API 示例

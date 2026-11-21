@@ -32,7 +32,7 @@ def refresh(scope,catalog):
     result=copy.deepcopy(scope);rows=[]
     for feature in discovered:
         row=copy.deepcopy(old.get(feature['id'],dict(backends={d:dict(status='unverified') for d in BACKENDS},limitations='')))
-        if any(claim['status']=='bounded_pass' for claim in row['backends'].values()):
+        if any(claim['status'] in ('bounded_pass','api_bounded_pass','workflow_bounded_pass') for claim in row['backends'].values()):
             if any(row.get(field)!=feature[field] for field in ('sources','discovery_ids')):
                 raise ValueError('Accepted capability sources changed; explicitly review evidence before refreshing')
         # Explicit test mappings belong to maintenance evidence; discovery never erases them.

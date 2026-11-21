@@ -4,6 +4,8 @@
 
 Use Python 3.11 from this checkout. Defaults live under the user state directory and can be overridden. Installation pins Jittor/compat, TRL 0.29.1 and Transformers 4.56.2.
 
+Jittor/compat currently resolve to a full commit on the public fix branch, pending upstream integration; installation does not follow a moving main branch. With uv, replace the environment creation and installation commands below with `uv venv --python 3.11 "$VENV_DIR"` and `uv pip install --python "$VENV_DIR/bin/python" .`. The frontend activation steps remain the same.
+
 ```bash
 export STATE="${STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/jittor-trl}"
 VENV_DIR="${VENV_DIR:-$STATE/venv}"
@@ -27,4 +29,6 @@ python examples/sft.py --model "${MODEL_DIR:-$STATE/models/model}" \
 
 CPU is the default. CUDA also requires the full SDK, `JT_BACKEND=cuda` and `--device cuda`. ROCm/Ascend runners are not implemented.
 
-This TRL release requires optional vLLM `>=0.10.2,<0.13.0`, incompatible with the current jittor-vllm 0.29.0 pin. GRPO rollout with this vLLM integration remains unavailable. See [official tutorials](upstream-guide.en.md) and [support](support.en.md).
+This TRL release requires optional vLLM `>=0.10.2,<0.13.0`, which differs from the current jittor-vllm 0.29.0 pin. GRPO rollout with this vLLM integration has not been tested end to end. See [official tutorials](upstream-guide.en.md) and [support](support.en.md).
+
+This package provides a source-verified generation return adapter for experimental GFPO in the pinned TRL 0.29.1, limited to paths without tool calls or environment masks. It registers automatically when starting through the deployed Torch frontend. If the program imports Jittor first, call `import jittor_trl; jittor_trl.arm()` after importing the Torch frontend and before importing GFPO.

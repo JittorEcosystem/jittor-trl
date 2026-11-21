@@ -17,7 +17,7 @@ python tools/run_upstream_tests.py --backend torch --device cpu --suite smoke --
 
 [支持记录](../support/README.md) · [当前支持](support.md)
 
-官方 runner 记录 `host-execution`。设备验收需要专用 harness，为每个声明节点生成 `node-device-verified` 和 `node_devices`；该 harness 尚待实现。
+普通官方 runner 记录 `host-execution`。对无训练 worker 的官方 `TestPad`，可额外使用 `--verify-pad-device`：它将默认设备设为所选设备，逐节点检查 `torch.tensor` 结果及 `pad` 的输入、输出设备；Jittor 张量还会同步并核查实际驻留和后端派发。结束后恢复原默认设备。仅当每个收集的节点都有观测结果时才生成 `node-device-verified` 和 `node_devices`；原始测试和断言不修改。此选项只接受 `TestPad` 节点，不证明其他测试、Trainer、梯度或多进程 worker 的设备执行。数值和训练等级仍需独立的相同输入对照及专用证据。
 
 原生参考实测：PyTorch 2.11.0+cpu 与固定配套版本在 CPU 上通过 9 个官方 TestPad 节点；log-probs 算子完成 1×8×32、预热 1 次、测量 2 次的微型入口检查。当前参考摘要与原始结果哈希保存在 support/results.json。
 
@@ -47,6 +47,34 @@ python tools/run_upstream_tests.py --backend torch --device cpu --suite smoke --
 
 `bounded_pass` 记录列出节点的官方断言通过结果。
 
+### API 训练轨迹
+
+`tools/training_parity.py`、`tools/training_vlm.py` 和 `tools/training_ppo.py` 使用未改写的官方 Trainer API，分别记录文本、图文及 PPO 的代表配置。它们不等于执行支持表链接中的示例脚本。两端独立进程共享导出的全部初始参数和 buffers；数据顺序固定，逐步记录输入、模型输出、loss、梯度、更新后参数和 SGD momentum。图文配置还检查像素输入梯度。每个工作张量检查 CUDA 放置，候选端检查实际驻留、派发和零回退。
+
+FP32 对照预先使用 `atol=1e-5, rtol=1e-4`。固定 rollout 与约束贪心生成分别注明，不据此声明随机采样、外部环境或服务训练已验收。随机微型模型和合成数据只验证实现；不验证预训练模型效果。每份记录绑定脚本哈希和数据摘要。
+
+```bash
+# In independent native/candidate environments on the same CUDA hardware:
+python tools/training_parity.py --backend torch --algorithm sft --initial "$STATE/initial.npz" --output "$STATE/reference"
+python tools/training_parity.py --backend jittor --algorithm sft --initial "$STATE/initial.npz" --output "$STATE/candidate"
+python tools/training_evidence.py "$STATE/reference" "$STATE/candidate" --output "$STATE/api-acceptance.json"
+python tools/support_matrix.py --training-record "$STATE/api-acceptance.json"
+```
+
+`api_bounded_pass` 与官方测试的 `bounded_pass` 使用独立证据协议和记录集合；支持表均显示部分验证，验证页明确 API 范围、未覆盖项、误差和训练步数。源码模式先导入 Jittor 的入口须显式启用 `jittor_trl.arm()`；本训练环境同时显式启用 Accelerate 导入所需的 `jittor_deepspeed.arm()`，不因此声明 DeepSpeed engine 已验证。
+
 训练支持表展示 NVIDIA / CUDA、AMD / ROCm 和 Ascend。CPU 测试及已有 CPU 证据保留在验证记录中。示例不要求先通过 CPU 验收：可直接在目标设备执行选定配置，与相同硬件上的独立原生参考对拍，保持数值、梯度及零 fallback 验收要求。
 
 验证页仅为已登记 CPU 配置、结果或执行证据显示 CPU 行，不为每个任务添加空的 CPU 验收项。
+
+### 环境与 CPU 工作流
+
+`training_environment.py` 在独立的 OpenEnv Python 环境中启动真实 OpenSpiel Catch 服务，使用当前 CUDA 策略选择合法动作，再用终局奖励训练 GRPO。观测编码、环境 token 的 `env_mask`、正负奖励的 seed 选择及全部训练轨迹都属于限定配置；不由此声明原始示例、其它环境或任务质量通过。
+
+当前 OpenEnv 的旧 OpenSpiel `reset()` 接口不会把 HTTP 请求中的 seed 传给游戏随机数生成器。验证 worker 因此显式调用原环境的 `seed()` 后再调用原 `reset()`；游戏状态转移、观测和奖励保持原实现。`check_openenv_seed.py` 先用 0、1、0、1 四次完整回合确认同 seed 的全部状态一致，再对拍两端训练。未传递 seed 的旧轨迹不能用作严格数值验收。
+
+`training_nemo.py` 通过固定版本的官方 NeMo 示例 HTTP/解析函数连接真实 Gym 天气工具服务。其原生 vLLM Qwen3-0.6B 生成策略冻结，训练模型为随机初始化的小型 Qwen3；这是外部 rollout 接口与梯度轨迹验证，不是在线策略权重同步验收。Gym 固定为 `69a514999667cebee03d8fd8bd0aec996a54a504`；配置 JSON 必须给出 `gym_root`、`gym_commit`、`state_root`、`components_root`、`gym_cli`。服务依赖使用独立环境，不能把原生 vLLM 的 PyTorch 混入 Jittor 进程。OpenEnv/NeMo worker、rollout 代码及真实交互轨迹摘要均纳入对照。
+
+严格对拍中的 vLLM 服务使用 `--max-num-seqs 1 --no-enable-prefix-caching --enforce-eager`，两端顺序连接同一冻结服务。先确认完整 rollout 的 token、log-probability、mask 和奖励一致，再比较训练数值。允许服务动态拼批或复用前缀缓存的旧运行曾产生不同的外部 log-probability，因此没有计为严格对拍通过。
+
+`validate_dataset.py` 执行原始 UltraFeedback 转换；`validate_judge.py` 使用官方 `OpenAIPairwiseJudge` 连接显式配置的原生 vLLM 服务，客户端固定 `openai==1.109.1`。两者都是 CPU 工作流：数据转换没有 GPU 计算，评判客户端也不证明 Jittor GPU 推理。通过 `workflow_evidence.py --protocol dataset|judge` 对照两端结果，再由 `support_matrix.py --workflow-record` 导入独立的 `workflow_runs`；该协议拒绝授予 CUDA 状态。

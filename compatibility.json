@@ -4,9 +4,11 @@
   "module": "jittor_trl",
   "version": "2.0.0.dev1",
   "framework_source": {
-    "repository": "https://github.com/Jittor/jittor",
-    "commit": "0a23c2410cf3571e15200466b4caf4019f90d8cf",
-    "version": "2.0.2"
+    "repository": "https://github.com/osiaex/jittor",
+    "commit": "936c967643d615c257eaa676b48f98d102e93c46",
+    "version": "2.0.2",
+    "upstream_repository": "https://github.com/Jittor/jittor",
+    "upstream_base_commit": "dd1a1d7e9b550d1faa22ecb5e58f7fb023154239"
   },
   "upstream": {
     "package": "trl",
@@ -16,9 +18,9 @@
     ]
   },
   "validation": {
-    "host": "controlled-fixture contracts",
+    "host": "145 host contract tests passed; no device support claim",
     "cpu_numerics": "unverified",
-    "cuda": "unverified",
+    "cuda": "partial: bounded FP32 Trainer API trajectories and TestPad; see support/results.json",
     "rocm": "unverified",
     "ascend": "unverified"
   },
