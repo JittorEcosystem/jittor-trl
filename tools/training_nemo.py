@@ -1,4 +1,4 @@
-"""Three-step external-rollout GRPO with a real NeMo Gym service and frozen native vLLM policy."""
+"""Three-step external-rollout GRPO with a real NeMo Gym service and frozen rollout policy."""
 import argparse
 import hashlib
 import json
@@ -11,6 +11,7 @@ TRAINER_CLASSES={'nemo':'GRPOTrainer'}
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--device', choices=('cuda', 'ascend'), default='cuda')
     p.add_argument('--backend', choices=['torch', 'jittor'], required=True)
     p.add_argument('--algorithm', choices=['nemo'], required=True)
     p.add_argument('--environment-python', type=Path, required=True)
@@ -33,11 +34,12 @@ def main():
             # Source-mode launchers may have imported native Jittor before the
             # Torch frontend. That supported import order requires explicit arm.
             import torch
-            import jittor_deepspeed
             import jittor_trl
-            jittor_deepspeed.arm()
+            if a.device == 'cuda':
+                import jittor_deepspeed
+                jittor_deepspeed.arm()
             jittor_trl.arm()
-        with runtime_context(a.backend, 'cuda') as (torch, device, identity):
+        with runtime_context(a.backend, a.device) as (torch, device, identity):
             import numpy as np
             from datasets import Dataset
             from tokenizers import Tokenizer
@@ -47,7 +49,7 @@ def main():
                                       Qwen3ForSequenceClassification, Qwen3ForTokenClassification, TrainerCallback)
             torch.manual_seed(17)
             np.random.seed(17)
-            if a.backend == 'torch':
+            if a.backend == 'torch' and a.device == 'cuda':
                 torch.backends.cuda.matmul.allow_tf32 = False
                 torch.backends.cudnn.allow_tf32 = False
             from transformers import AutoTokenizer
@@ -57,8 +59,15 @@ def main():
                 num_attention_heads=2, num_key_value_heads=1, head_dim=4, max_position_embeddings=2048,
                 pad_token_id=tokenizer.pad_token_id, eos_token_id=tokenizer.eos_token_id,
                 bos_token_id=tokenizer.bos_token_id, attention_dropout=0., tie_word_embeddings=False)
+            if a.device == 'ascend':
+                config = Qwen3Config.from_pretrained(a.model, local_files_only=True)
+                config.max_position_embeddings = 512
             config._attn_implementation = 'eager'
-            model = Qwen3ForCausalLM(config).to(device)
+            model = Qwen3ForCausalLM(config)
+            if a.device == 'ascend' and a.backend == 'torch':
+                from safetensors.torch import load_file
+                model.load_state_dict(load_file(str(a.model / 'model.safetensors')))
+            model = model.to(device)
             refs = {};online = False
             models = {'policy':model, **refs}
             result['parameter_names']={role:[n for n,_ in m.named_parameters()] for role,m in models.items()}
@@ -71,8 +80,8 @@ def main():
                 if a.backend == 'jittor':
                     import jittor as jt
                     t.sync()
-                    if t.location() != 'device' or jt.core.dispatch_context([t])[0] != 'cuda':
-                        raise RuntimeError('tensor not physically resident/dispatched on CUDA')
+                    if t.location() != 'device' or jt.core.dispatch_context([t])[0] != ('acl' if a.device == 'ascend' else 'cuda'):
+                        raise RuntimeError('tensor not physically resident on the requested accelerator')
                 physical_count += 1
             def capture(key, value):
                 if isinstance(value, torch.Tensor):
@@ -115,13 +124,18 @@ def main():
             kwargs = dict(model=model, processing_class=tokenizer)
             from trl import GRPOConfig as Config, GRPOTrainer as Trainer
             from nemo_rollout import NemoGymRollout
-            common.update(num_generations=2,max_completion_length=64,use_vllm=False,beta=0.,shuffle_dataset=False,
+            common.update(num_generations=2,max_completion_length=192 if a.device == 'ascend' else 64,use_vllm=False,beta=0.,shuffle_dataset=False,
                           loss_type='grpo',importance_sampling_level='token',mask_truncated_completions=False)
             data=Dataset.from_list([{'prompt':r['prompt']} for r in pair])
-            environment=NemoGymRollout(a.environment_python,a.environment_config,a.model_endpoint,out)
+            environment=NemoGymRollout(a.environment_python,a.environment_config,a.model_endpoint,out,
+                                       project_tiny_vocab=a.device == 'ascend')
             def reward(completions,env_reward,**kw):return env_reward
             kwargs.update(rollout_func=environment,reward_funcs=reward)
             result['scope']='tiny random Qwen3 FP32 GRPO with the Qwen3 tokenizer, one CUDA GPU, SGD momentum, real NeMo Gym weather tool and positive/negative verifier branches; frozen native vLLM Qwen3-0.6B rollout policy; upstream HTTP/parser helper; no on-policy weight synchronization, LoRA, stochastic-sampling or task-quality claim'
+            if a.device == 'ascend':
+                result['scope'] = ('9,984-parameter Qwen3 FP32 GRPO on one Ascend 910B3 with SGD momentum; '
+                                   'real NeMo Gym weather tool and both verifier branches; frozen official Qwen3-0.6B '
+                                   'non-thinking rollout on Torch NPU; compact encoding into the tiny vocabulary')
             optimizer=torch.optim.SGD(model.parameters(), lr=1e-3, momentum=0.9)
             if Trainer.__name__!=TRAINER_CLASSES[a.algorithm]:raise RuntimeError('algorithm dispatched to wrong Trainer class')
             result['trainer_class']=Trainer.__module__+'.'+Trainer.__qualname__

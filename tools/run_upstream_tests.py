@@ -38,7 +38,7 @@ def has_passing_call(reports):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--backend', choices=['jittor','torch'], required=True)
-    parser.add_argument('--device', choices=['cpu','cuda'], default='cpu')
+    parser.add_argument('--device', choices=['cpu','cuda','ascend'], default='cpu')
     parser.add_argument('--suite', default='smoke')
     parser.add_argument('--evidence', required=True)
     parser.add_argument('--verify-pad-device', action='store_true', help='observe device placement for official TestPad nodes only')
@@ -86,7 +86,7 @@ def main():
                 try:
                     os.chdir(isolated)
                     if observer is not None:
-                        torch.set_default_device(args.device)
+                        torch.set_default_device('npu' if args.device == 'ascend' else args.device)
                     code=int(pytest.main(['-q','-o','addopts=','-p','no:cacheprovider','-p','pytest_datadir.plugin',*nodes],plugins=[evidence]+([observer] if observer else [])))
                 finally:
                     os.chdir(previous)

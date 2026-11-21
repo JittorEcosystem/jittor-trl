@@ -20,8 +20,8 @@ class PadDeviceObserver:
     """
 
     def __init__(self, torch, device):
-        if device not in ("cpu", "cuda"):
-            raise ValueError("TestPad observer supports only cpu and cuda")
+        if device not in ("cpu", "cuda", "ascend"):
+            raise ValueError("TestPad observer supports only cpu, cuda and ascend")
         self.torch = torch
         self.device = device
         self.node_devices = {}
@@ -33,15 +33,16 @@ class PadDeviceObserver:
         if not isinstance(tensor, self.torch.Tensor):
             raise TypeError(kind + " is not a tensor of the active backend")
         actual = getattr(getattr(tensor, "device", None), "type", None)
-        if actual != self.device:
+        expected = "npu" if self.device == "ascend" else self.device
+        if actual != expected:
             raise AssertionError("{} device {} != {}".format(kind, actual, self.device))
         event = {"kind": kind, "device": actual}
         if self.jittor is not None:
             tensor.sync()
-            expected_location = "device" if self.device == "cuda" else "cpu"
+            expected_location = "device" if self.device != "cpu" else "cpu"
             location = tensor.location()
             backend = self.jittor.core.dispatch_context([tensor])[0]
-            if location != expected_location or backend != self.device:
+            if location != expected_location or backend != ("acl" if self.device == "ascend" else self.device):
                 raise AssertionError("{} physical location {} / backend {} != {}".format(
                     kind, location, backend, self.device
                 ))

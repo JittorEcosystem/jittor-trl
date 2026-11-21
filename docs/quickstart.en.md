@@ -27,7 +27,7 @@ python examples/sft.py --model "${MODEL_DIR:-$STATE/models/model}" \
   --dataset "${DATASET_PATH:-$STATE/data/train.jsonl}" --output "$STATE/sft-run" --backend jittor
 ```
 
-CPU is the default. CUDA also requires the full SDK, `JT_BACKEND=cuda` and `--device cuda`. ROCm/Ascend runners are not implemented.
+CPU is the default. CUDA also requires the full SDK, `JT_BACKEND=cuda` and `--device cuda`. Ascend validation uses CANN 9.1.0 with the matching device operator package and the Jittor revision in `compatibility.json` under `framework_sources.ascend`. Load CANN and install that Jittor/compat revision before running with `JT_BACKEND=acl` and `--device ascend`. See the [support matrix](support.en.md) for the verified scope.
 
 This TRL release requires optional vLLM `>=0.10.2,<0.13.0`, which differs from the current jittor-vllm 0.29.0 pin. GRPO rollout with this vLLM integration has not been tested end to end. See [official tutorials](upstream-guide.en.md) and [support](support.en.md).
 

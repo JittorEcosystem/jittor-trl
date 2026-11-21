@@ -9,6 +9,7 @@ import training_parity
 
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--backend',choices=('torch','jittor'),required=True)
+p.add_argument('--device',choices=('cuda','ascend'),default='cuda')
 p.add_argument('--output',type=Path,required=True)
 p.add_argument('algorithms',nargs='+')
 a=p.parse_args()
@@ -20,7 +21,7 @@ for algorithm in a.algorithms:
     if a.backend=='jittor' and not initial.exists():
         print('SKIP_NO_REFERENCE',algorithm,flush=True);failed+=1;continue
     print('BATCH_START',algorithm,a.backend,flush=True)
-    sys.argv=['training_parity','--backend',a.backend,'--algorithm',algorithm,
+    sys.argv=['training_parity','--backend',a.backend,'--device',a.device,'--algorithm',algorithm,
               '--output',str(a.output/(algorithm+'-'+a.backend)),'--initial',str(initial)]
     try:
         training_parity.main()

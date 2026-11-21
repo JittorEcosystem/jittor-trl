@@ -12,7 +12,7 @@ def main():
     parser.add_argument('--dataset',required=True)
     parser.add_argument('--output',required=True)
     parser.add_argument('--backend',choices=['jittor','torch'],default='jittor')
-    parser.add_argument('--device',choices=['cpu','cuda'],default='cpu')
+    parser.add_argument('--device',choices=['cpu','cuda','ascend'],default='cpu')
     parser.add_argument('--steps',type=int,default=2)
     args=parser.parse_args()
     if args.steps<1:parser.error('--steps must be positive')

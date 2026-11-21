@@ -2,6 +2,8 @@
 
 [中文](real-model-validation.md)
 
+For the Ascend 910B3 and CANN 9.1.0 runs, see [Ascend L2 validation](ascend-real-model-validation.en.md).
+
 This profile uses Transformers **5.9.0**, native PyTorch **2.8.0+cu128** and the Jittor Torch compatibility frontend on RTX 4090. The default package profile in [compatibility.json](../compatibility.json) pins Transformers 4.56.2. Shared CUDA and Torch operator fixes belong to [the companion Jittor PR](https://github.com/Jittor/jittor/pull/18125) or a separate operator change. Several experimental runs also require local Jittor or Transformers adapter candidates.
 
 ## Observed coverage

@@ -143,7 +143,7 @@ def test_physical_pad_observations_are_required(fault):
 def test_pad_placement_protocol_cannot_claim_an_unimplemented_backend():
     record,case,lock=passing_record()
     record['device']='rocm'
-    with pytest.raises(ValueError,match='only CPU and CUDA'):
+    with pytest.raises(ValueError,match='only CPU, CUDA and Ascend'):
         support_matrix.validate_evidence(record,case,'rocm',lock)
 
 def test_repository_evidence_redacts_path_and_preserves_raw_digest():

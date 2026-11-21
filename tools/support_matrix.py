@@ -6,6 +6,7 @@ from pathlib import Path
 from upstream_inventory import check, ROOT
 from feature_inventory import refresh, sections
 import validation_report
+from _runtime import framework_source_for_device
 
 DEVICES=('cpu','cuda','rocm','ascend')
 PAD_SCOPE='TestPad tensor factories and pad inputs/outputs only; no trainer or worker coverage'
@@ -37,8 +38,8 @@ def validate_evidence(record, case, device, lock):
         raise ValueError('evidence has a different upstream commit')
     if record.get('evidence_scope')!='node-device-verified':
         raise ValueError('Official execution is not node-level device acceptance; a dedicated placement harness is required')
-    if device not in ('cpu','cuda'):
-        raise ValueError('TestPad placement protocol supports only CPU and CUDA')
+    if device not in ('cpu','cuda','ascend'):
+        raise ValueError('TestPad placement protocol supports only CPU, CUDA and Ascend')
     if any(record.get('node_devices',{}).get(node)!=device for node in record.get('collected',[])):
         raise ValueError('Missing verified placement for each node')
     selected=record.get('collected',[])
@@ -48,21 +49,23 @@ def validate_evidence(record, case, device, lock):
         events=record.get('node_observations',{}).get(node,[])
         if not {'tensor','pad_input','pad_output'}.issubset({e.get('kind') for e in events}):
             raise ValueError('missing tensor, pad input or pad output observations')
-        location='device' if device=='cuda' else 'cpu'
-        if any(e.get('device')!=device or e.get('physical_location')!=location or e.get('dispatch_backend')!=device for e in events):
+        location='device' if device!='cpu' else 'cpu'
+        tensor_type='npu' if device=='ascend' else device
+        dispatch='acl' if device=='ascend' else device
+        if any(e.get('device')!=tensor_type or e.get('physical_location')!=location or e.get('dispatch_backend')!=dispatch for e in events):
             raise ValueError('physical placement or dispatch differs from claim')
     config=json.loads((ROOT/'compatibility.json').read_text(encoding='utf-8'))
-    if record.get('framework_source_commit')!=config['framework_source']['commit']:
+    if record.get('framework_source_commit')!=framework_source_for_device(config, device)['commit']:
         raise ValueError('framework source differs from the declared integration')
     if record.get('versions',{}).get(config['package'])!=config['version']:
         raise ValueError('integration package version differs')
     for name in ('jittor','jittor-compat'):
-        if record.get('versions',{}).get(name)!=config['framework_source']['version']:
+        if record.get('versions',{}).get(name)!=framework_source_for_device(config, device)['version']:
             raise ValueError('framework package version differs')
     expected={p.relative_to(ROOT).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in (ROOT/config['module']).rglob('*.py')}
     if record.get('runtime_files_sha256')!=expected:
         raise ValueError('integration source hashes differ')
-    if record.get('tensor_device','').split(':')[0]!=device or not record.get('hardware'):
+    if record.get('tensor_device','').split(':')[0]!=('npu' if device=='ascend' else device) or not record.get('hardware'):
         raise ValueError('measured device or hardware identity differs')
     expected_upstream={p:h for p,h in lock['files'].items() if p.startswith('trl/')}
     if record.get('upstream_files_sha256')!=expected_upstream:

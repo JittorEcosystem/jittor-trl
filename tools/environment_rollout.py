@@ -6,6 +6,9 @@ from pathlib import Path
 import subprocess
 
 class OpenEnvRollout:
+    action_base = 10
+    observation_span = 24
+
     def __init__(self, torch, python, output):
         self.torch=torch;self.output=output;self.records=[]
         self.log=(output/'environment-client.log').open('w')
@@ -39,16 +42,16 @@ class OpenEnvRollout:
                         # bounded vocabulary. These are observation tokens,
                         # excluded from the policy loss by env_mask.
                         indices=[i for i,x in enumerate(grid) if x]
-                        observation=[4+(i%24) for i in indices] or [28]
+                        observation=[4+(i%self.observation_span) for i in indices] or [4+self.observation_span-1]
                         completion.extend(observation);mask.extend([0]*len(observation))
                         history=initial+completion
                         if len(history)>120:raise RuntimeError('episode exceeded context fixture')
                         ids=torch.tensor([history],device=device,dtype=torch.long)
                         logits=model(input_ids=ids,attention_mask=torch.ones_like(ids),use_cache=False).logits[0,-1]
                         actions=state['observation']['legal_actions']
-                        token_ids=torch.tensor([10+int(a) for a in actions],device=device,dtype=torch.long)
+                        token_ids=torch.tensor([self.action_base+int(a) for a in actions],device=device,dtype=torch.long)
                         action=int(actions[int(logits.index_select(0,token_ids).argmax().item())])
-                        completion.append(10+action);mask.append(1)
+                        completion.append(self.action_base+action);mask.append(1)
                         state=self.request(op='step',action=action)
                         episode.append(dict(action=action,**state))
                     if not state['done'] or state['reward'] not in (-1,1):raise RuntimeError('invalid terminal Catch result')

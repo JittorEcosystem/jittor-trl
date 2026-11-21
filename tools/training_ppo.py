@@ -7,6 +7,7 @@ from pathlib import Path
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--device',choices=('cuda','ascend'),default='cuda')
     p.add_argument('--backend',choices=('torch','jittor'),required=True)
     p.add_argument('--algorithm',choices=('ppo',),default='ppo')
     p.add_argument('--output',type=Path,required=True);p.add_argument('--initial',type=Path,required=True)
@@ -15,11 +16,16 @@ def main():
     out=outside_output(a.output);out.mkdir();arrays={};metadata={}
     result=dict(status='running',algorithm='ppo',steps=a.steps,
         scope='tiny Qwen3 PPO actor and value model, FP32, one CUDA GPU, SGD momentum, constrained greedy rollout, random reward model; no stochastic sampling, LoRA or checkpoint-resume')
+    if a.device == 'ascend':
+        result['scope'] = result['scope'].replace('one CUDA GPU', 'one Ascend 910B3')
     try:
         if a.backend=='jittor':
-            import torch,jittor_deepspeed,jittor_trl
-            jittor_deepspeed.arm();jittor_trl.arm()
-        with runtime_context(a.backend,'cuda') as (torch,device,identity):
+            import torch,jittor_trl
+            if a.device == 'cuda':
+                import jittor_deepspeed
+                jittor_deepspeed.arm()
+            jittor_trl.arm()
+        with runtime_context(a.backend,a.device) as (torch,device,identity):
             import copy
             import numpy as np
             from datasets import Dataset
@@ -30,14 +36,21 @@ def main():
                 Qwen3ForSequenceClassification,TrainerCallback,LogitsProcessor,LogitsProcessorList)
             from trl.experimental.ppo import PPOConfig,PPOTrainer
             torch.manual_seed(17);np.random.seed(17)
-            if a.backend=='torch':torch.backends.cuda.matmul.allow_tf32=False;torch.backends.cudnn.allow_tf32=False
+            if a.backend=='torch' and a.device=='cuda':torch.backends.cuda.matmul.allow_tf32=False;torch.backends.cudnn.allow_tf32=False
             words=['<pad>','<eos>','<bos>','<unk>','Two','plus','three','equals','The','capital','of','France','is','five','Paris','seven','Berlin']
+            if a.device == 'ascend':
+                words = ['<pad>','<eos>','<bos>','<unk>','two','plus','equals','four','three','five']
             tok=Tokenizer(WordLevel({w:i for i,w in enumerate(words)},unk_token='<unk>'));tok.pre_tokenizer=Whitespace()
             tokenizer=PreTrainedTokenizerFast(tokenizer_object=tok,pad_token='<pad>',eos_token='<eos>',bos_token='<bos>',unk_token='<unk>',padding_side='left')
             config=Qwen3Config(vocab_size=len(words),hidden_size=32,intermediate_size=64,num_hidden_layers=1,num_attention_heads=2,
                 num_key_value_heads=1,head_dim=16,max_position_embeddings=128,pad_token_id=0,eos_token_id=1,bos_token_id=2,attention_dropout=0.)
             config._attn_implementation='eager'
-            actor=Qwen3ForCausalLM(config).to(device);reference=Qwen3ForCausalLM(config).to(device)
+            actor=Qwen3ForCausalLM(config)
+            if a.device == 'ascend' and a.backend == 'torch':
+                import os
+                from safetensors.torch import load_file
+                actor.load_state_dict(load_file(str(Path(os.environ['TRL_ASCEND_TINY_CHECKPOINT'])/'model.safetensors')))
+            actor=actor.to(device);reference=Qwen3ForCausalLM(config).to(device)
             score_config=copy.deepcopy(config);score_config.num_labels=1
             value=Qwen3ForSequenceClassification(score_config).to(device);reward=Qwen3ForSequenceClassification(score_config).to(device)
             model=torch.nn.ModuleDict({'actor':actor,'value':value})
@@ -52,7 +65,7 @@ def main():
                     if a.backend=='jittor':
                         import jittor as jt
                         v.sync()
-                        if v.location()!='device' or jt.core.dispatch_context([v])[0]!='cuda':raise RuntimeError('physical placement failure')
+                        if v.location()!='device' or jt.core.dispatch_context([v])[0] != ('acl' if a.device == 'ascend' else 'cuda'):raise RuntimeError('physical placement failure')
                     physical_count+=1;arrays[key]=v.detach().cpu().numpy().copy();metadata[key]=str(v.dtype)
                 elif isinstance(v,Mapping):
                     for k,x in v.items():capture(key+'/'+str(k),x)
@@ -77,7 +90,7 @@ def main():
                 def __call__(self,input_ids,scores):
                     mask=torch.full_like(scores,float('-inf'))
                     for row in range(scores.shape[0]):
-                        start=4+6*(row%2);mask[row,start:start+6]=0
+                        width=3 if a.device=='ascend' else 6;start=4+width*(row%2);mask[row,start:start+width]=0
                     return scores+mask
             generate=actor.generate
             def constrained(*args,**kw):

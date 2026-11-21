@@ -29,5 +29,26 @@
     "accelerate": "1.10.1",
     "datasets": "5.0.1",
     "numpy": "2.2.6"
+  },
+  "framework_sources": {
+    "ascend": {
+      "repository": "https://github.com/osiaex/jittor",
+      "commit": "1e8512d0621cb26e36ce1b38c98c5d0a950912b2",
+      "version": "2.0.2",
+      "upstream_repository": "https://github.com/Jittor/jittor",
+      "upstream_base_commit": "dd1a1d7e9b550d1faa22ecb5e58f7fb023154239"
+    }
+  },
+  "historical_cuda_harnesses": {
+    "training_parity.py": "28f7d256516f5627f4f3e28dcb50c9553193dcda45d29e2ee65d323e7e49870f",
+    "training_vlm.py": "c2090845ab885821398e786170b0c29620886315ff168e83c2083530ee33dd4d",
+    "training_ppo.py": "e4ca5fea6f4c7243a0c08ebccc7080e88b15a550bf68aaba6efd87aac9b76da2",
+    "training_online_edges.py": "9cedb8863a0a733a1747e90ee7cfa14c8d69c7744a1c819a880175f4c2c56015",
+    "training_environment.py": "43e9388f7c5a37b570904acc6490baa74933c0d50e2e4510267d9d7e39ced4b2",
+    "training_nemo.py": "0ba0b9adc051a160337d6359ae63f25028d48d773c1838efd0ed5db96ea5c7a8",
+    "environment_rollout.py": "9a725f9ea0c24aecdd887fc81c1e644fe097cb4d495a25bad4f0098fac906e74",
+    "openenv_worker.py": "ecfa66b096d133d3619306e269f40c72116dceb6148e13dcee0a52ec254061eb",
+    "nemo_rollout.py": "16d1d026b863bc8c12adb062a93dfb9fd03992022a149e194c093f70536e8f0f",
+    "nemo_worker.py": "9c3bacae1bc317f4dab6abf92dd07ac00ea0de36038e0d2d82b4562d39dc9c08"
   }
 }

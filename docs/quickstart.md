@@ -27,7 +27,7 @@ python examples/sft.py --model "${MODEL_DIR:-$STATE/models/model}" \
   --dataset "${DATASET_PATH:-$STATE/data/train.jsonl}" --output "$STATE/sft-run" --backend jittor
 ```
 
-CPU 为默认设备；CUDA 另需完整 SDK、`JT_BACKEND=cuda` 与 `--device cuda`。ROCm/Ascend 执行器暂未接入。
+默认设备为 CPU。CUDA 另需完整 SDK、`JT_BACKEND=cuda` 和 `--device cuda`。Ascend 验证使用 CANN 9.1.0 及匹配设备的算子包，Jittor 版本见 `compatibility.json` 的 `framework_sources.ascend`。加载 CANN 环境并安装该版本的 Jittor 和 compat 后，使用 `JT_BACKEND=acl` 和 `--device ascend` 运行。已验证范围见[支持矩阵](support.md)。
 
 TRL 本版本可选 vLLM 要求 `>=0.10.2,<0.13.0`，与当前 jittor-vllm 的 0.29.0 版本声明不一致；此 vLLM 集成的 GRPO rollout 尚未完成联调。参见[官方教程](upstream-guide.md)、[支持范围](support.md)。
 
