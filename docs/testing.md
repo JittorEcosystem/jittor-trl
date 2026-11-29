@@ -49,7 +49,7 @@ python tools/run_upstream_tests.py --backend torch --device cpu --suite smoke --
 
 ### API 训练轨迹
 
-`tools/training_parity.py`、`tools/training_vlm.py` 和 `tools/training_ppo.py` 使用未改写的官方 Trainer API，分别记录文本、图文及 PPO 的代表配置。它们不等于执行支持表链接中的示例脚本。两端独立进程共享导出的全部初始参数和 buffers；数据顺序固定，逐步记录输入、模型输出、loss、梯度、更新后参数和 SGD momentum。图文配置还检查像素输入梯度。每个工作张量检查 CUDA 放置，候选端检查实际驻留、派发和零回退。
+`tools/training_parity.py`、`tools/training_vlm.py` 和 `tools/training_ppo.py` 使用未改写的官方 Trainer API，分别记录文本、图文及 PPO 的代表配置。它们不等于执行支持表链接中的示例脚本。两端独立进程共享导出的全部初始参数和 buffers；数据顺序固定，逐步记录输入、模型输出、loss、梯度、更新后参数和 SGD momentum。图文配置还检查像素输入梯度。每个工作张量检查 CUDA 放置，候选端检查实际驻留、派发和零回退。 图文轨迹缺少任一步的像素输入、模型 logits 或像素梯度都会拒绝导入；两端传给训练器计算 loss 的像素必须逐元素一致。
 
 FP32 对照预先使用 `atol=1e-5, rtol=1e-4`。固定 rollout 与约束贪心生成分别注明，不据此声明随机采样、外部环境或服务训练已验收。随机微型模型和合成数据只验证实现；不验证预训练模型效果。每份记录绑定脚本哈希和数据摘要。
 

@@ -114,3 +114,36 @@ def test_environment_evidence_cannot_be_replaced_after_capture(tmp_path, mutatio
     (candidate/'result.json').write_text(json.dumps(report))
     with pytest.raises(ValueError, match='environment'):
         compare(*paths)
+
+
+@pytest.mark.parametrize('missing', [
+    'forward/policy/0/logits',
+    'forward/policy/0/inputs/pixel_values',
+    'input_gradients/0/pixel_values',
+    'loss_inputs/0/pixel_values',
+    None,
+])
+def test_multimodal_comparison_requires_trajectory_observations(tmp_path, missing):
+    paths = fixture_pair(tmp_path)
+    for path in paths:
+        with np.load(path/'arrays.npz') as data:
+            arrays = dict(data)
+        for key in ('loss_inputs/0/pixel_values', 'forward/policy/0/inputs/pixel_values',
+                    'forward/policy/0/logits', 'input_gradients/0/pixel_values'):
+            if key != missing:
+                arrays[key] = np.array([1.0], dtype=np.float32)
+        if missing is None and path == paths[1]:
+            arrays['loss_inputs/0/pixel_values'] += 1e-6
+        np.savez(path/'arrays.npz', **arrays)
+        report = json.loads((path/'result.json').read_text())
+        report.update(algorithm='dpo_vlm', arrays_sha256=hashlib.sha256((path/'arrays.npz').read_bytes()).hexdigest())
+        (path/'result.json').write_text(json.dumps(report))
+
+    if missing is not None:
+        with pytest.raises(ValueError, match='missing multimodal tensor'):
+            compare(*paths)
+    else:
+        result = compare(*paths)
+        changed, = (item for item in result['items'] if item['failed'])
+        assert changed['key'] == 'loss_inputs/0/pixel_values'
+        assert changed['exact'] and result['status'] == 'failed'

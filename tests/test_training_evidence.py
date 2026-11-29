@@ -59,3 +59,36 @@ def test_api_protocol_rejects_incomplete_or_mismatched_evidence(failure):
     elif failure=='status':c['status']='failed'
     elif failure=='trainer':c['trainer_class']='trl.trainer.grpo_trainer.GRPOTrainer'
     with pytest.raises(ValueError):te.validate(record,config,lock)
+
+
+@pytest.mark.parametrize('mutation', ['missing', 'empty', 'drift', 'duplicate'])
+def test_import_rejects_incomplete_multimodal_trajectory(mutation):
+    record, config, lock = evidence()
+    record['task'] = te.TASKS['dpo_vlm']
+    for side in ('reference', 'candidate'):
+        record[side].update(algorithm='dpo_vlm', trainer_class='trl.trainer.dpo_trainer.DPOTrainer',
+                            harness_sha256=hashlib.sha256(te.harness('dpo_vlm').read_bytes()).hexdigest())
+    comparison = record['comparison']
+    comparison['algorithm'] = 'dpo_vlm'
+    keys = []
+    for step in range(3):
+        keys.extend((f'loss_inputs/{step}/pixel_values', f'forward/policy/{step}/inputs/pixel_values',
+                     f'forward/policy/{step}/logits', f'input_gradients/{step}/pixel_values'))
+    comparison['items'] = [dict(key=key, elements=1, failed=0, max_abs=0) for key in keys]
+    comparison['tensor_count'] = comparison['elements'] = len(keys)
+    te.validate(record, config, lock)
+
+    if mutation == 'missing':
+        comparison['items'][3]['key'] = 'unrelated'
+    elif mutation == 'empty':
+        comparison['items'][3]['elements'] = 0
+        comparison['elements'] -= 1
+    elif mutation == 'drift':
+        comparison['items'][0]['max_abs'] = 1e-7
+    else:
+        comparison['items'][3]['key'] = comparison['items'][0]['key']
+    with pytest.raises(ValueError, match={'missing': 'missing multimodal tensor',
+                                         'empty': 'missing multimodal tensor',
+                                         'drift': 'trainer loss inputs differ',
+                                         'duplicate': 'duplicate tensor evidence'}[mutation]):
+        te.validate(record, config, lock)

@@ -3,7 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-from compare_training import compare
+from compare_training import compare, is_vision_loss_pixel_input, require_vision_trajectory
 from upstream_inventory import ROOT, check
 from _runtime import framework_source_for_device
 
@@ -49,6 +49,13 @@ def validate(record, config, lock):
         raise ValueError('comparison tensor inventory missing or inconsistent')
     if comparison['elements']<=0 or any(i['failed']!=0 for i in items):
         raise ValueError('comparison contains failing or empty evidence')
+    keys = {i['key'] for i in items}
+    if len(keys) != len(items):
+        raise ValueError('duplicate tensor evidence')
+    require_vision_trajectory(candidate, {item['key'] for item in items if item['elements'] > 0})
+    for item in items:
+        if is_vision_loss_pixel_input(algorithm, item['key']) and item['max_abs'] != 0:
+            raise ValueError('trainer loss inputs differ: ' + item['key'])
     for key in ('algorithm','steps','scope','training_arguments','forward_calls','data_order','grouped_batch_order'):
         left,right=reference.get(key),candidate.get(key)
         if key=='training_arguments':
