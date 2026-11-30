@@ -69,7 +69,7 @@ python tools/support_matrix.py --training-record "$STATE/api-acceptance.json"
 
 ### 真实 Gemma 4 图文训练轨迹
 
-`tools/real_model_vision_trajectory.py` 用于 Gemma 4 E2B 的三步 FP32 图文 DPO 或 MPO 对拍。参考端与候选端在同一个单 GPU Slurm 作业内依次运行，使用同一个本地 checkpoint，固定的图像及偏好样本，以及包含图像坐标修复的 TRL 0.29.1 源码和已审计的 Transformers 5.9.0。只训练视觉投影层，事先计算参考分数。`capture --help` 列出源码和结果路径参数，`compare` 检查初始参数、输入、logits、loss、梯度和 SGD 动量。将记录保存在仓库外。
+`tools/real_model_vision_trajectory.py` 用于 Gemma 4 E2B 的三步 FP32 图文 DPO 或 MPO 对拍。参考端与候选端在同一个单 GPU Slurm 作业内依次运行，使用同一个本地 checkpoint，固定的图像及偏好样本，以及包含图像坐标修复的 TRL 0.29.1 源码和已审计的 Transformers 5.9.0。两端各自在 CUDA 上初始化生成式的五个音频和文本位置缓冲区。只训练视觉投影层，事先计算参考分数。`capture --help` 列出源码和结果路径参数，`compare` 检查初始参数、输入、logits、loss、梯度和 SGD 动量。将记录保存在仓库外。
 
 ### 环境与 CPU 工作流
 

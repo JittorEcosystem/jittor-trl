@@ -116,6 +116,22 @@ class Capture:
             self.pixels.append(leaf)
             return args, {**kwargs, "pixel_values": leaf}
 
+    def observe(self, target):
+        # Native PyTorch can share hook lists across a shallow copy. Jittor's
+        # frontend can keep separate lists. In both cases only the hook owned
+        # by the actual model invocation may record it.
+        def before(module, args, kwargs):
+            if module is target:
+                return self.before_forward(module, args, kwargs)
+            return None
+
+        def after(module, args, outputs):
+            if module is target:
+                self.after_forward(module, args, outputs)
+
+        return [target.register_forward_pre_hook(before, with_kwargs=True),
+                target.register_forward_hook(after)]
+
     def after_forward(self, module, args, output):
         prefix = self.policy_key() if self.roles[-1] == "policy" else "reference"
         self.snapshot(prefix + ".logits", output.logits)
@@ -164,6 +180,18 @@ def record_progress(out, stage):
     (out / "stage.txt").write_text(stage + "\n")
 
 
+def initialize_positions_on_cuda(torch, model):
+    """Rebuild generated positions independently on the comparison device."""
+    audio = model.model.audio_tower.rel_pos_enc
+    text = model.model.language_model.rotary_emb
+    for module in (audio, text):
+        if next(module.parameters(), None) is not None or not module._non_persistent_buffers_set:
+            raise RuntimeError("expected a Gemma module with only generated position buffers")
+    with torch.no_grad(), torch.device("cuda"):
+        model._init_weights(audio)
+        model._init_weights(text)
+
+
 def train(args, torch, jt, identity):
     from datasets import Dataset
     from transformers import AutoModelForImageTextToText, AutoProcessor, TrainerCallback
@@ -191,6 +219,8 @@ def train(args, torch, jt, identity):
     selected = dict(model.named_parameters())[PROJECTION]
     selected.requires_grad_(True)
     record_progress(output, "model-loaded")
+    initialize_positions_on_cuda(torch, model)
+    identity["generated_positions_device"] = "cuda"
     initial = model_fingerprints(model)
     write_json(output / "initial.json", initial)
     record_progress(output, "initial-recorded")
@@ -201,8 +231,7 @@ def train(args, torch, jt, identity):
     assert reference is not model
     assert all(x is y for x, y in zip(model.parameters(), reference.parameters(), strict=True))
     capture = Capture(torch, jt)
-    handles = [model.register_forward_pre_hook(capture.before_forward, with_kwargs=True),
-               model.register_forward_hook(capture.after_forward)]
+    handles = capture.observe(model) + capture.observe(reference)
 
     class ObservedTrainer(DPOTrainer):
         def compute_ref_log_probs(self, inputs):
@@ -365,10 +394,10 @@ def compare(args):
     if (left["backend"], right["backend"]) != ("native", "jittor"):
         raise RuntimeError("expected independent PyTorch and Jittor captures")
     for name in ("versions", "hardware", "task", "trl_source_commit", "steps", "checkpoint_config_sha256",
-                 "dpo_source_sha256", "trainer_class", "allocation"):
+                 "dpo_source_sha256", "trainer_class", "allocation", "generated_positions_device"):
         if left[name] != right[name]:
             raise RuntimeError(f"trajectory profile differs: {name}")
-    if left["steps"] != STEPS or not left["allocation"]:
+    if left["steps"] != STEPS or not left["allocation"] or left["generated_positions_device"] != "cuda":
         raise RuntimeError("expected three steps from the same Slurm allocation")
     if (right["physical_checks"] <= 0 or right.get("fallback_before") is None
             or right.get("fallback_after") != right["fallback_before"]):

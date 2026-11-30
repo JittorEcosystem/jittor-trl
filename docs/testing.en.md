@@ -69,7 +69,7 @@ Validation shows CPU rows only for recorded CPU selections, results or execution
 
 ### Real Gemma 4 image-training trajectories
 
-`tools/real_model_vision_trajectory.py` pairs three FP32 vision DPO or MPO steps on Gemma 4 E2B. Run the reference and candidate sequentially in the same single-GPU Slurm allocation with the same local checkpoint, image and preference example. The profile requires the image-position backport on TRL 0.29.1 and the audited Transformers 5.9.0 wheel. It trains only the vision projection and precomputes the reference scores. See `capture --help` for source and result paths. `compare` checks initial state, inputs, logits, losses, gradients and SGD momentum. Store captures outside the repository.
+`tools/real_model_vision_trajectory.py` pairs three FP32 vision DPO or MPO steps on Gemma 4 E2B. Run the reference and candidate sequentially in the same single-GPU Slurm allocation with the same local checkpoint, image and preference example. The profile requires the image-position backport on TRL 0.29.1 and the audited Transformers 5.9.0 wheel. Both backends initialize the five generated audio and text position buffers independently on CUDA. It trains only the vision projection and precomputes the reference scores. See `capture --help` for source and result paths. `compare` checks initial state, inputs, logits, losses, gradients and SGD momentum. Store captures outside the repository.
 
 ### Environments and CPU workflows
 

@@ -20,7 +20,7 @@ def capture(path, backend, mutation=None):
         "backend": backend, "versions": {"trl": "0.29.1"}, "hardware": "test fixture", "task": "dpo",
         "trl_source_commit": "test source", "steps": 3, "checkpoint_config_sha256": "test checkpoint",
         "dpo_source_sha256": "test DPO", "trainer_class": "trl.DPOTrainer", "allocation": "1234",
-        "physical_checks": 31, "fallback_before": 0, "fallback_after": 0,
+        "physical_checks": 31, "fallback_before": 0, "fallback_after": 0, "generated_positions_device": "cuda",
     }
     initial = {"parameter.projection": "same weights"}
     if mutation == "allocation":
@@ -72,3 +72,35 @@ def test_same_state_inputs_and_original_tolerance_are_required(tmp_path, mutatio
     report = json.loads(args.output.read_text())
     assert report["status"] == ("passed" if mutation is None else "failed")
     assert report["atol"] == 1e-5 and report["rtol"] == 1e-4
+
+
+@pytest.mark.parametrize("shared_registry", [False, True])
+def test_forward_observers_are_bound_to_the_called_model(shared_registry, monkeypatch):
+    class Module:
+        def __init__(self, hooks):
+            self.hooks = hooks
+
+        def register_forward_pre_hook(self, callback, *, with_kwargs):
+            assert with_kwargs
+            self.hooks["before"].append(callback)
+
+        def register_forward_hook(self, callback):
+            self.hooks["after"].append(callback)
+
+        def invoke(self):
+            for callback in self.hooks["before"]:
+                callback(self, (), {})
+            for callback in self.hooks["after"]:
+                callback(self, (), object())
+
+    policy = Module({"before": [], "after": []})
+    reference = Module(policy.hooks if shared_registry else {"before": [], "after": []})
+    capture = vision.Capture(None, None)
+    observed = []
+    monkeypatch.setattr(capture, "before_forward", lambda model, args, kwargs: observed.append((model, "before")))
+    monkeypatch.setattr(capture, "after_forward", lambda model, args, output: observed.append((model, "after")))
+    capture.observe(policy)
+    capture.observe(reference)
+    reference.invoke()
+    policy.invoke()
+    assert observed == [(reference, "before"), (reference, "after"), (policy, "before"), (policy, "after")]
