@@ -1,0 +1,1990 @@
+{
+  "schema_version": 1,
+  "scope": "Representative real-checkpoint trainer API validation across candidate revisions",
+  "device": "Ascend 910B3",
+  "cann_version": "9.1.0",
+  "trl_version": "0.29.1",
+  "upstream_trl_commit": "617406a4e69551c115c145114497999618d24f3c",
+  "comparison": {
+    "dtype": "float32",
+    "atol": 1e-05,
+    "rtol": 0.0001
+  },
+  "l2_baseline": "6a34f9e25c81637a29f6865b5fe1507721d1f965",
+  "summary": {
+    "total_rows": 66,
+    "l3_training_passed": 57,
+    "l2_baseline_retained": 9
+  },
+  "retained_baselines": [
+    "unit_tests",
+    "dataset",
+    "judge"
+  ],
+  "models": {
+    "Qwen3.5-2B": {
+      "checkpoint": "Qwen/Qwen3.5-2B",
+      "checkpoint_lock": {
+        "l2_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+        "weight_sha256": {
+          "model.safetensors-00001-of-00001.safetensors": "aa33250c4fc64891ddfaba3a314fd9542ea371843c387178b425fbcc5ed680b1"
+        }
+      },
+      "cases": {
+        "sft": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              2.3941097259521484,
+              0.9638214707374573,
+              0.2067592293024063
+            ],
+            "jittor": [
+              2.3941099643707275,
+              0.9638214111328125,
+              0.2067592293024063
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-gradient-torch.json",
+              "sha256": "1f7820d5e7ba0fc592ca45e148aed782743fd07d1d98846a08d2b4b8bd2c22d7"
+            },
+            "jittor": {
+              "file": "qwen-gradient-jittor.json",
+              "sha256": "87d73314d6b3d46940c91559cb3f9da719ff5d34e52a1f82d8cb2b5934d2333c"
+            }
+          },
+          "scope": "FP32 text SFT on one card, actual SGD momentum steps using the same archived microbatch",
+          "initial_sha256": "49990425b99e69379d9b2eba2e9f7420873221f9679da177d05e7722521c4092",
+          "fixture_sha256": "5dd7dc0249daabc004a58190a5ee37a0fa521acc5dc01aaa0807f7315b8bf507"
+        },
+        "dpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.6931471824645996,
+              0.5402992367744446,
+              0.3847227990627289
+            ],
+            "jittor": [
+              0.6931471824645996,
+              0.5402992367744446,
+              0.3847227990627289
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-dpo-deterministic-torch.json",
+              "sha256": "06776f7a45781f2cfae753cf2b917e897a88f4bded18a4ca2d48478e15073fed"
+            },
+            "jittor": {
+              "file": "qwen-dpo-deterministic-jittor.json",
+              "sha256": "f9271883b0c05a61f8c95758e3eb7273e07665ad23761be7ad25f83a5fe669ae"
+            }
+          },
+          "scope": "FP32 text DPO on one card with an independent frozen reference and three SGD updates",
+          "initial_sha256": "072a3afd5241532686dbb334fe9b9caefe2e138bf2ae91b339fa205007d22427",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561
+          }
+        },
+        "grpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "jittor": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-grpo-deterministic-torch.json",
+              "sha256": "ed2d94219ec5e7c95eb86cee8eb139a04a91fc6a719489afdf165f6da9696ce7"
+            },
+            "jittor": {
+              "file": "qwen-grpo-deterministic-jittor.json",
+              "sha256": "ce3fec848d9e9d1567534c10a9ef7c3f5788831c70e18ce048aaad9d4de99e84"
+            }
+          },
+          "scope": "FP32 text GRPO on one card with three SGD updates",
+          "initial_sha256": "7cc4c420028af5e1628846a90b7ccf022f918e1a5c826b93fc73fc6ce5a0856e",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561
+          }
+        },
+        "reward": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 321,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.6887274384498596,
+              0.6263498067855835,
+              0.5215896368026733
+            ],
+            "jittor": [
+              0.6887274384498596,
+              0.6263498067855835,
+              0.5215896368026733
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-reward-deterministic-torch.json",
+              "sha256": "44ab055d3505211f5e7bdc0b84a4de03552c7d16662dcf43b714d50c6d53d06e"
+            },
+            "jittor": {
+              "file": "qwen-reward-deterministic-jittor.json",
+              "sha256": "381264d7761e68479d72800fd951c6908c564d2091866c763d8d37fdc7af0ef8"
+            }
+          },
+          "scope": "FP32 text REWARD on one card with three SGD updates",
+          "initial_sha256": "1bc125a5590e8d840200871fac0c5bb223cfc9a57d3caf10f3613b5ee84d1b8e",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561
+          }
+        },
+        "ppo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 618,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              7.805159111740068e-05,
+              0.007901453413069248,
+              0.05866016820073128
+            ],
+            "jittor": [
+              7.805159111740068e-05,
+              0.007901453413069248,
+              0.05866016820073128
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-ppo-seeded-torch.json",
+              "sha256": "bf466ac868ff5c9a2768ffe9ab1a3fb20159d78ee96f63637f3e9f7e44a008ed"
+            },
+            "jittor": {
+              "file": "qwen-ppo-seeded-jittor.json",
+              "sha256": "e17a4ef2012b5c497908a8d145e9ae6fa26517e12a1a6921696e5330df82f7aa"
+            }
+          },
+          "scope": "stock PPO with constrained live actor rollouts, full actor updates, frozen reference and scoring backbone, trained value head",
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 1122,
+            "backward_calls": 564
+          },
+          "frozen_reference_staged_during_backward": false
+        },
+        "gkd": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              5.343738962437783e-07,
+              5.543921020034759e-07,
+              5.450100957204995e-07
+            ],
+            "jittor": [
+              5.343738962437783e-07,
+              5.543921020034759e-07,
+              5.450100957204995e-07
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-gkd-deterministic-torch.json",
+              "sha256": "7d02d4a6e9fccd0dc9951b9ec1f023c939a40ad06a21358ff67f8acf5360a4ec"
+            },
+            "jittor": {
+              "file": "qwen-gkd-deterministic-jittor.json",
+              "sha256": "1f12170530521439df46363d3754e5115fe77f1ce50fb782c8490f9e6fa906fe"
+            }
+          },
+          "scope": "FP32 offline GKD on one card with an independent frozen teacher",
+          "initial_sha256": "6eb75f45fd500b626faee91034274ab6d769bb50ec91a6531aefd4cfff2bceac",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561
+          }
+        },
+        "kto": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.5,
+              0.4842318892478943,
+              0.46514445543289185
+            ],
+            "jittor": [
+              0.5,
+              0.4842318892478943,
+              0.46514445543289185
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-kto-deterministic-torch.json",
+              "sha256": "2cba83bb7c64d1fe3ba19b0f61f1db3f88a902e296cdbb0dcd9769560b9f62fd"
+            },
+            "jittor": {
+              "file": "qwen-kto-deterministic-jittor.json",
+              "sha256": "dfd989566a7c7ded2ce4ab4b9543b01a1e0f8ef174e05ec9312d2aa55395c61c"
+            }
+          },
+          "scope": "FP32 text KTO on one card with three SGD updates",
+          "initial_sha256": "08534df2786799cf7109b2c0c8ddf00726793d2670a86095a5987f1ee90246b1",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561
+          }
+        },
+        "rloo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "jittor": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-rloo-deterministic-torch.json",
+              "sha256": "f7f722ed5b2d7c413dbc1d0fbb44e1836db894dcb6fd5159b27e8c69b9e4ca8c"
+            },
+            "jittor": {
+              "file": "qwen-rloo-deterministic-jittor.json",
+              "sha256": "118d65973283591a4e78afb02acf8d08debe3c4033b9531727985c8671c7df4c"
+            }
+          },
+          "scope": "FP32 text RLOO on one card with three SGD updates",
+          "initial_sha256": "9bc5b0c4a20bdf7aff7048827211a862aa2577bc1537d8f822f6a8db2142ec0a",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561
+          }
+        },
+        "online_dpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.6931471824645996,
+              0.36939555406570435,
+              0.16891078650951385
+            ],
+            "jittor": [
+              0.6931471824645996,
+              0.36939555406570435,
+              0.16891078650951385
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-online-dpo-deterministic-torch.json",
+              "sha256": "d1cc0f793330e1b4c474b4ae402eb835e22914017366a4f7b7ccd15b6931cda0"
+            },
+            "jittor": {
+              "file": "qwen-online-dpo-deterministic-jittor.json",
+              "sha256": "7994184bd78217151718b0aefc022224ca4ec79ff1a7ae4a5383ae2a2a1defb5"
+            }
+          },
+          "scope": "FP32 text ONLINE_DPO on one card with three SGD updates",
+          "initial_sha256": "41fc1e75f9f309b78122888b24de79404399cf2224b8a0041e47bf0d79380d7b",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561
+          }
+        },
+        "gspo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0,
+              0.22810178995132446,
+              0.2558528482913971
+            ],
+            "jittor": [
+              0.0,
+              0.22810178995132446,
+              0.2558528482913971
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-gspo-deterministic-torch.json",
+              "sha256": "a6635ea684c4bb0a64170fe6e0021e5afaae595d44ab4130038be95fce9448cb"
+            },
+            "jittor": {
+              "file": "qwen-gspo-deterministic-jittor.json",
+              "sha256": "c7654af489390bc82e40025887a3677cb7a73ec640238f8e04d329ec190de7b2"
+            }
+          },
+          "scope": "FP32 text GSPO on one card with three SGD updates",
+          "initial_sha256": "7f4ad3d40e3b677218011363a8682ed37cb8f70eab8afae8414ee282a8f9cc5c",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561
+          }
+        },
+        "prm": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 321,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.6991361379623413,
+              0.666670560836792,
+              0.6424720287322998
+            ],
+            "jittor": [
+              0.6991361379623413,
+              0.666670560836792,
+              0.6424720287322998
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-prm-deterministic-torch.json",
+              "sha256": "47402e1d57c6942fcc88a26839c200ef1360e279cd2bbfb803c694c13dde3792"
+            },
+            "jittor": {
+              "file": "qwen-prm-deterministic-jittor.json",
+              "sha256": "3aaf4b36b0c53e86573f67186f7e2660789ef67ff00c6f78b9d07aa99af98793"
+            }
+          },
+          "scope": "FP32 text PRM on one card with three SGD updates",
+          "initial_sha256": "6d3b6fccf6310077bea680589d55c7736df4de70b0f4f6efe2d0fba26bdec077",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561
+          }
+        },
+        "bco": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.6931471824645996,
+              0.6421076059341431,
+              0.5820938944816589
+            ],
+            "jittor": [
+              0.6931471824645996,
+              0.6421076059341431,
+              0.5820938944816589
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-bco-variance-deterministic-torch.json",
+              "sha256": "002edbbe3beeb6976499952ad9d0be34a6bf81cc44a135e357947e43ae046ef4"
+            },
+            "jittor": {
+              "file": "qwen-bco-variance-deterministic-jittor.json",
+              "sha256": "f3923b2598c6b464c016a37a228d9250e9563a625f2095e2ca590b0b07fed06a"
+            }
+          },
+          "scope": "FP32 text BCO on one card with three SGD updates",
+          "initial_sha256": "74dff134030bbfc745f66b8537aa5f414259fcad5b5a68c4a1b403e4982eff4a",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561
+          }
+        },
+        "cpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              2.9726758003234863,
+              0.7817723155021667,
+              0.47678178548812866
+            ],
+            "jittor": [
+              2.9726758003234863,
+              0.7817723155021667,
+              0.47678178548812866
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-cpo-deterministic-torch.json",
+              "sha256": "afe739e445b2b78996e0eaaade4979604945086c171283d4ce783fe2524be1f7"
+            },
+            "jittor": {
+              "file": "qwen-cpo-deterministic-jittor.json",
+              "sha256": "a85ba382d6728233785f4d628b6cd178442027e414180c8dface98e535b5bab1"
+            }
+          },
+          "scope": "FP32 text CPO on one card with three SGD updates",
+          "initial_sha256": "8d52b65e24cc67919b752eb5099a4e99ef30672eebf85161344a0c702759e813",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561
+          }
+        },
+        "orpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              2.557537794113159,
+              0.9859257936477661,
+              0.2124241590499878
+            ],
+            "jittor": [
+              2.557537794113159,
+              0.9859257936477661,
+              0.2124241590499878
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-orpo-deterministic-torch.json",
+              "sha256": "8a530a8c3268fadf66129aab69b001e53127d391b43c61f0b5b38c184702a2f3"
+            },
+            "jittor": {
+              "file": "qwen-orpo-deterministic-jittor.json",
+              "sha256": "917234edb5c96c7c1849a9e8e42e08b4b79a7cade8fb30ac8d70a7354440cc76"
+            }
+          },
+          "scope": "FP32 text ORPO on one card with three SGD updates",
+          "initial_sha256": "55634945faba7860b5ff7dc7ed1f297ee18bc8193f61a55bb755fe8b2a28ad7c",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561
+          }
+        },
+        "mpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              3.3790395259857178,
+              1.1687641143798828,
+              0.6815933585166931
+            ],
+            "jittor": [
+              3.3790395259857178,
+              1.1687641143798828,
+              0.6815933585166931
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-mpo-deterministic-torch.json",
+              "sha256": "f2b212091ce12d3b3a8ea6349bd57b22195c39d88042266df490f28cfc1618f8"
+            },
+            "jittor": {
+              "file": "qwen-mpo-deterministic-jittor.json",
+              "sha256": "e1d57addbe2a17076e15e089e9cb79c170442f707dd2c2f08ffb067c054885a0"
+            }
+          },
+          "scope": "FP32 text MPO on one card with an independent frozen reference and three SGD updates",
+          "initial_sha256": "c35d414ef44538def95ec111b2505b628a4c930bfcc1ae5830b3598fd5501ab5",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561
+          }
+        },
+        "nash_md": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              6.9848456382751465,
+              -0.02660992741584778,
+              -0.03351816534996033
+            ],
+            "jittor": [
+              6.9848456382751465,
+              -0.02660992741584778,
+              -0.03351816534996033
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-nash-md-deterministic-torch.json",
+              "sha256": "bfa2f7168066d4fe5519a5651c2d470885cef75011a4bfe814e2466fc2caf383"
+            },
+            "jittor": {
+              "file": "qwen-nash-md-deterministic-jittor.json",
+              "sha256": "2f1b9540baa622be76ed4029a274e00c88ca3b6b00c115312fe3a019d490eec0"
+            }
+          },
+          "scope": "FP32 text NASH_MD on one card with three SGD updates",
+          "initial_sha256": "b8a869e3bf66e8104194b83770eaf3e8cc4649c8c996255bcb6658d721ea95a6",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561
+          }
+        },
+        "xpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              -1.0674493312835693,
+              -2.6518919467926025,
+              -5.3003997802734375
+            ],
+            "jittor": [
+              -1.0674493312835693,
+              -2.6518919467926025,
+              -5.3003997802734375
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-xpo-reference-staged-torch.json",
+              "sha256": "208ae8df41ecf9a9f6c5c650e15f2ef5434daec18fcd6884b263acd4e0519e85"
+            },
+            "jittor": {
+              "file": "qwen-xpo-reference-staged-jittor.json",
+              "sha256": "3f4db596db33c316ddf737765687a054e9106002a4c576d1930ff2f851b573b6"
+            }
+          },
+          "scope": "FP32 text XPO on one card with three SGD updates",
+          "initial_sha256": "b8a869e3bf66e8104194b83770eaf3e8cc4649c8c996255bcb6658d721ea95a6",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 1122,
+            "backward_calls": 1122
+          }
+        },
+        "openenv": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "jittor": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-openenv-explicit-torch.json",
+              "sha256": "a332626575e702d6cff7169d65038a671b49f769fe2dfaf1ad5ee4c27104186e"
+            },
+            "jittor": {
+              "file": "qwen-openenv-explicit-jittor.json",
+              "sha256": "82a871355089c1a20a3daac496d4e6237335e9cc8b1c1a3d416b90fd40abf970"
+            }
+          },
+          "scope": "FP32 text OPENENV on one card with three SGD updates",
+          "initial_sha256": "8f294ede176d2da137f8ef8dc23b1aa2fde095d3a3425f989667c1152a9372c7",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561,
+            "explicit_transpose": true
+          },
+          "environment_trajectory_sha256": "cfe88db4b69fdff0847f6ab3af012cb55ae6eafc6163e70f8b3aad958c699b5b"
+        },
+        "nemo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 617,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "jittor": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "qwen-nemo-explicit-torch.json",
+              "sha256": "fc05708d25555843c72099c14e6a64726e7fcddd1fa59b6849f158a3054dca6e"
+            },
+            "jittor": {
+              "file": "qwen-nemo-explicit-jittor.json",
+              "sha256": "246739ce694db1f9663c570e7496af8c4d603624d1d176c4d553fad2b0b28226"
+            }
+          },
+          "scope": "FP32 text NEMO on one card with three SGD updates",
+          "initial_sha256": "a5c6bd4b3016f7e9e9acdb0ae4f3b4f6e93c3eed9ffd71eda1e2ddfc020f68c0",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 561,
+            "backward_calls": 561,
+            "explicit_transpose": true
+          },
+          "environment_trajectory_sha256": "4b30f9a55f7a9581eea2f7698fd1191a4e43286c275f57e82d2125419817ad39"
+        }
+      }
+    },
+    "gemma-4-E2B-it": {
+      "checkpoint": "google/gemma-4-E2B-it",
+      "checkpoint_lock": {
+        "l2_revision": "4adf15748de9e1a0097b6274cee9c15836c41c37",
+        "weight_sha256": {
+          "model.safetensors": "2db5482b20d746879bb3ef79b5203e9075a2e2b98f54ec7c2f281c1477ddc550"
+        },
+        "tokenizer_sha256": {
+          "tokenizer.json": "ab26b2add729e6f645bd869f228f14190a06615538f3be6f7786f33d13d78ad2"
+        }
+      },
+      "cases": {
+        "sft": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              8.870537757873535,
+              6.76145076751709,
+              4.301215171813965
+            ],
+            "jittor": [
+              8.870537757873535,
+              6.7614521980285645,
+              4.301214694976807
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-sft-torch.json",
+              "sha256": "515f089cfcff693bc7ec0459025e13b3617006862b96dde3d62a10dab69bcb70"
+            },
+            "jittor": {
+              "file": "gemma-sft-jittor.json",
+              "sha256": "4385d0563709bb58b8ad0993ee119129c34f91572e61393ef393606c18a16490"
+            }
+          },
+          "scope": "FP32 text SFT on one card, actual SGD momentum steps using the same archived microbatch",
+          "initial_sha256": "2d832f361218e76ac2fe461a79e8f574e57940788dd157a61d88c943ae60a48f",
+          "fixture_sha256": "87e476f99cac81eae9ffeccc4981509412cf222e835c2c244c76606495ece4be"
+        },
+        "dpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.6931471824645996,
+              0.47493934631347656,
+              0.2973429262638092
+            ],
+            "jittor": [
+              0.6931471824645996,
+              0.47493934631347656,
+              0.2973429262638092
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-dpo-deterministic-torch.json",
+              "sha256": "77fed074dc01883b98cf8912d844ce4932f7d6980415cae08502dc867c591456"
+            },
+            "jittor": {
+              "file": "gemma-dpo-deterministic-jittor.json",
+              "sha256": "3ead6cbc536089d3f47d483fac9b1f9055ea8d09c7f78a378527502476a4749d"
+            }
+          },
+          "scope": "FP32 text DPO with independently precomputed frozen scores and three SGD updates",
+          "initial_sha256": "4c63fd116ae5a086e91f954030167186af30df869d2be95afb38e1925790a71e",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831
+          }
+        },
+        "grpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "jittor": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-grpo-deterministic-torch.json",
+              "sha256": "6ee31371093dab72c3b5f74861565dc024c8e76e8cdce78ff9c73982f86df09c"
+            },
+            "jittor": {
+              "file": "gemma-grpo-deterministic-jittor.json",
+              "sha256": "a6d2a751f114f920dec58b7818824460047cf9a4a2a2593f415cde7d1b46dd1d"
+            }
+          },
+          "scope": "FP32 text GRPO on one card with three SGD updates",
+          "initial_sha256": "e2cf572ad90f2fffb50d339481b417bfe11b425354c535fd3d12ac7ff30ac75b",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831
+          }
+        },
+        "reward": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 506,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.6794252395629883,
+              0.6941115856170654,
+              0.664142906665802
+            ],
+            "jittor": [
+              0.6794252395629883,
+              0.6941115856170654,
+              0.664142906665802
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-reward-deterministic-torch.json",
+              "sha256": "45874c2e03d5b8f67d08583e7a90c8694e1cb94f93e3d898e12fdc6765de6b4c"
+            },
+            "jittor": {
+              "file": "gemma-reward-deterministic-jittor.json",
+              "sha256": "01eedde87e2ea58abb91cc9cbdb674816978881622a6c1d491e15da6fe04ce6c"
+            }
+          },
+          "scope": "FP32 text REWARD on one card with three SGD updates",
+          "initial_sha256": "c20247018472a130ab030e46e36deb6583bc42827af20edbc182989d3d9d43f0",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831
+          }
+        },
+        "ppo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 989,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0002533889201004058,
+              0.004825660027563572,
+              0.010574187152087688
+            ],
+            "jittor": [
+              0.0002533889201004058,
+              0.004825660027563572,
+              0.010574187152087688
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-ppo-chunked-torch.json",
+              "sha256": "ff90bc4388c9204edd92c4c6ad1516cd417690e0b26c1213a439d0571285934f"
+            },
+            "jittor": {
+              "file": "gemma-ppo-chunked-jittor.json",
+              "sha256": "72002927a867d2dc835090d23aa3622f721c04b741804789e2f4d54d88a3159c"
+            }
+          },
+          "scope": "stock PPO with constrained live actor rollouts, full actor updates, frozen reference and scoring backbone, trained value head",
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 1662,
+            "backward_calls": 6588,
+            "explicit_transpose": true
+          },
+          "frozen_reference_staged_during_backward": true,
+          "grouped_parameter_gradients": true,
+          "streamed_optimizer_state": true
+        },
+        "gkd": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              1.4107048862399552e-09,
+              -6.612341341138972e-09,
+              -1.5644417983295966e-09
+            ],
+            "jittor": [
+              1.4107048862399552e-09,
+              -6.612341341138972e-09,
+              -1.5644417983295966e-09
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-gkd-deterministic-torch.json",
+              "sha256": "2100836d1987091cd020460e49492c7a1ba94def00111022a70204d4f19caf9e"
+            },
+            "jittor": {
+              "file": "gemma-gkd-deterministic-jittor.json",
+              "sha256": "6626321d3a31eb07743cf15a941d00509e2903c7bc7b16f42dc99ce095a18b25"
+            }
+          },
+          "scope": "FP32 offline GKD on one card with an independent frozen teacher whose scores were computed independently and cached for the fixed batch",
+          "initial_sha256": "aa56aedcbd21b8bb5f865e064703d15f797cfbca00a2ca86dac4e8840549331f",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831
+          }
+        },
+        "kto": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.5,
+              0.3690231144428253,
+              0.28674569725990295
+            ],
+            "jittor": [
+              0.5,
+              0.3690231144428253,
+              0.28674569725990295
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-kto-deterministic-torch.json",
+              "sha256": "03334b8ef0f4f908a60206f4d3d3ef4520e520292aa943caa755325df02e685f"
+            },
+            "jittor": {
+              "file": "gemma-kto-deterministic-jittor.json",
+              "sha256": "03d00053d3d3448159321a3345cbf569a1755819f19094431f5af4c961ba3df5"
+            }
+          },
+          "scope": "FP32 text KTO on one card with three SGD updates",
+          "initial_sha256": "9e20355965f470569bda8134414f11c4f07d0d1eec080266b81953de79b42c11",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831
+          }
+        },
+        "rloo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "jittor": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-rloo-deterministic-torch.json",
+              "sha256": "1d033ce93090873890091881dcc0d373c62f2bfbf98069679dcec0bbff79d2d6"
+            },
+            "jittor": {
+              "file": "gemma-rloo-deterministic-jittor.json",
+              "sha256": "22fe65b887c3990b28b96bb4a1caf2984799548fa33f5719b7ad9584a9296a5d"
+            }
+          },
+          "scope": "FP32 text RLOO on one card with three SGD updates",
+          "initial_sha256": "8238e515e7aaa8a289ba13690a9a14cf082fdd881e81fca4a78c557e5bf752bf",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831
+          }
+        },
+        "online_dpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.6931471824645996,
+              0.41721856594085693,
+              0.22943143546581268
+            ],
+            "jittor": [
+              0.6931471824645996,
+              0.41721856594085693,
+              0.22943143546581268
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-online-dpo-deterministic-torch.json",
+              "sha256": "165412ed49ad343591161a7732f3cea9857c18d135be5f4bd554a0327b613f98"
+            },
+            "jittor": {
+              "file": "gemma-online-dpo-deterministic-jittor.json",
+              "sha256": "4bdaec64f79b49d9d35b7eb2d2e458cd85c27481b4864b569918fff60ef01877"
+            }
+          },
+          "scope": "FP32 text ONLINE_DPO on one card with three SGD updates",
+          "initial_sha256": "62ecc7e49ea39947aafdc76566670529f904600b797c411cc19278d2d9109e57",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831
+          }
+        },
+        "gspo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0,
+              0.15020251274108887,
+              -0.14141136407852173
+            ],
+            "jittor": [
+              0.0,
+              0.15020251274108887,
+              -0.14141136407852173
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-gspo-deterministic-torch.json",
+              "sha256": "ff6d913170114298c65265dada5c26a9a3d591b8061388cb39206c9a959517e6"
+            },
+            "jittor": {
+              "file": "gemma-gspo-deterministic-jittor.json",
+              "sha256": "a4bf99d41d59b33d90c20424026374b08fb25ffe6571487de907522a067f1cf6"
+            }
+          },
+          "scope": "FP32 text GSPO on one card with three SGD updates",
+          "initial_sha256": "5b23d2404ee371b88afceeb8702fb9de461fcfa3ad0210d8d47a85f797054198",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831
+          }
+        },
+        "prm": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 506,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.6713212132453918,
+              0.7939327955245972,
+              0.6747431755065918
+            ],
+            "jittor": [
+              0.6713212132453918,
+              0.7939327955245972,
+              0.6747431755065918
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-prm-deterministic-torch.json",
+              "sha256": "45a27d5c74154e3f8b22085f2f31ba40508690a19fba9d0a74219a290695b5fa"
+            },
+            "jittor": {
+              "file": "gemma-prm-deterministic-jittor.json",
+              "sha256": "668ff28e500e601055514fdfd2550416d64676711b72265d90131afaf965a97e"
+            }
+          },
+          "scope": "FP32 text PRM on one card with three SGD updates",
+          "initial_sha256": "fa7d6c042b8dbf14fc0ef1d4bfbc180cd1b12e02d831942f9e1cbd718570ffcf",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831
+          }
+        },
+        "bco": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.6931471824645996,
+              0.41024249792099,
+              0.31149211525917053
+            ],
+            "jittor": [
+              0.6931471824645996,
+              0.41024249792099,
+              0.31149211525917053
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-bco-variance-deterministic-torch.json",
+              "sha256": "248a4462b0b3d1f154533708112f0a740340ed6aac20bb50394704e4e55e07a0"
+            },
+            "jittor": {
+              "file": "gemma-bco-variance-deterministic-jittor.json",
+              "sha256": "4951f1b551f431fe265a463068af0d2be4ab603ccf68333618f481ccaf91c48b"
+            }
+          },
+          "scope": "FP32 text BCO on one card with three SGD updates",
+          "initial_sha256": "a1f50097968deefdd2e33081c1c50f39bcb2ddbefae6a7b7ddbe824033755fa8",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831
+          }
+        },
+        "cpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              5.703612804412842,
+              4.3235883712768555,
+              2.5891265869140625
+            ],
+            "jittor": [
+              5.703612804412842,
+              4.3235883712768555,
+              2.5891265869140625
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-cpo-deterministic-torch.json",
+              "sha256": "471cdbf3ecd8532b715f3afa5e02501f01fb13bd4420d8b8074dcfed9a4a2fb1"
+            },
+            "jittor": {
+              "file": "gemma-cpo-deterministic-jittor.json",
+              "sha256": "7e20b7b3e2d28d5f1120714d7d117a3882ddf6534937ea56d30412398fad32e4"
+            }
+          },
+          "scope": "FP32 text CPO on one card with three SGD updates",
+          "initial_sha256": "78bc4c0e6264fe6875fa355c6878df117911906cad18d13ccd35001899109d0f",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831
+          }
+        },
+        "orpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              5.35373592376709,
+              3.330782413482666,
+              2.393484354019165
+            ],
+            "jittor": [
+              5.35373592376709,
+              3.330782413482666,
+              2.393484354019165
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-orpo-deterministic-torch.json",
+              "sha256": "f053bb1e4a719068f402a445d1cbbe4d856d2777064ecddc68c85a0012803b09"
+            },
+            "jittor": {
+              "file": "gemma-orpo-deterministic-jittor.json",
+              "sha256": "aca6f2257e615671b8740fbece19e2c9660fd1a44e25e275d0ae9003eb1debc6"
+            }
+          },
+          "scope": "FP32 text ORPO on one card with three SGD updates",
+          "initial_sha256": "78bc4c0e6264fe6875fa355c6878df117911906cad18d13ccd35001899109d0f",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831
+          }
+        },
+        "mpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              11.132633209228516,
+              5.67207145690918,
+              4.128299713134766
+            ],
+            "jittor": [
+              11.132633209228516,
+              5.67207145690918,
+              4.128299713134766
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-mpo-deterministic-torch.json",
+              "sha256": "9ebccb41393fc1d9950e00a09c55f207a4976a09ced91c966cd46671a0b3cc86"
+            },
+            "jittor": {
+              "file": "gemma-mpo-deterministic-jittor.json",
+              "sha256": "cb09ab412470713e0f87a66bd125d2730576e568dd54f7f86ffe35f030432dfc"
+            }
+          },
+          "scope": "FP32 text MPO with independently precomputed frozen scores and three SGD updates",
+          "initial_sha256": "e30908ebfe255444ed92c924e0d55f10e1e7f7c88b2688c6c58fc66cd8855f9c",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831
+          }
+        },
+        "nash_md": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              11.186330795288086,
+              2.43452787399292,
+              0.08422231674194336
+            ],
+            "jittor": [
+              11.186330795288086,
+              2.43452787399292,
+              0.08422231674194336
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-nash-md-staged-torch.json",
+              "sha256": "b32bff933e236dae47bb731ca27b90baca57df2dfe98eed7560c5071a147c0c1"
+            },
+            "jittor": {
+              "file": "gemma-nash-md-staged-jittor.json",
+              "sha256": "98fe3294d395678a3f4c238837bcef971fa553defb09a6ceeb4f7e27e411feed"
+            }
+          },
+          "scope": "FP32 text NASH_MD on one card with three SGD updates",
+          "initial_sha256": "b5061adac56909daf618f26024c02c5f9d7537b4c09a732c7a3885552c0e8a26",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831
+          }
+        },
+        "xpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              -2.891998529434204,
+              -7.7513580322265625,
+              -11.025904655456543
+            ],
+            "jittor": [
+              -2.891998529434204,
+              -7.7513580322265625,
+              -11.025904655456543
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-xpo-grouped-torch.json",
+              "sha256": "37acbde2fb7c8a47bdf052e75459ef4bb8a1e5fac1fb1a8ed1e9736790efc771"
+            },
+            "jittor": {
+              "file": "gemma-xpo-grouped-jittor.json",
+              "sha256": "0dca906fd9740ccd75ea9e83b23214b914599082083fe9124d0e2ce7923ee65c"
+            }
+          },
+          "scope": "FP32 text XPO on one card with three SGD updates",
+          "initial_sha256": "643dc79b027574dec7d0e67b733bb46cf6a156f5d5caaf0b2ce86d33ee1597d9",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 1662,
+            "backward_calls": 13170,
+            "explicit_transpose": true
+          },
+          "grouped_parameter_gradients": true
+        },
+        "openenv": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "jittor": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-openenv-explicit-torch.json",
+              "sha256": "77f3fba7249c1661a50d708bc671088bbb803a348e85d4cdfbb9abfb2d4530be"
+            },
+            "jittor": {
+              "file": "gemma-openenv-explicit-jittor.json",
+              "sha256": "07e430c52dee1336ff724a65dab9c017b9023dcc0339065beebcd282cad615fc"
+            }
+          },
+          "scope": "FP32 text OPENENV on one card with three SGD updates",
+          "initial_sha256": "9178f0528b3940da42a2acaf53f4a1b0dbf81abeff55410bb8dd84078f0db79a",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831,
+            "explicit_transpose": true
+          },
+          "environment_trajectory_sha256": "c65538772f53904c96b8f11e631b6528b847b6cee182cfc661acc43a7b981737"
+        },
+        "nemo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 988,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "jittor": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "gemma-nemo-explicit-torch.json",
+              "sha256": "2090cef6afb20370e285627f53a4d324145dcd59de3dc79ad2d0038f621bcbd4"
+            },
+            "jittor": {
+              "file": "gemma-nemo-explicit-jittor.json",
+              "sha256": "f45652492a5128c3524ddeb1b039c18573a914c63309620c6cd99a69ce62ba76"
+            }
+          },
+          "scope": "FP32 text NEMO on one card with three SGD updates",
+          "initial_sha256": "09f894cd012dd5360ed8edcef63156a26236289bb26a0562cdb995e3ebc00563",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 831,
+            "backward_calls": 831,
+            "explicit_transpose": true
+          },
+          "environment_trajectory_sha256": "e8495b591b95e170ff19f11ea62887f5c64dd275e67af1db7f605330b301d2bf"
+        }
+      }
+    },
+    "SmolVLM2-2.2B-Instruct": {
+      "checkpoint": "HuggingFaceTB/SmolVLM2-2.2B-Instruct",
+      "checkpoint_lock": {
+        "l2_revision": "482adb537c021c86670beed01cd58990d01e72e4",
+        "weight_sha256": {
+          "model-00001-of-00002.safetensors": "7c88a90e78f567460b2369a0369cc4dafbfda5607c9cb090b30fa4437b0282f2",
+          "model-00002-of-00002.safetensors": "cf3d0958a8240f71054a6812038f2a6bfbe2e5124573a3b363f6b120c9a52657"
+        }
+      },
+      "cases": {
+        "sft": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              3.633748769760132,
+              3.8951807022094727,
+              2.7658121585845947
+            ],
+            "jittor": [
+              3.633748769760132,
+              3.8951804637908936,
+              2.7658119201660156
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-sft-torch.json",
+              "sha256": "bd723da5ecb833cb907e4d5a305affe36a64d37d2d7f5d2429708c698a8e702c"
+            },
+            "jittor": {
+              "file": "smol-sft-jittor.json",
+              "sha256": "13efb1fbf4a257cf300e1faf38e6c7d2caaba21b600c55cdb90495a62e16c906"
+            }
+          },
+          "scope": "FP32 text SFT on one card, actual SGD momentum steps using the same archived microbatch",
+          "initial_sha256": "343a4fb1dc846c49dae0b2ddbde224ac1c91c2b3b5fa07c3bda609f940891dee",
+          "fixture_sha256": "2332d3c3a49d1435c64c2b8bb1d470ab9442552761e57c771c66100bee326d0c"
+        },
+        "dpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.6931471824645996,
+              0.4670253098011017,
+              0.4145502746105194
+            ],
+            "jittor": [
+              0.6931471824645996,
+              0.4670253098011017,
+              0.4145502746105194
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-dpo-torch.json",
+              "sha256": "6edbaaf94cb82855c86ecc530497d0b83a7d6737818c99791cb93dac9c4c9aca"
+            },
+            "jittor": {
+              "file": "smol-dpo-jittor.json",
+              "sha256": "490c44b414a9872d0ea5b866b0f14e1201ca13637131e690e3b99d1dde9ba1bc"
+            }
+          },
+          "scope": "FP32 text DPO on one card with an independent frozen reference and three SGD updates",
+          "initial_sha256": "e9fa3fa512c72ef4ab0c1499621fb2e9a77d8f09d1c7db66db7464b8a9add373"
+        },
+        "grpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "jittor": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-grpo-deterministic-torch.json",
+              "sha256": "ccfa3a74dc9b50a3564f58bd8b18cfe3e0e27b73723622abfc608023b6f94be5"
+            },
+            "jittor": {
+              "file": "smol-grpo-deterministic-jittor.json",
+              "sha256": "34ada749d998e6bc25e4da74adbbe26d2dde031ec2aa7c405f6e23eacc61501f"
+            }
+          },
+          "scope": "FP32 text GRPO on one card with three SGD updates",
+          "initial_sha256": "bd18990d1cf9e96eeec9bd0d7e22c27d3c35b47e94a0be4685c34f8563ccbd32",
+          "deterministic_algorithms": true
+        },
+        "reward": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 219,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.6976304054260254,
+              0.6974722146987915,
+              0.6971731185913086
+            ],
+            "jittor": [
+              0.6976304054260254,
+              0.6974722146987915,
+              0.6971731185913086
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-reward-deterministic-torch.json",
+              "sha256": "cfa925b62043c4127ecb17bc00fd0f4dc2c1278e37add602061cc4d87098f85c"
+            },
+            "jittor": {
+              "file": "smol-reward-deterministic-jittor.json",
+              "sha256": "d9feda5ebfc01cdc486a4d25bf410c6486386308b26ed80f302b7680813f8aa3"
+            }
+          },
+          "scope": "FP32 text REWARD on one card with three SGD updates",
+          "initial_sha256": "a8f4d7bab82c0255301f6b9c8f8f89b8d05602d8acfe5e04a3e9ddac8f9074a7",
+          "deterministic_algorithms": true
+        },
+        "ppo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 658,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0003459291474428028,
+              0.001022789510898292,
+              0.0001527573767816648
+            ],
+            "jittor": [
+              0.0003459291474428028,
+              0.001022789510898292,
+              0.0001527573767816648
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-ppo-seeded-torch.json",
+              "sha256": "fa6a5fb93099ac54e9375b9b6f940ce334a11f8922cd399642b0ad160e9d05a9"
+            },
+            "jittor": {
+              "file": "smol-ppo-seeded-jittor.json",
+              "sha256": "86de31f8f22cffadccce556225b0276de399afed08ca4f7fa39e50e7acec781c"
+            }
+          },
+          "scope": "stock PPO with constrained live actor rollouts, full actor updates, frozen reference and scoring backbone, trained value head",
+          "frozen_reference_staged_during_backward": false
+        },
+        "gkd": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              5.292648097565689e-09,
+              9.0585823286915e-09,
+              9.354121921489877e-09
+            ],
+            "jittor": [
+              5.292648097565689e-09,
+              9.0585823286915e-09,
+              9.354121921489877e-09
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-gkd-deterministic-torch.json",
+              "sha256": "797ff0fcbda37a3363c8afa8650d2562ef14ba4a492ae98bdd1c1a282258dd19"
+            },
+            "jittor": {
+              "file": "smol-gkd-deterministic-jittor.json",
+              "sha256": "b2e3718124a9f1dc6e51932c8a19234a16c7ebb977f9cb10aea46ea6f0168ea2"
+            }
+          },
+          "scope": "FP32 offline GKD on one card with an independent frozen teacher",
+          "initial_sha256": "b530b7b62e12c88d7af34db62cad92fb3a14b439c2f66592826290ee829ee9b0",
+          "deterministic_algorithms": true
+        },
+        "kto": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.5,
+              0.49674487113952637,
+              0.4906456470489502
+            ],
+            "jittor": [
+              0.5,
+              0.49674487113952637,
+              0.4906456470489502
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-kto-deterministic-torch.json",
+              "sha256": "9170f77bb7c58330df6376bb57256f5cb1b056c7b5c42136d79d95315e14686b"
+            },
+            "jittor": {
+              "file": "smol-kto-deterministic-jittor.json",
+              "sha256": "bf8128b32fb6b6aa2b13665792b9d4c998e12c70ae483d1a9ee9713587c190f4"
+            }
+          },
+          "scope": "FP32 text KTO on one card with three SGD updates",
+          "initial_sha256": "fb3ed7ca5381eae6019d7abce93153f607697a3a1e532ef964f88717d77d11a8",
+          "deterministic_algorithms": true
+        },
+        "rloo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "jittor": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-rloo-deterministic-torch.json",
+              "sha256": "b976ee594e31945da748fa81f0dc64c1cc09c5df2945f551ed7c497de71781ef"
+            },
+            "jittor": {
+              "file": "smol-rloo-deterministic-jittor.json",
+              "sha256": "9755682d76c0e731338ca1ff6b518bbda0c633d6fdf2271545d9aee402dc0b74"
+            }
+          },
+          "scope": "FP32 text RLOO on one card with three SGD updates",
+          "initial_sha256": "af69a618704fbf42e11b391e1c971eadf6a01d7bd92418da7d5ce1eff390b82b",
+          "deterministic_algorithms": true
+        },
+        "online_dpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.6931471824645996,
+              0.5669181942939758,
+              0.4732953906059265
+            ],
+            "jittor": [
+              0.6931471824645996,
+              0.5669181942939758,
+              0.4732953906059265
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-online-dpo-deterministic-torch.json",
+              "sha256": "06b275b1437520da4644272d59252908b43d51fd3b2ee9448b7cdeb9ddaeea20"
+            },
+            "jittor": {
+              "file": "smol-online-dpo-deterministic-jittor.json",
+              "sha256": "9c063e3a7db22e99621f5bf2ff832119cce3722cbf908c99e6cc565377e4254f"
+            }
+          },
+          "scope": "FP32 text ONLINE_DPO on one card with three SGD updates",
+          "initial_sha256": "4b43f5be1d04c91b3f920fdcd7fa2823a20232ab2dc9ab73023a805d006d585c",
+          "deterministic_algorithms": true
+        },
+        "gspo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0,
+              0.7739495038986206,
+              -0.02935415506362915
+            ],
+            "jittor": [
+              0.0,
+              0.7739495038986206,
+              -0.02935415506362915
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-gspo-deterministic-torch.json",
+              "sha256": "7735d79d1ed99c2eb0194fe002c3c67774b20c04b283d839f34f805220e6d13c"
+            },
+            "jittor": {
+              "file": "smol-gspo-deterministic-jittor.json",
+              "sha256": "a1022505ebc4d7abd0ca0c504d708a1d377bf2fed54d769fa6e1aa07909cce06"
+            }
+          },
+          "scope": "FP32 text GSPO on one card with three SGD updates",
+          "initial_sha256": "4081e42f7a582859ff40837b89c328dffcb20b3263881ba5ac13f6c3db971888",
+          "deterministic_algorithms": true
+        },
+        "prm": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 219,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.715546727180481,
+              0.7097966074943542,
+              0.7005647420883179
+            ],
+            "jittor": [
+              0.715546727180481,
+              0.7097966074943542,
+              0.7005647420883179
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-prm-deterministic-torch.json",
+              "sha256": "4743469d85f961dab94d80d54328ca8c368b5d88e71755527ee7a2ba81086859"
+            },
+            "jittor": {
+              "file": "smol-prm-deterministic-jittor.json",
+              "sha256": "df2d4ad22be857a45de52560db6834618aee429874da7e1459a3a9ecf003c050"
+            }
+          },
+          "scope": "FP32 text PRM on one card with three SGD updates",
+          "initial_sha256": "5a4bc4828f1d1a5939fd4d2aec1718308801e0944180737bfeab471378b17540",
+          "deterministic_algorithms": true
+        },
+        "bco": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.6931471824645996,
+              0.6802749633789062,
+              0.6581847667694092
+            ],
+            "jittor": [
+              0.6931471824645996,
+              0.6802749633789062,
+              0.6581847667694092
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-bco-variance-deterministic-torch.json",
+              "sha256": "f720630850f870cba1a9c0b9a1773800d04d7dee31b59c7171a68b23ac01d8e1"
+            },
+            "jittor": {
+              "file": "smol-bco-variance-deterministic-jittor.json",
+              "sha256": "084bdb9b5665ffae7045886d6dd30beb1623ecf0c2f3f36c15d53233baf3a256"
+            }
+          },
+          "scope": "FP32 text BCO on one card with three SGD updates",
+          "initial_sha256": "7d9c6dc3bcdb477ff3760d6beeffea4fe73dfaf4fad6431019afd5043c1a4624",
+          "deterministic_algorithms": true
+        },
+        "cpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              6.228633403778076,
+              2.979365825653076,
+              1.2831627130508423
+            ],
+            "jittor": [
+              6.228633403778076,
+              2.979365825653076,
+              1.2831627130508423
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-cpo-deterministic-torch.json",
+              "sha256": "8ae441c83dfa1b896bc73f6ec00f3eac738ef47d88c061b1fa10531c0bbff46a"
+            },
+            "jittor": {
+              "file": "smol-cpo-deterministic-jittor.json",
+              "sha256": "0cff87ed64a18b397ed265201401de0c0fc827a7a8e3489f9b84ba517f5b9ad9"
+            }
+          },
+          "scope": "FP32 text CPO on one card with three SGD updates",
+          "initial_sha256": "e34de87532978a215077d139f8e408f066418ca2138b9a6c519d4f1d332a1e74",
+          "deterministic_algorithms": true
+        },
+        "orpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              5.18323278427124,
+              4.385190010070801,
+              3.553856611251831
+            ],
+            "jittor": [
+              5.18323278427124,
+              4.385190010070801,
+              3.553856611251831
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-orpo-deterministic-torch.json",
+              "sha256": "4e504e87d9ec761ea97058dc3d49a2ccef94d8ed861d94d2996d6a9a3cdb3f71"
+            },
+            "jittor": {
+              "file": "smol-orpo-deterministic-jittor.json",
+              "sha256": "f9d9d5c6ce2f4e60f5445662fcf5a287093c1d0c2b6b589ee21f69ef56179b33"
+            }
+          },
+          "scope": "FP32 text ORPO on one card with three SGD updates",
+          "initial_sha256": "e34de87532978a215077d139f8e408f066418ca2138b9a6c519d4f1d332a1e74",
+          "deterministic_algorithms": true
+        },
+        "mpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              6.071106910705566,
+              3.6537625789642334,
+              4.126082420349121
+            ],
+            "jittor": [
+              6.071106910705566,
+              3.6537625789642334,
+              4.126082420349121
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-mpo-deterministic-torch.json",
+              "sha256": "93ffd0866921a14c7a02d3526720de71aeb38f2f5771c385abbe63f1bfdc7272"
+            },
+            "jittor": {
+              "file": "smol-mpo-deterministic-jittor.json",
+              "sha256": "d7e21772f9a39959e1a9a2d779dc5052bb0ba04149f4023df9842b68f681ae7f"
+            }
+          },
+          "scope": "FP32 text MPO on one card with an independent frozen reference and three SGD updates",
+          "initial_sha256": "e9fa3fa512c72ef4ab0c1499621fb2e9a77d8f09d1c7db66db7464b8a9add373",
+          "deterministic_algorithms": true
+        },
+        "nash_md": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              7.4142937660217285,
+              1.634652853012085,
+              0.36427831649780273
+            ],
+            "jittor": [
+              7.4142937660217285,
+              1.634652853012085,
+              0.36427831649780273
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-nash-md-deterministic-torch.json",
+              "sha256": "27568f778b75488dc52dbf446d9ffa9a8215cb3647be1ba54867b3a4c051dfc3"
+            },
+            "jittor": {
+              "file": "smol-nash-md-deterministic-jittor.json",
+              "sha256": "4cb007ab05f0982e5e8d0d098a9995822e70a1b0cb02afaaadf26132f768fb9c"
+            }
+          },
+          "scope": "FP32 text NASH_MD on one card with three SGD updates",
+          "initial_sha256": "48e146f8cc22eb2a0b68e6b7bc1c8cd4ceaad81a1bf1ab5c936e4a4c1d166128",
+          "deterministic_algorithms": true
+        },
+        "xpo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              -1.1722604036331177,
+              -1.4999024868011475,
+              -2.1122512817382812
+            ],
+            "jittor": [
+              -1.1722604036331177,
+              -1.4999024868011475,
+              -2.1122512817382812
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-xpo-deterministic-torch.json",
+              "sha256": "3de244e77b042193b2f25dc46862d607b7a5bf4c613eb65fd6cd3a1fe176cb5e"
+            },
+            "jittor": {
+              "file": "smol-xpo-deterministic-jittor.json",
+              "sha256": "b9edc8674b0c8baa7075501d21b3f94c9961a079257b563f14c9a38aac9c2384"
+            }
+          },
+          "scope": "FP32 text XPO on one card with three SGD updates",
+          "initial_sha256": "48e146f8cc22eb2a0b68e6b7bc1c8cd4ceaad81a1bf1ab5c936e4a4c1d166128",
+          "deterministic_algorithms": true
+        },
+        "openenv": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "jittor": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-openenv-explicit-torch.json",
+              "sha256": "d898efefb0381e4b76457802095b0b825af236a838e3038dd83b7e2281147fb1"
+            },
+            "jittor": {
+              "file": "smol-openenv-explicit-jittor.json",
+              "sha256": "a88372c6798032bad64befbc8605f1b28be422eb08d3d8731bc2348878f696fa"
+            }
+          },
+          "scope": "FP32 text OPENENV on one card with three SGD updates",
+          "initial_sha256": "f1c87376827742a5482b852e04300b30270c031fa9ab3157c0a06a2bd86eee0c",
+          "deterministic_algorithms": true,
+          "acl_linear_gradient_candidate": {
+            "forward_calls": 507,
+            "backward_calls": 507,
+            "explicit_transpose": true
+          },
+          "environment_trajectory_sha256": "608c92f7bdaf69b0358bfa532204e1cfd5936495c45e8b739b6fbb52bfa31689"
+        },
+        "nemo": {
+          "status": "passed",
+          "steps": 3,
+          "first_step_gradient_records": 657,
+          "fallback_delta": 0,
+          "loss": {
+            "torch": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "jittor": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "reports": {
+            "torch": {
+              "file": "smol-nemo-deterministic-torch.json",
+              "sha256": "426bd412192cf117bca38a3061f735bcebe75ad508a31003cab376afcb0c72d3"
+            },
+            "jittor": {
+              "file": "smol-nemo-deterministic-jittor.json",
+              "sha256": "d525b7d71a413f83784f6a606f9b59ef2a813accfdc2b02b79626460e71fc8ce"
+            }
+          },
+          "scope": "FP32 text NEMO on one card with three SGD updates",
+          "initial_sha256": "eadb9151d4fcc1b359b52aa2bb9fe5e9c3ee1d26c056d0f7219a89952a46b3d8",
+          "deterministic_algorithms": true,
+          "environment_trajectory_sha256": "6d3d401b523756678755bce7dfb32ef497de17b492a71171f26f4063dc06dff6"
+        }
+      }
+    }
+  }
+}
