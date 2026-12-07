@@ -49,7 +49,7 @@ python tools/run_upstream_tests.py --backend torch --device cpu --suite smoke --
 
 ### API 训练轨迹
 
-`tools/training_parity.py`、`tools/training_vlm.py` 和 `tools/training_ppo.py` 使用未改写的官方 Trainer API，分别记录文本、图文及 PPO 的代表配置。它们不等于执行支持表链接中的示例脚本。两端独立进程共享导出的全部初始参数和 buffers；数据顺序固定，逐步记录输入、模型输出、loss、梯度、更新后参数和 SGD momentum。图文配置还检查像素输入梯度。每个工作张量检查 CUDA 放置，候选端检查实际驻留、派发和零回退。
+`tools/training_parity.py`、`tools/training_vlm.py` 和 `tools/training_ppo.py` 使用未改写的官方 Trainer API，分别记录文本、图文及 PPO 的代表配置。它们不等于执行支持表链接中的示例脚本。两端独立进程共享导出的全部初始参数和 buffers；数据顺序固定，逐步记录输入、模型输出、loss、梯度、更新后参数和 SGD momentum。图文配置还检查像素输入梯度。每个工作张量检查 CUDA 放置，候选端检查实际驻留、派发和零回退。 图文轨迹缺少任一步的像素输入、模型 logits 或像素梯度都会拒绝导入；两端传给训练器计算 loss 的像素必须逐元素一致。
 
 FP32 对照预先使用 `atol=1e-5, rtol=1e-4`。固定 rollout 与约束贪心生成分别注明，不据此声明随机采样、外部环境或服务训练已验收。随机微型模型和合成数据只验证实现；不验证预训练模型效果。每份记录绑定脚本哈希和数据摘要。
 
@@ -66,6 +66,10 @@ python tools/support_matrix.py --training-record "$STATE/api-acceptance.json"
 训练支持表展示 NVIDIA / CUDA、AMD / ROCm 和 Ascend。CPU 测试及已有 CPU 证据保留在验证记录中。示例不要求先通过 CPU 验收：可直接在目标设备执行选定配置，与相同硬件上的独立原生参考对拍，保持数值、梯度及零 fallback 验收要求。
 
 验证页仅为已登记 CPU 配置、结果或执行证据显示 CPU 行，不为每个任务添加空的 CPU 验收项。
+
+### 真实 Gemma 4 图文训练轨迹
+
+`tools/real_model_vision_trajectory.py` 用于 Gemma 4 E2B 的三步 FP32 图文 DPO 或 MPO 对拍。参考端与候选端在同一个单 GPU Slurm 作业内依次运行，使用同一个本地 checkpoint，固定的图像及偏好样本，以及包含图像坐标修复的 TRL 0.29.1 源码和已审计的 Transformers 5.9.0。两端各自在 CUDA 上初始化生成式的五个音频和文本位置缓冲区。只训练视觉投影层，事先计算参考分数。`capture --help` 列出源码和结果路径参数，`compare` 检查初始参数、输入、logits、loss、梯度和 SGD 动量。将记录保存在仓库外。
 
 ### 环境与 CPU 工作流
 

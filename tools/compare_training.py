@@ -6,6 +6,32 @@ from pathlib import Path
 import numpy as np
 
 
+_VISION_ALGORITHMS = frozenset(("sft_vlm", "dpo_vlm", "mpo"))
+
+
+def is_vision_loss_pixel_input(algorithm, key):
+    return algorithm in _VISION_ALGORITHMS and key.startswith("loss_inputs/") and key.endswith("/pixel_values")
+
+
+def require_vision_trajectory(report, tensor_names):
+    """Require observations on both sides of the multimodal forward pass."""
+    if report["algorithm"] not in _VISION_ALGORITHMS:
+        return
+    policy_calls = report["forward_calls"].get("policy", 0)
+    if policy_calls < report["steps"]:
+        raise ValueError("missing multimodal policy forward calls")
+    for step in range(report["steps"]):
+        key = f"loss_inputs/{step}/pixel_values"
+        if key not in tensor_names:
+            raise ValueError("missing multimodal tensor: " + key)
+    for call in range(policy_calls):
+        prefix = f"forward/policy/{call}"
+        for key in (f"{prefix}/inputs/pixel_values", f"{prefix}/logits",
+                    f"input_gradients/{call}/pixel_values"):
+            if key not in tensor_names:
+                raise ValueError("missing multimodal tensor: " + key)
+
+
 def compare(reference, candidate, atol=1e-5, rtol=1e-4):
     reference, candidate = Path(reference), Path(candidate)
     reports = [json.loads((p/'result.json').read_text()) for p in (reference,candidate)]
@@ -62,7 +88,8 @@ def compare(reference, candidate, atol=1e-5, rtol=1e-4):
         for key in a.files:
             x,y=a[key],b[key]
             if x.shape!=y.shape or x.dtype!=y.dtype:raise ValueError('shape/dtype differs: '+key)
-            exact=key.startswith('initial/') or '/inputs/' in key or x.dtype.kind not in 'fc'
+            exact = (key.startswith('initial/') or '/inputs/' in key or x.dtype.kind not in 'fc'
+                     or is_vision_loss_pixel_input(left['algorithm'], key))
             if x.dtype.kind in 'fc':
                 if not np.array_equal(np.isnan(x),np.isnan(y)) or not np.array_equal(np.isposinf(x),np.isposinf(y)) or not np.array_equal(np.isneginf(x),np.isneginf(y)):
                     raise ValueError('nonfinite semantics differ: '+key)
@@ -86,6 +113,7 @@ def compare(reference, candidate, atol=1e-5, rtol=1e-4):
                 initial=key.replace('final/','initial/',1)
                 for z in (a,b):
                     if not np.array_equal(z[initial],z[key]):raise ValueError('frozen model changed: '+key)
+    require_vision_trajectory(left, {item['key'] for item in items if item['elements'] > 0})
     failed=sum(i['failed'] for i in items)
     return dict(status='passed' if failed==0 else 'failed',atol=atol,rtol=rtol,
                 algorithm=left['algorithm'],steps=left['steps'],tensor_count=len(items),

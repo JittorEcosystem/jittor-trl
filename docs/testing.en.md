@@ -49,7 +49,7 @@ Every runtime level requires actual per-node and worker placement on the declare
 
 ### API training trajectories
 
-`tools/training_parity.py`, `tools/training_vlm.py` and `tools/training_ppo.py` exercise unmodified official Trainer APIs for text, image and PPO representative configurations. They do not execute the example scripts linked by the support table. Independent backend processes share exported initial parameters and buffers. They fix data order and capture inputs, model outputs, loss, gradients, updated parameters and SGD momentum at each step. Image fixtures also capture pixel-input gradients. Workload tensors are checked for CUDA placement; the candidate additionally checks physical residency, dispatch and zero fallback.
+`tools/training_parity.py`, `tools/training_vlm.py` and `tools/training_ppo.py` exercise unmodified official Trainer APIs for text, image and PPO representative configurations. They do not execute the example scripts linked by the support table. Independent backend processes share exported initial parameters and buffers. They fix data order and capture inputs, model outputs, loss, gradients, updated parameters and SGD momentum at each step. Image fixtures also capture pixel-input gradients. Workload tensors are checked for CUDA placement; the candidate additionally checks physical residency, dispatch and zero fallback. Import rejects a multimodal trajectory that omits a step’s pixel input, model logits, or pixel gradients. The pixels consumed by the trainer’s loss calculation must match elementwise.
 
 The declared FP32 tolerances are `atol=1e-5, rtol=1e-4`. Fixed rollouts and constrained greedy generation are explicitly scoped and do not establish stochastic sampling, environment or service-training acceptance. Tiny random models and synthetic data test implementation, not pretrained task quality. Each record binds the capture-script hash and artifact digests.
 
@@ -66,6 +66,10 @@ python tools/support_matrix.py --training-record "$STATE/api-acceptance.json"
 The training support matrix displays NVIDIA / CUDA, AMD / ROCm and Ascend. CPU testing and recorded CPU evidence remain available in validation. Examples do not require CPU-first acceptance: run the selected configuration directly on its target device against an independent native reference on matching hardware, with the required numerical and gradient comparisons and zero fallback.
 
 Validation shows CPU rows only for recorded CPU selections, results or execution evidence; it does not add an empty CPU checklist to every task.
+
+### Real Gemma 4 image-training trajectories
+
+`tools/real_model_vision_trajectory.py` pairs three FP32 vision DPO or MPO steps on Gemma 4 E2B. Run the reference and candidate sequentially in the same single-GPU Slurm allocation with the same local checkpoint, image and preference example. The profile requires the image-position backport on TRL 0.29.1 and the audited Transformers 5.9.0 wheel. Both backends initialize the five generated audio and text position buffers independently on CUDA. It trains only the vision projection and precomputes the reference scores. See `capture --help` for source and result paths. `compare` checks initial state, inputs, logits, losses, gradients and SGD momentum. Store captures outside the repository.
 
 ### Environments and CPU workflows
 
