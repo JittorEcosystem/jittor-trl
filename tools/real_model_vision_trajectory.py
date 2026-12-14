@@ -22,6 +22,7 @@ RTOL = 1e-4
 STEPS = 3
 PROJECTION = "model.embed_vision.embedding_projection.weight"
 DPO_SOURCE = "trl/trainer/dpo_trainer.py"
+POSITION_COMMIT = "0ceb18eaef59c98740ffe74601eb80e99fad64c3"
 
 
 def sha256(path):
@@ -45,6 +46,10 @@ def verify_sources(args):
     ).strip()
     if commit != args.trl_commit:
         raise RuntimeError("TRL checkout does not match the requested commit")
+    if subprocess.check_output(
+        ("git", "-C", str(source_root), "status", "--porcelain"), text=True
+    ):
+        raise RuntimeError("TRL checkout has uncommitted files")
     def source(revision):
         return subprocess.check_output(
             ("git", "-C", str(source_root), "show", f"{revision}:{DPO_SOURCE}")
@@ -53,8 +58,13 @@ def verify_sources(args):
     base = source(lock["commit"])
     anchor = b'            "pixel_values",\n            "pixel_attention_mask",'
     with_positions = b'            "pixel_values",\n            "image_position_ids",\n            "pixel_attention_mask",'
+    position_source = source(POSITION_COMMIT)
     if (hashlib.sha256(base).hexdigest() != lock["files"][DPO_SOURCE]
-            or base.count(anchor) != 2 or source(commit) != base.replace(anchor, with_positions)):
+            or base.count(anchor) != 2
+            or position_source != base.replace(anchor, with_positions)
+            or subprocess.call(
+                ("git", "-C", str(source_root), "merge-base", "--is-ancestor", POSITION_COMMIT, commit)
+            ) != 0):
         raise RuntimeError("expected the TRL 0.29.1 two-path image-position backport")
     patched_digest = hashlib.sha256(source(commit)).hexdigest()
     expected = {name: digest for name, digest in lock["files"].items() if name.startswith("trl/")}
@@ -298,7 +308,17 @@ def train(args, torch, jt, identity):
         for key in ("ref_chosen_logps", "ref_rejected_logps"):
             capture.arrays[key] = np.asarray(trainer.train_dataset[0][key], dtype=np.float32)
         record_progress(output, "reference-ready")
-        outcome = trainer.train()
+        from paired_dpo import paired_dpo
+        from gemma_position import frozen_image_positions
+        with (
+            paired_dpo() if jt is not None else nullcontext() as digest,
+            frozen_image_positions(torch, model) if jt is not None else nullcontext() as position_digest,
+        ):
+            if position_digest:
+                identity["position_lookup_sha256"] = position_digest
+            if digest:
+                identity["paired_dpo_sha256"] = digest
+            outcome = trainer.train()
     finally:
         for handle in handles:
             handle.remove()
@@ -358,12 +378,35 @@ def capture(args):
         raise RuntimeError("unexpected Jittor source commit")
     if subprocess.check_output((*command, "status", "--porcelain")):
         raise RuntimeError("candidate framework worktree has uncommitted files")
+    if not args.transformers_adapter_source or not args.transformers_adapter_commit:
+        raise RuntimeError("candidate requires a jittor-transformers source profile")
+    adapter_source = args.transformers_adapter_source.resolve()
+    adapter_command = ("git", "-C", str(adapter_source))
+    if subprocess.check_output(
+            (*adapter_command, "rev-parse", "HEAD"), text=True).strip() != args.transformers_adapter_commit:
+        raise RuntimeError("unexpected jittor-transformers source commit")
+    if subprocess.check_output((*adapter_command, "status", "--porcelain")):
+        raise RuntimeError("jittor-transformers source worktree has uncommitted files")
+    direct = json.loads(
+        metadata.distribution("jittor-transformers").read_text("direct_url.json") or "{}"
+    )
+    if direct.get("url") != adapter_source.as_uri():
+        raise RuntimeError("installed jittor-transformers does not match its source profile")
     if not Path(jittor_trl.__file__).is_relative_to(ROOT / "jittor_trl"):
         raise RuntimeError("candidate imports the wrong jittor-trl adapter")
     identity["framework_source_commit"] = args.core_commit
+    identity["transformers_adapter_source_commit"] = args.transformers_adapter_commit
     jittor_trl.arm()
     if not install_module_patches(expected_entry_points=("jittor_trl", "jittor_transformers")).ok:
         raise RuntimeError("real-model adapters could not be activated")
+    import jittor_transformers
+    installed_adapter = Path(jittor_transformers.__file__).resolve().parent
+    for relative in ("__init__.py", "adapter.py", "transformers_gemma4.py"):
+        installed = installed_adapter / relative
+        source_file = adapter_source / "jittor_transformers" / relative
+        if (not installed.is_file() or not source_file.is_file()
+                or sha256(installed) != sha256(source_file)):
+            raise RuntimeError(f"installed jittor-transformers differs: {relative}")
     with jt.runtime.scope(use_cuda=1, backend_fallback="error"), jt.flag_scope(use_parallel_op_compiler=3):
         identity["fallback_before"] = jt.core.backend_fallback_count()
         train(args, torch, jt, identity)
@@ -394,14 +437,20 @@ def compare(args):
     if (left["backend"], right["backend"]) != ("native", "jittor"):
         raise RuntimeError("expected independent PyTorch and Jittor captures")
     for name in ("versions", "hardware", "task", "trl_source_commit", "steps", "checkpoint_config_sha256",
-                 "dpo_source_sha256", "trainer_class", "allocation", "generated_positions_device"):
+                 "dpo_source_sha256", "trainer_class", "generated_positions_device"):
         if left[name] != right[name]:
             raise RuntimeError(f"trajectory profile differs: {name}")
-    if left["steps"] != STEPS or not left["allocation"] or left["generated_positions_device"] != "cuda":
-        raise RuntimeError("expected three steps from the same Slurm allocation")
+    allocations = (left.get("allocation"), right.get("allocation"))
+    if left["steps"] != STEPS or not all(allocations) or left["generated_positions_device"] != "cuda":
+        raise RuntimeError("expected three CUDA steps from Slurm allocations")
+    same_allocation = allocations[0] == allocations[1]
+    if not same_allocation and not args.allow_distinct_allocations:
+        raise RuntimeError("trajectory profile differs: allocation")
     if (right["physical_checks"] <= 0 or right.get("fallback_before") is None
             or right.get("fallback_after") != right["fallback_before"]):
         raise RuntimeError("candidate lacks physical CUDA and zero-fallback evidence")
+    if not right.get("transformers_adapter_source_commit"):
+        raise RuntimeError("candidate lacks a jittor-transformers source identity")
     required_metrics, required_inputs = required_observations()
     for path, record in zip(paths, (left, right), strict=True):
         if required_inputs != record["inputs"].keys():
@@ -432,6 +481,7 @@ def compare(args):
     write_json(outside_output(args.output), {
         "status": "passed" if passed else "failed", "task": left["task"], "steps": left["steps"],
         "atol": ATOL, "rtol": RTOL, "reference": left, "candidate": right,
+        "same_allocation": same_allocation,
         "initial_tensors": len(a_state), "state_mismatches": states, "input_mismatches": inputs, "metrics": metrics,
     })
     return 0 if passed else 1
@@ -448,11 +498,14 @@ def main():
     run.add_argument("--trl-commit", required=True)
     run.add_argument("--core-source", type=Path)
     run.add_argument("--core-commit")
+    run.add_argument("--transformers-adapter-source", type=Path)
+    run.add_argument("--transformers-adapter-commit")
     run.add_argument("--output", required=True, type=Path)
     match = sub.add_parser("compare")
     match.add_argument("--reference", required=True, type=Path)
     match.add_argument("--candidate", required=True, type=Path)
     match.add_argument("--output", required=True, type=Path)
+    match.add_argument("--allow-distinct-allocations", action="store_true")
     args = cli.parse_args()
     if args.command == "capture":
         capture(args)
