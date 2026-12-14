@@ -21,6 +21,7 @@ def capture(path, backend, mutation=None):
         "trl_source_commit": "test source", "steps": 3, "checkpoint_config_sha256": "test checkpoint",
         "dpo_source_sha256": "test DPO", "trainer_class": "trl.DPOTrainer", "allocation": "1234",
         "physical_checks": 31, "fallback_before": 0, "fallback_after": 0, "generated_positions_device": "cuda",
+        "transformers_adapter_source_commit": "test adapter" if backend == "jittor" else None,
     }
     initial = {"parameter.projection": "same weights"}
     if mutation == "allocation":
@@ -58,6 +59,7 @@ def capture(path, backend, mutation=None):
 def test_invalid_trajectory_reports(tmp_path, mutation, error):
     args = Namespace(reference=capture(tmp_path / "native", "native"),
                      candidate=capture(tmp_path / "jittor", "jittor", mutation),
+                     allow_distinct_allocations=False,
                      output=tmp_path / "result.json")
     with pytest.raises(RuntimeError, match=error):
         vision.compare(args)
@@ -67,11 +69,24 @@ def test_invalid_trajectory_reports(tmp_path, mutation, error):
 def test_same_state_inputs_and_original_tolerance_are_required(tmp_path, mutation):
     args = Namespace(reference=capture(tmp_path / "native", "native"),
                      candidate=capture(tmp_path / "jittor", "jittor", mutation),
+                     allow_distinct_allocations=False,
                      output=tmp_path / "result.json")
     assert vision.compare(args) == int(mutation is not None)
     report = json.loads(args.output.read_text())
     assert report["status"] == ("passed" if mutation is None else "failed")
     assert report["atol"] == 1e-5 and report["rtol"] == 1e-4
+    assert report["same_allocation"] is True
+
+
+def test_distinct_allocations_require_explicit_opt_in(tmp_path):
+    args = Namespace(reference=capture(tmp_path / "native", "native"),
+                     candidate=capture(tmp_path / "jittor", "jittor", "allocation"),
+                     allow_distinct_allocations=True,
+                     output=tmp_path / "result.json")
+    assert vision.compare(args) == 0
+    report = json.loads(args.output.read_text())
+    assert report["status"] == "passed"
+    assert report["same_allocation"] is False
 
 
 @pytest.mark.parametrize("shared_registry", [False, True])

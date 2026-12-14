@@ -1,0 +1,73 @@
+"""Single-token inference only, pinned FP32 text model."""
+from contextlib import contextmanager
+from importlib.metadata import version
+
+from fixed_training import _temporary
+
+
+def _eligible(x, w, module, width, torch):
+    return (not module.training and not w.requires_grad and module.weight is w
+            and x.ndim >= 2 and x.shape[0] == 2 and x.shape[-1] == width
+            and 0 < x.numel() <= 64 * width and x.numel() % width == 0
+            and not x.requires_grad and x.dtype == w.dtype == torch.float32
+            and x.device == w.device and x.device.type == "cuda")
+
+
+@contextmanager
+def decode_norm(text,torch,jt):
+    """Scope the frozen two-prompt benchmark to a single inference call site."""
+    from jittor.compat.torch.publication import namespace_owner
+    if (namespace_owner(torch) is not jt or version("trl") != "0.29.1"
+            or version("transformers") != "5.9.0" or torch.cuda.device_count()!=1
+            or torch.cuda.get_device_name(0)!="NVIDIA GeForce RTX 4090"
+            or text.training or any(p.requires_grad for p in text.parameters())):
+        raise RuntimeError("Expected the pinned frozen FP32 text decoder")
+    entries=[]
+    from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5RMSNorm
+    from transformers.models.gemma4.modeling_gemma4 import Gemma4RMSNorm
+    stats=[0]
+    def patch(m):
+        old=m.forward
+        q=type(m) is Qwen3_5RMSNorm
+        if not q and not m.with_scale:return
+        w=m.weight
+        d=w.numel()
+        if d not in (128,256,512,1536,2048):return
+        assert not w.requires_grad and w.dtype==torch.float32 and w.device.type=='cuda'
+        src=r"""
+__global__ void decode_norm(const float* x,const float* w,float* out){
+    int t=threadIdx.x,b=blockIdx.x*DVAL;
+    float a[4]={0,0,0,0};
+    for(int j=t*4;j<DVAL;j+=4*blockDim.x){
+        #pragma unroll
+        for(int i=0;i<4;i++){
+            float v=x[b+j+i];a[i]=__fadd_rn(a[i],__fmul_rn(v,v));
+        }
+    }
+    float s=__fadd_rn(__fadd_rn(__fadd_rn(a[0],a[1]),a[2]),a[3]);
+    __shared__ float p[128];
+    p[t]=s;__syncthreads();
+    for(int k=blockDim.x/2;k>=32;k/=2){
+        if(t<k)p[t]=__fadd_rn(p[t],p[t+k]);
+        __syncthreads();
+    }
+    if(t>=32)return;
+    s=p[t];
+    for(int k=1;k<32;k*=2)s=__fadd_rn(s,__shfl_down_sync(0xffffffffu,s,k));
+    float inv=rsqrtf(__fadd_rn(__fmul_rn(__shfl_sync(0xffffffffu,s,0),1.f/DVAL.f),EPSVAL));
+    for(int j=t;j<DVAL;j+=32)out[b+j]=__fmul_rn(__fmul_rn(x[b+j],inv),SCALEVAL);
+}
+int n=in0->num/DVAL;
+decode_norm<<<n,(n<8?128:n<16?64:32)>>>(in0_p,in1_p,out0_p);
+CHECK(cudaGetLastError()==0);
+""".replace("DVAL",str(d)).replace("EPSVAL",str(float(m.eps))+'f').replace("SCALEVAL","__fadd_rn(1.f,w[j])" if q else "w[j]")
+        def apply(x):
+            if not _eligible(x,w,m,d,torch):return old(x)
+            stats[0]+=1
+            return jt.code(x.shape,'float32',[x.contiguous(),w],backend='cuda',cuda_src=src).detach()
+        entries.append((m,'forward',apply))
+    for m in text.modules():
+        if type(m) in (Qwen3_5RMSNorm,Gemma4RMSNorm):patch(m)
+    if not entries:raise ValueError('No matching normalization layers')
+    with _temporary(entries):
+        yield stats

@@ -12,6 +12,20 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
+def _messages(name, row):
+    messages = row["prompt"] + row["completion"]
+    if name != "SmolVLM2-2.2B Instruct":
+        return messages
+    return [dict(m, content=[{"type": "text", "text": m["content"]}]) for m in messages]
+
+
+def _check_text(tokenizer, ids, row):
+    decoded = tokenizer.decode(ids, skip_special_tokens=False)
+    for message in row["prompt"] + row["completion"]:
+        if not message["content"] or message["content"] not in decoded:
+            raise ValueError("Chat template dropped a message body")
+
+
 def capture(repo, models, out):
     from transformers import AutoTokenizer
 
@@ -26,11 +40,14 @@ def capture(repo, models, out):
         assert tokenizer.chat_template
         encoded = {}
         for split, rows in official['payload'].items():
+            conversations = [_messages(name, row) for row in rows]
+            batch = tokenizer.apply_chat_template(
+                conversations, tokenize=True, add_generation_prompt=False, return_dict=False,
+            )
             sequences = []
-            for row in rows:
-                ids = tokenizer.apply_chat_template(row['prompt'] + row['completion'], tokenize=True,
-                                                    add_generation_prompt=False, return_dict=False)
+            for row, ids in zip(rows, batch, strict=True):
                 assert isinstance(ids, list) and ids and all(isinstance(x, int) for x in ids)
+                _check_text(tokenizer, ids, row)
                 sequences.append({'ids': ids, 'label': row['label']})
             encoded[split] = {'rows': len(rows), 'tokens': sum(len(s['ids']) for s in sequences),
                               'sha256': digest(sequences)}
