@@ -11,11 +11,11 @@ def main():
         parser.add_argument("--"+key, type=Path, required=True)
     parser.add_argument("--backend", choices=("native", "jittor"), required=True)
     parser.add_argument("--task", choices=("ppo",), required=True)
-    for flag in ("static-rollout", "trajectory-delta", "flat-expansions", "ordered-frozen", "batch-readout"):
+    for flag in ("reuse-critic", "static-rollout", "trajectory-delta", "flat-expansions", "ordered-frozen", "batch-readout"):
         parser.add_argument("--"+flag, action="store_true")
     opts = parser.parse_args()
-    if opts.static_rollout and opts.backend != "jittor":
-        parser.error("--static-rollout requires the Jittor benchmark")
+    if (opts.reuse_critic or opts.static_rollout) and opts.backend != "jittor":
+        parser.error("Rollout optimizations require the Jittor benchmark")
     if opts.flat_expansions and opts.ordered_frozen:
         parser.error("Choose one projection strategy")
     if not __debug__:
@@ -258,11 +258,19 @@ def main():
                     return frozen(*args, **kw)
             return run
         replay = jt.flags.auto_graph_replay if jt else None
+        reuse = dict(hits=0, misses=0)
         snapshots = []
         with ExitStack() as stack:
             if jt:
                 stack.enter_context(jt.flag_scope(auto_graph_replay=0))
             if jt:
+                if opts.reuse_critic:
+                    from frozen_critic import critic_entry
+                    if (value.model is not reference.model or actor.model is reference.model
+                            or getattr(text.config, 'attention_dropout', None) != 0):
+                        raise RuntimeError("Expected one deterministic shared critic backbone")
+                    entry = critic_entry(reference.model, torch, lambda: len(losses), reuse)
+                    stack.enter_context(_temporary([entry]))
                 for net in (actor, reference):
                     if opts.static_rollout:
                         # This fixture never adds or removes layers. Preserve a
@@ -315,7 +323,7 @@ def main():
             hardware=torch.cuda.get_device_name(0),training_loss=float(np.mean(trace)),losses=trace,lr=.001,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],
             peak_allocated_bytes=timing['measured_memory']['peak_allocated_bytes'],inputs=inputs,
-            fallback_before=before,fallback_after=after,projection_hits=hits,delta=coverage,static_rollout=opts.static_rollout,l4_accepted=False)
+            fallback_before=before,fallback_after=after,projection_hits=hits,delta=coverage,critic_reuse=reuse,static_rollout=opts.static_rollout,l4_accepted=False)
         (out/'result.json').write_text(json.dumps(info,indent=2))
 
 
