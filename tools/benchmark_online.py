@@ -198,10 +198,21 @@ def main():
                     bias[row, domains[domain] if input_ids.shape[1]==254 else [tokenizer.eos_token_id]] = 0
                 return scores + torch.tensor(bias, device='cuda')
 
+        # Online DPO generates once with the policy alone. Its successive
+        # prefixes differ by construction. Only its paired scoring can reuse
+        # the frozen prefix. Mixture trainers can share during rollout too.
+        policy_generation = False
+
         def wrap_generate(original, role):
             def generate(*args, **kwargs):
                 assert 'logits_processor' not in kwargs
-                output = original(*args, logits_processor=LogitsProcessorList([Constrain(role)]), **kwargs)
+                nonlocal policy_generation
+                previous = policy_generation
+                policy_generation = task == "online_dpo"
+                try:
+                    output = original(*args, logits_processor=LogitsProcessorList([Constrain(role)]), **kwargs)
+                finally:
+                    policy_generation = previous
                 key=f'{steps[0]}/{role}.generated'
                 assert key not in inputs
                 inputs[key] = digest(output)
@@ -317,10 +328,14 @@ def main():
                     from shared_prefix import shared_prefix
                     if task=="online_dpo":
                         adapter=stack.enter_context(online_pair(trainer))
-                    if task in ("xpo","nash_md"):
+                    if task in ("xpo","nash_md") or opts.static_rollout:
                         stack.enter_context(jt.flag_scope(auto_graph_replay=0))
                     if opts.share_prefix:
-                        stack.enter_context(_temporary(shared_prefix(model.model, reference.model, body, torch, steps, stats, capacity=1 if task=="online_dpo" else 6)))
+                        stack.enter_context(_temporary(shared_prefix(
+                            model.model, reference.model, body, torch, steps, stats,
+                            capacity=1 if task=="online_dpo" else 6,
+                            enabled=lambda: not policy_generation,
+                        )))
                     snapshots = []
                     for net in (model, reference):
                         if opts.static_rollout:

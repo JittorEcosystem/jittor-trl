@@ -17,7 +17,48 @@ def identity(value, torch, limit):
     raise ValueError
 
 
-def shared_prefix(policy, reference, body, torch, steps, stats, *, capacity=1):
+def _owner_check(core, parameters, buffers):
+    """Check both registrations in a single walk on the Jittor frontend.
+
+    Keep the original tensor references alive, including tied slots. Fall back
+    to public iterators unless we can account for every parameter and buffer.
+    """
+    def slow():
+        return (tuple(map(id, core.parameters())) == parameter_ids
+                and tuple(map(id, core.buffers())) == buffer_ids)
+
+    parameter_ids = tuple(map(id, parameters))
+    buffer_ids = tuple(map(id, buffers))
+    if not callable(getattr(type(core), "_var_attrs", None)):
+        return slow
+
+    modules = tuple(core.modules())
+    if not all(callable(getattr(type(m), "_var_attrs", None)) for m in modules):
+        return slow
+    slots = tuple(tuple(m._var_attrs()) for m in modules)
+    all_ids = {id(v) for items in slots for _, v in items}
+    if not all_ids.issuperset(parameter_ids + buffer_ids):
+        return slow
+
+    def same():
+        current = core.modules()
+        if len(current) != len(modules):
+            return False
+        for m, owner, saved in zip(current, modules, slots):
+            if m is not owner:
+                return False
+            items = m._var_attrs()
+            if len(items) != len(saved):
+                return False
+            for (name, value), (old_name, old_value) in zip(items, saved):
+                if old_name != name or old_value is not value:
+                    return False
+        return True
+
+    return same
+
+
+def shared_prefix(policy, reference, body, torch, steps, stats, *, capacity=1, enabled=None):
     """For a single frozen-backbone policy or its verified copy with a distinct scale."""
     single_policy = policy is reference
     left, right = getattr(policy, body), getattr(reference, body)
@@ -43,6 +84,7 @@ def shared_prefix(policy, reference, body, torch, steps, stats, *, capacity=1):
         params = tuple(core.parameters())
         buffers = tuple(core.buffers())
         frozen = tuple(p for p in params if p is not norm.weight)
+        owners_match = _owner_check(core, params, buffers)
         drops = tuple(m for m in text.modules() if "Dropout" in type(m).__name__)
 
         def state():
@@ -50,8 +92,7 @@ def shared_prefix(policy, reference, body, torch, steps, stats, *, capacity=1):
             if (getattr(core, body) is not text or text.norm is not norm
                     or text.config.attention_dropout != 0 or any(m.p for m in drops)
                     or any(p.requires_grad for p in frozen)
-                    or tuple(map(id, core.parameters())) != tuple(map(id, params))
-                    or tuple(map(id, core.buffers())) != tuple(map(id, buffers))):
+                    or not owners_match()):
                 return None
             try:
                 return tuple(p._version for p in frozen + buffers)
@@ -60,6 +101,8 @@ def shared_prefix(policy, reference, body, torch, steps, stats, *, capacity=1):
 
         @wraps(original)
         def forward(*args, **kw):
+            if enabled is not None and not enabled():
+                return original(*args, **kw)
             ids = kw.get("input_ids", args[0] if args else None)
             if (ids is None or ids.ndim != 2 or kw.get("use_cache") or
                     kw.get("past_key_values") is not None or kw.get("output_attentions")

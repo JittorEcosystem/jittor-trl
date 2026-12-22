@@ -138,6 +138,21 @@ class SharedPrefixTest(unittest.TestCase):
         reference(ids)
         self.assertEqual(self.b.calls, 3)
 
+    def test_unpaired_generation_skips_cache(self):
+        active = [False]
+        (_, _, policy), (_, _, reference) = shared_prefix(
+            self.a, self.b, "body", self.torch, self.steps, self.stats,
+            enabled=lambda: active[0])
+        ids = Tensor(b"abc")
+        policy(ids)
+        reference(ids)
+        self.assertEqual(self.stats, dict(hits=0, misses=0))
+        active[0] = True
+        policy(ids)
+        reference(ids)
+        self.assertEqual(self.stats, dict(hits=1, misses=1))
+        self.assertEqual(self.b.calls, 1)
+
     def test_single_policy(self):
         self.a.body.norm.weight.requires_grad = True
         (_,_,run), = shared_prefix(self.a,self.a,"body",self.torch,self.steps,self.stats)
@@ -146,3 +161,41 @@ class SharedPrefixTest(unittest.TestCase):
         self.assertEqual(run(Tensor(b"abc")).last_hidden_state,b"abc"*3)
         self.assertEqual(self.a.calls,1)
         self.assertEqual(self.stats,dict(hits=1,misses=1))
+
+
+def test_one_walk_owners():
+    from shared_prefix import _owner_check
+
+    class Node:
+        def __init__(self, *items):
+            self.items = list(items)
+            self.nodes = [self]
+
+        def modules(self):
+            return self.nodes
+
+        def _var_attrs(self):
+            return self.items
+
+    param, buffer = object(), object()
+    core = Node(("weight", param))
+    child = Node(("alias", param), ("positions", buffer))
+    core.nodes.append(child)
+    valid = _owner_check(core, (param,), (buffer,))
+    assert valid()
+    child.items[1] = ("positions", object())
+    assert not valid()
+    child.items[1] = ("positions", buffer)
+    assert valid()
+    child.items[0] = ("other", param)
+    assert not valid()
+    child.items[0] = ("alias", param)
+    core.nodes[1] = Node(*child.items)
+    assert not valid()
+    core.nodes[1] = child
+    child.items.append(("extra", object()))
+    assert not valid()
+    child.items.pop()
+    assert valid()
+    core.items[0] = ("weight", object())
+    assert not valid()
