@@ -45,6 +45,10 @@ def critic_entry(core, torch, step, stats):
         if stamp is None:
             previous = result = None
             return original(*args, **kw)
+        # The pinned reference and critic scoring calls never consume a
+        # generation cache. Some nested text configs otherwise default to
+        # returning one even when the outer config disables caching.
+        kw["use_cache"] = False
         if key == previous:
             stats["hits"] += 1
             return result

@@ -48,6 +48,7 @@ class Core:
 
     def forward(self, **kw):
         self.calls += 1
+        self.kwargs = kw
         return NS(hidden_states=(Tensor(b"hh"),))
 
 
@@ -59,6 +60,7 @@ def test_critic(change):
     run = critic_entry(c, NS(Tensor=Tensor), lambda: step[0], stats)[2]
     kv = dict(input_ids=Tensor(b"ax"), attention_mask=Tensor(b"11"), output_hidden_states=True)
     first = run(**kv, return_dict=True, pixel_values=None)
+    assert c.kwargs["use_cache"] is False
     assert run(**kv, use_cache=False) is first and stats["hits"] == 1
     if change == "ids":
         kv["input_ids"].values = b"bx"
@@ -81,3 +83,12 @@ def test_critic(change):
     else:
         c.config.use_cache = True
     assert run(**kv) is not first and c.calls == 2
+
+
+def test_critic_preserves_explicit_generation():
+    c = Core()
+    run = critic_entry(c, NS(Tensor=Tensor), lambda: 0, dict(hits=0, misses=0))[2]
+    run(input_ids=Tensor(b"ab"), output_hidden_states=True, use_cache=True)
+    assert c.kwargs["use_cache"] is True
+    run(input_ids=Tensor(b"ab"), output_hidden_states=False)
+    assert "use_cache" not in c.kwargs
