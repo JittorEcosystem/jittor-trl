@@ -11,9 +11,11 @@ def main():
         parser.add_argument("--"+key, type=Path, required=True)
     parser.add_argument("--backend", choices=("native", "jittor"), required=True)
     parser.add_argument("--task", choices=("ppo",), required=True)
-    for flag in ("trajectory-delta", "flat-expansions", "ordered-frozen", "batch-readout"):
+    for flag in ("static-rollout", "trajectory-delta", "flat-expansions", "ordered-frozen", "batch-readout"):
         parser.add_argument("--"+flag, action="store_true")
     opts = parser.parse_args()
+    if opts.static_rollout and opts.backend != "jittor":
+        parser.error("--static-rollout requires the Jittor benchmark")
     if opts.flat_expansions and opts.ordered_frozen:
         parser.error("Choose one projection strategy")
     if not __debug__:
@@ -256,11 +258,18 @@ def main():
                     return frozen(*args, **kw)
             return run
         replay = jt.flags.auto_graph_replay if jt else None
+        snapshots = []
         with ExitStack() as stack:
             if jt:
                 stack.enter_context(jt.flag_scope(auto_graph_replay=0))
             if jt:
                 for net in (actor, reference):
+                    if opts.static_rollout:
+                        # This fixture never adds or removes layers. Preserve a
+                        # fresh list for each caller and restore after training.
+                        modules = tuple(net.modules())
+                        snapshots.append((net, modules))
+                        stack.enter_context(_temporary([(net, "modules", lambda ms=modules: list(ms))]))
                     decoder = net.model.text_model if hasattr(net.model, "text_model") else net.model.language_model
                     entries = [(layer, "forward", frozen_block(layer)) for layer in decoder.layers]
                     if opts.ordered_frozen:
@@ -277,6 +286,9 @@ def main():
                     from qwen_trajectory_delta import short_delta
                     coverage = stack.enter_context(short_delta(actor, reference))
             trainer.train()
+        for net, modules in snapshots:
+            if tuple(map(id, modules)) != tuple(map(id, net.modules())):
+                raise RuntimeError("Module graph changed during fixed PPO rollout")
         if coverage is not None:
             assert coverage["used"] > 0
         sync(torch,jt)
@@ -303,7 +315,7 @@ def main():
             hardware=torch.cuda.get_device_name(0),training_loss=float(np.mean(trace)),losses=trace,lr=.001,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],
             peak_allocated_bytes=timing['measured_memory']['peak_allocated_bytes'],inputs=inputs,
-            fallback_before=before,fallback_after=after,projection_hits=hits,delta=coverage,l4_accepted=False)
+            fallback_before=before,fallback_after=after,projection_hits=hits,delta=coverage,static_rollout=opts.static_rollout,l4_accepted=False)
         (out/'result.json').write_text(json.dumps(info,indent=2))
 
 
