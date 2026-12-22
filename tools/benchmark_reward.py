@@ -1,4 +1,4 @@
-"""Frozen Gemma 4 E2B, Qwen3.5-2B and SmolVLM2-2.2B FP32 RewardTrainer benchmark on 30 UltraFeedback pairs.
+"""Frozen Gemma 4 E2B, Qwen3.5-2B and SmolVLM2-2.2B FP32 Reward and PRM training screens.
 
 Use identical local checkpoints, independent native/candidate processes, and
 separate --trajectory runs. Timing includes the trainer step after collation.
@@ -12,16 +12,57 @@ from pathlib import Path
 from contextlib import nullcontext
 
 
+def prm_samples(path, tokenizer, trainer, vocab):
+    import hashlib
+    raw = path.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != "cfaac2b017344e6af05e56b9d676abd88557768413934b1bb8531352551e4876":
+        raise ValueError("Unexpected PRM800K fixture")
+    meta = json.loads(raw)
+    samples, hashes = [], []
+    for entry in meta["rows"]:
+        sample = trainer.tokenize_row(entry["row"], tokenizer, "\n", None, None, False, False)
+        ids = sample["input_ids"]
+        assert 32 <= len(ids) <= 256 and min(ids) >= 0 and max(ids) < vocab
+        assert [v for v in sample["labels"] if v != -100] == entry["row"]["labels"]
+        hashes.append(hashlib.sha256(json.dumps(sample, sort_keys=True).encode()).hexdigest())
+        samples.append(sample)
+    assert len(samples) == 30 == len(set(hashes))
+    return samples, dict(dataset=meta["dataset"], split=meta["split"], sha256=digest, tokens=hashes)
+
+
+def check_prm_batch(ids, mask, labels, samples):
+    if ids.shape != labels.shape or ids.shape != mask.shape or len(samples) != len(ids):
+        raise ValueError("Mismatched PRM batch")
+    if (labels[mask == 0] != -100).any():
+        raise ValueError("Padding contributes to the PRM loss")
+    for i, sample in enumerate(samples):
+        for values, key in ((ids, "input_ids"), (labels, "labels")):
+            if values[i][mask[i].astype(bool)].tolist() != sample[key]:
+                raise ValueError("PRM token or step label differs from the fixture")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--backend', choices=['native', 'jittor'], required=True)
-    p.add_argument('--preferences', type=Path, required=True)
+    fixtures = p.add_mutually_exclusive_group(required=True)
+    fixtures.add_argument("--preferences", type=Path, help="30 UltraFeedback pairs")
+    fixtures.add_argument("--solutions", type=Path, help="30 PRM800K training solutions")
     p.add_argument('--trajectory', action='store_true')
     p.add_argument('--checkpoint', required=True)
     p.add_argument('--output', type=Path, required=True)
+    p.add_argument("--plain-projections", action="store_true",
+                   help="Keep the original projections and normalization for a control run")
+    p.add_argument("--flat-expansions", action="store_true")
+    p.add_argument("--trajectory-delta", action="store_true")
     a = p.parse_args()
+    if a.flat_expansions and (a.backend != "jittor" or a.plain_projections):
+        p.error("Select only one Jittor projection strategy")
+    if a.plain_projections and a.backend != "jittor":
+        p.error("Choose one Jittor projection strategy")
     a.output.mkdir(parents=True, exist_ok=False)
-    a.task = "reward"
+    prm = a.solutions is not None
+    a.task = "prm" if prm else "reward"
     a.repo = Path(__file__).resolve().parents[1]
     a.warmup, a.iterations = 5, 10
     observed = 15 if a.trajectory else 3
@@ -68,23 +109,26 @@ def main():
         assert config.model_type in ('qwen3_5','smolvlm','gemma4')
         gemma = config.model_type == 'gemma4'
         smol = config.model_type == 'smolvlm'
-        config.num_labels = 1
+        config.num_labels = 2 if prm else 1
         config.pad_token_id = tokenizer.pad_token_id
         config.get_text_config().pad_token_id = tokenizer.pad_token_id
         config.classifier_dropout = 0.
         config.use_cache = False
-        if smol:
-            from transformers.modeling_layers import GenericForSequenceClassification
-            from transformers.models.smolvlm.modeling_smolvlm import SmolVLMPreTrainedModel
-            factory = type("SmolVLMForSequenceClassification",
-                           (GenericForSequenceClassification, SmolVLMPreTrainedModel), {"__module__": __name__})
-        elif gemma:
-            from transformers.modeling_layers import GenericForSequenceClassification
-            from transformers.models.gemma4.modeling_gemma4 import Gemma4PreTrainedModel
-            factory = type("Gemma4ForSequenceClassification",
-                           (GenericForSequenceClassification, Gemma4PreTrainedModel), {"__module__": __name__})
+        if prm:
+            config.get_text_config().use_cache = False
+        if smol or gemma:
+            from transformers.modeling_layers import GenericForSequenceClassification, GenericForTokenClassification
+            if smol:
+                from transformers.models.smolvlm.modeling_smolvlm import SmolVLMPreTrainedModel as Base
+            else:
+                from transformers.models.gemma4.modeling_gemma4 import Gemma4PreTrainedModel as Base
+            mixin = GenericForTokenClassification if prm else GenericForSequenceClassification
+            suffix = "ForTokenClassification" if prm else "ForSequenceClassification"
+            factory = type(("SmolVLM" if smol else "Gemma4") + suffix,
+                           (mixin, Base), {"__module__": __name__})
         else:
-            from transformers import AutoModelForSequenceClassification as factory
+            from transformers import AutoModelForSequenceClassification, AutoModelForTokenClassification
+            factory = AutoModelForTokenClassification if prm else AutoModelForSequenceClassification
         model, loading = factory.from_pretrained(a.checkpoint, config=config, dtype=torch.float32,
             local_files_only=True, attn_implementation='eager', output_loading_info=True)
         expected_loss = 'ForSequenceClassification' if a.task == 'reward' else 'ForTokenClassification'
@@ -104,31 +148,41 @@ def main():
                 param.copy_(torch.tensor(rng.normal(0., .015, tuple(param.shape)).astype(np.float32), device='cuda'))
         for param in head.values():
             param.requires_grad_(True)
-        from trl import RewardConfig as Config, RewardTrainer as Trainer
-        import hashlib
-        raw=a.preferences.read_bytes()
-        digest=hashlib.sha256(raw).hexdigest()
-        assert digest=='5d78ac70cc0d4147cee25596e3d8bb08ee82663a67d7a5f942fa502103de30f4'
-        meta=json.loads(raw)
-        samples=[]
-        id_hashes=[]
-        for entry in meta['rows']:
-            item={}
-            for key,msg in entry['pair'].items():
-                texts=[m['content'].strip() for m in msg]
-                if smol:
-                    msg=[dict(role=m['role'],content=[dict(type='text', text=m['content'])]) for m in msg]
-                rendered=tokenizer.apply_chat_template(msg,tokenize=False)
-                assert all(t and t in rendered for t in texts)
-                ids=tokenizer.apply_chat_template(msg,tools=None,return_dict=True)['input_ids']
-                assert 32<=len(ids)<=256 and max(ids)<config.get_text_config().vocab_size
-                item[key+'_ids']=ids
-            assert item['chosen_ids']!=item['rejected_ids']
-            id_hashes.append(hashlib.sha256(json.dumps(item,sort_keys=True).encode()).hexdigest())
-            samples.append(item)
-        assert len(samples)==30==len(set(id_hashes))
-        row=dict(dataset=meta['dataset'],split=meta['split'],sha256=digest,tokens=id_hashes)
-        import functools
+        config_options = {}
+        trainer_options = {}
+        if prm:
+            from trl.experimental.prm import PRMConfig as Config, PRMTrainer as Trainer
+            from transformers import DataCollatorForTokenClassification
+            samples, row = prm_samples(a.solutions, tokenizer, Trainer, config.get_text_config().vocab_size)
+            trainer_options["data_collator"] = DataCollatorForTokenClassification(
+                tokenizer, padding="max_length", max_length=256)
+        else:
+            config_options["pad_to_multiple_of"] = 256
+            from trl import RewardConfig as Config, RewardTrainer as Trainer
+            import hashlib
+            raw=a.preferences.read_bytes()
+            digest=hashlib.sha256(raw).hexdigest()
+            assert digest=='5d78ac70cc0d4147cee25596e3d8bb08ee82663a67d7a5f942fa502103de30f4'
+            meta=json.loads(raw)
+            samples=[]
+            id_hashes=[]
+            for entry in meta['rows']:
+                item={}
+                for key,msg in entry['pair'].items():
+                    texts=[m['content'].strip() for m in msg]
+                    if smol:
+                        msg=[dict(role=m['role'],content=[dict(type='text', text=m['content'])]) for m in msg]
+                    rendered=tokenizer.apply_chat_template(msg,tokenize=False)
+                    assert all(t and t in rendered for t in texts)
+                    ids=tokenizer.apply_chat_template(msg,tools=None,return_dict=True)['input_ids']
+                    assert 32<=len(ids)<=256 and max(ids)<config.get_text_config().vocab_size
+                    item[key+'_ids']=ids
+                assert item['chosen_ids']!=item['rejected_ids']
+                id_hashes.append(hashlib.sha256(json.dumps(item,sort_keys=True).encode()).hexdigest())
+                samples.append(item)
+            assert len(samples)==30==len(set(id_hashes))
+            row=dict(dataset=meta['dataset'],split=meta['split'],sha256=digest,tokens=id_hashes)
+        import functools, hashlib
         backbone=getattr(model,model.base_model_prefix)
         assert not any(p.requires_grad for p in backbone.parameters())
         original_forward=backbone.forward
@@ -191,12 +245,12 @@ def main():
                 if state.global_step > a.warmup:
                     times.append(elapsed)
         args = Config(output_dir=str(a.output/'trainer'), max_steps=a.warmup+a.iterations,
-            max_length=256, pad_to_multiple_of=256, per_device_train_batch_size=2, gradient_accumulation_steps=1,
+            max_length=256, **config_options, per_device_train_batch_size=2, gradient_accumulation_steps=1,
             bf16=False, fp16=False, gradient_checkpointing=False, max_grad_norm=0.,
             learning_rate=.00002, lr_scheduler_type='constant', save_strategy='no', report_to='none',
             logging_strategy='no', seed=17, disable_tqdm=True, disable_dropout=True, dataloader_num_workers=0)
         trainer = Trainer(model=model, args=args, train_dataset=Dataset.from_list(samples),
-            processing_class=tokenizer, callbacks=[Timer()],
+            processing_class=tokenizer, callbacks=[Timer()], **trainer_options,
             optimizers=(torch.optim.SGD(list(head.values()), lr=.00002), None))
         assert len(trainer.train_dataset)==30
         trainer._get_train_sampler=lambda *a,**kw:torch.utils.data.SequentialSampler(trainer.train_dataset)
@@ -213,34 +267,41 @@ def main():
                         arr=physical(v)
                         batch[k]=[list(arr.shape),str(arr.dtype),hashlib.sha256(arr.tobytes()).hexdigest()]
                 assert 'input_ids' in batch
-                assert batch['input_ids'][0]==[4,256]
+                assert batch['input_ids'][0] == [2 if prm else 4, 256]
                 assert 'attention_mask' in batch
                 mask=physical(inputs['attention_mask'])
                 ids=physical(inputs['input_ids'])
                 assert np.isin(mask,[0,1]).all()
-                for j in range(2):
-                    for r,key in [(j,'chosen_ids'),(j+2,'rejected_ids')]:
-                        assert ids[r][mask[r].astype(bool)].tolist()==samples[2*i+j][key],(i,j,key)
+                if prm:
+                    check_prm_batch(ids, mask, physical(inputs["labels"]), samples[2*i:2*i+2])
+                else:
+                    for j in range(2):
+                        for r,key in [(j,'chosen_ids'),(j+2,'rejected_ids')]:
+                            assert ids[r][mask[r].astype(bool)].tolist()==samples[2*i+j][key],(i,j,key)
                 history.append(batch)
             output=original_loss(m,inputs,*args,**kwargs)
             if i<observed:save(f'{i}_loss',physical(output[0] if isinstance(output,tuple) else output).reshape(()))
             return output
         trainer.compute_loss=record
-        from qwen_short_delta import short_delta
-        from fixed_training import fixed_training
-        from qwen_reward import reward_tiles
-        from smol_reward import reward_mlp
-        from gemma_reward import gemma_reward
-        if gemma:
-            body = gemma_reward(backbone.language_model, torch, jt)
-        elif smol:
-            body = reward_mlp(backbone.text_model, torch, jt)
+        if a.trajectory_delta:
+            if not jt or config.model_type != "qwen3_5":
+                raise ValueError("Expected Jittor and a supported DeltaNet operator")
+            from qwen_trajectory_delta import short_delta
         else:
-            body = reward_tiles(backbone.language_model, torch, jt)
-        assert list(head)==['weight']
+            from qwen_short_delta import short_delta
+        from fixed_training import fixed_training
+        body = nullcontext()
+        if a.flat_expansions:
+            from flat_expansions import flat_expansions
+            body = flat_expansions(backbone.language_model if hasattr(backbone, "language_model")
+                                   else backbone.text_model, torch, jt)
+        elif jt and not a.plain_projections:
+            from frozen_norms import frozen_norms
+            body = frozen_norms(backbone, torch, jt)
+        assert set(head) == ({"weight", "bias"} if prm else {"weight"})
         with (
-            fixed_training(trainer,model,trainer.optimizer,head['weight']) if jt else nullcontext(),
-            body if jt else nullcontext(),
+            fixed_training(trainer, model, trainer.optimizer, tuple(head.values())) if jt else nullcontext(),
+            body if jt else nullcontext() as projection_hits,
             short_delta(model) if jt and config.model_type == 'qwen3_5' else nullcontext() as coverage,
         ):
             outcome = trainer.train()
@@ -254,9 +315,9 @@ def main():
         assert len(times) == a.iterations
         after = jt.core.backend_fallback_count() if jt else None
         assert fallback == after and (jt is None or after == 0)
-        result = dict(status='trajectory_only' if a.trajectory else 'screening_completed', backend=a.backend, task=a.task,
+        result = dict(trajectory_delta=a.trajectory_delta, flat_expansions=a.flat_expansions, projection_hits=projection_hits, plain_projections=a.plain_projections, status='trajectory_only' if a.trajectory else 'screening_completed', backend=a.backend, task=a.task,
             checkpoint=a.checkpoint, model_type=config.model_type, inputs=dict(row=row,batches=history),delta=coverage, dtype='float32',
-            scope='UltraFeedback train_prefs, 30 preferences, 15 steps, SGD lr=2e-5, batch 2 x 2 x 256, frozen backbone no_grad, only classification head trainable, no LoRA',
+            scope='PRM800K train, 30 solutions, 15 steps, SGD lr=2e-5, batch 2 x 256, frozen backbone no_grad, only classification head trainable, no LoRA' if prm else 'UltraFeedback train_prefs, 30 preferences, 15 steps, SGD lr=2e-5, batch 2 x 2 x 256, frozen backbone no_grad, only classification head trainable, no LoRA',
             warmup=a.warmup, iterations=a.iterations, step_seconds=times,
             median_step_seconds=statistics.median(times), training_loss=float(outcome.training_loss),
             peak_allocated_bytes=int(torch.cuda.max_memory_allocated()),

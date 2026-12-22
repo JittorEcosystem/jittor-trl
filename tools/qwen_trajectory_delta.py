@@ -23,8 +23,8 @@ def _eligible(torch, q, k, v, kw):
            or t.device.type != "cuda" or t.device != q.device for t in tensors):
         return False
     shape = tuple(q.shape)
-    return (len(shape) == 4 and shape[0] in (1, 2) and shape[1] in (254, 255, 256)
-            and shape[2:] == (16, 128) and tuple(k.shape) == tuple(v.shape) == shape
+    return (len(shape) == 4 and min(shape) > 0 and shape[1] <= 256
+            and shape[3] == 128 and shape[0] * shape[2] <= 256 and tuple(k.shape) == tuple(v.shape) == shape
             and tuple(kw["beta"].shape) == tuple(kw["g"].shape) == shape[:-1])
 
 
@@ -56,8 +56,8 @@ def short_delta(*models):
     from jittor.compat.torch.publication import namespace_owner
     from transformers.models.qwen3_5 import modeling_qwen3_5 as module
 
-    if torch.cuda.device_count() != 1 or torch.cuda.get_device_name(0) != "NVIDIA GeForce RTX 4090":
-        raise RuntimeError("This validation path requires a single RTX 4090")
+    if torch.cuda.device_count() != 1:
+        raise RuntimeError("This validation path requires one CUDA device")
     fn = module.torch_chunk_gated_delta_rule
     if (namespace_owner(torch) is not jt or version("transformers") != "5.9.0"
             or version("trl") != "0.29.1" or fn.__module__ != module.__name__

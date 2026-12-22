@@ -19,7 +19,7 @@ class Tensor:
 
 @pytest.mark.parametrize("batch,length,ok", [
     (1, 254, True), (1, 255, True), (1, 256, True), (2, 256, True),
-    (3, 256, False), (0, 254, False), (1, 253, False), (1, 257, False),
+    (3, 256, True), (17, 256, False), (1, 0, False), (3, 65, True), (0, 254, False), (1, 253, True), (1, 257, False),
 ])
 def test_limits(batch, length, ok):
     torch = SimpleNamespace(Tensor=Tensor, float32="fp32")

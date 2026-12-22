@@ -1,4 +1,4 @@
-"""Qwen3.5-2B CPO and ORPO on 30 pinned UltraFeedback pairs.
+"""Multimodal-checkpoint text SFT, CPO, ORPO, DPO, MPO, KTO and BCO on 30 pinned UltraFeedback pairs.
 
 Run each backend independently with the same local checkpoint and preferences.
 Use --trajectory separately. Its per-step logging invalidates timing.
@@ -14,13 +14,44 @@ def main():
     parser.add_argument('--preferences', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--backend', choices=['native', 'jittor'], required=True)
-    parser.add_argument('--task', choices=['cpo', 'orpo'], required=True)
+    parser.add_argument('--task', choices=['cpo', 'orpo', 'dpo', 'mpo', 'kto', 'bco', 'sft'], required=True)
     parser.add_argument('--trajectory', action='store_true')
+    parser.add_argument("--cuda-extension", action="store_true")
+    parser.add_argument("--logit-scratch", type=Path,
+                        help="Private job directory shared by native then Jittor; retain only comparison summaries")
+    parser.add_argument("--ordered-frozen", action="store_true")
+    parser.add_argument("--pair-batch", type=int, choices=(1,2),
+                        help="CPO/ORPO pairs per forward pass. Keep two pairs per update.")
+    parser.add_argument("--flat-expansions", action="store_true")
+    parser.add_argument("--packed-bco", action="store_true")
+    parser.add_argument("--trajectory-delta", action="store_true")
+    parser.add_argument("--batch-readout", action="store_true")
+    parser.add_argument("--packed-kto", action="store_true")
+    parser.add_argument("--kl-eager", action="store_true",
+                        help="Skip whole-model replay discovery only for KTO's no-grad KL call")
+    parser.add_argument("--ordered-scale", action="store_true")
     opts = parser.parse_args()
+    if opts.ordered_scale and (opts.backend!="jittor" or opts.ordered_frozen):
+        parser.error("--ordered-scale requires Jittor without --ordered-frozen")
+    if opts.kl_eager and not opts.packed_kto:
+        parser.error("--kl-eager requires --packed-kto")
+    if opts.packed_kto and (opts.task != "kto" or opts.backend != "jittor"):
+        parser.error("--packed-kto requires Jittor KTO")
+    if opts.packed_bco and (opts.task != "bco" or opts.backend != "jittor"):
+        parser.error("--packed-bco requires Jittor BCO")
+    if opts.batch_readout and opts.backend != "jittor":
+        parser.error("--batch-readout requires Jittor")
+    if opts.pair_batch and opts.task not in ("cpo", "orpo"):
+        parser.error("--pair-batch is for CPO and ORPO only")
+    if opts.flat_expansions and (opts.ordered_frozen or opts.backend != "jittor"):
+        parser.error("Select only one Jittor projection strategy")
+    if opts.ordered_frozen and opts.backend != "jittor":
+        parser.error("--ordered-frozen requires Jittor")
+    if opts.cuda_extension and opts.backend != "jittor":
+        parser.error("--cuda-extension requires Jittor")
     if not __debug__:
         raise RuntimeError("Validation requires assertions")
     out, task, backend = opts.output, opts.task, opts.backend
-    name = 'qwen'
     observed = 15 if opts.trajectory else 3
     import hashlib, importlib.metadata, json, os, sys
     import numpy as np
@@ -46,6 +77,9 @@ def main():
         import jittor as jt,jittor_trl
         from jittor.compat.module_patcher import install_module_patches
         jittor_trl.arm()
+        if opts.cuda_extension:
+            from jittor_trl_cuda import enable
+            enable()
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
         assert issubclass(torch.Tensor,jt.Var)
     else:
@@ -65,12 +99,26 @@ def main():
         tokenizer = AutoTokenizer.from_pretrained(str(checkpoint), local_files_only=True, trust_remote_code=False)
         assert tokenizer.pad_token_id is not None
         config = AutoConfig.from_pretrained(str(checkpoint), local_files_only=True, trust_remote_code=False)
-        assert config.model_type == 'qwen3_5' and config.get_text_config().vocab_size == 248320
+        name = {"qwen3_5": "qwen", "gemma4": "gemma", "smolvlm": "smol"}[config.model_type]
         config.pad_token_id = tokenizer.pad_token_id
         config.get_text_config().pad_token_id = tokenizer.pad_token_id
         config.use_cache = False
         config.get_text_config().use_cache=False
-        if task=='cpo':
+        unpaired = task in ("bco", "kto")
+        reference_run = task in ("dpo", "mpo")
+        accumulation = 2 if reference_run or opts.pair_batch == 1 else 1
+        batch_size = 2 // accumulation
+        sft = task == "sft"
+        if sft:
+            from trl import SFTConfig as Config, SFTTrainer as Trainer
+        elif reference_run:
+            from trl import DPOConfig as Config, DPOTrainer as Trainer
+            from reference_pairs import pair_batch, precompute
+        elif task == "kto":
+            from trl.experimental.kto import KTOConfig as Config, KTOTrainer as Trainer
+        elif task == "bco":
+            from trl.experimental.bco import BCOConfig as Config, BCOTrainer as Trainer
+        elif task=='cpo':
             from trl.experimental.cpo import CPOConfig as Config,CPOTrainer as Trainer
         else:
             from trl.experimental.orpo import ORPOConfig as Config,ORPOTrainer as Trainer
@@ -78,6 +126,12 @@ def main():
         assert hashlib.sha256(payload).hexdigest()=='5d78ac70cc0d4147cee25596e3d8bb08ee82663a67d7a5f942fa502103de30f4'
         rows=[dict(prompt=r['pair']['chosen'][0]['content'],chosen=' '+r['pair']['chosen'][1]['content'],rejected=' '+r['pair']['rejected'][1]['content']) for r in json.loads(payload)['rows']]
         assert len(rows)==30 and all(r['chosen']!=r['rejected'] for r in rows)
+        if unpaired:
+            from unpaired_benchmark import labeled, pad_completions
+            rows = labeled(rows)
+        if sft:
+            from supervised_pairs import supervised
+            rows = supervised(rows, tokenizer, 256)
         dataset=Dataset.from_list(rows)
         model, loading = AutoModelForImageTextToText.from_pretrained(
             str(checkpoint), config=config, dtype=torch.float32, local_files_only=True,
@@ -85,7 +139,10 @@ def main():
         assert not any(loading.get(k) for k in ('mismatched_keys', 'error_msgs', 'unexpected_keys', 'missing_keys')), loading
         model = model.to('cuda')
         model.requires_grad_(False)
-        text = model.model.language_model
+        if name == "gemma":
+            from real_model_vision_trajectory import initialize_positions_on_cuda
+            initialize_positions_on_cuda(torch, model)
+        text = model.model.text_model if name == "smol" else model.model.language_model
         selected = text.norm.weight
         state0=fingerprints(model)
         (out/'state.json').write_text(json.dumps(state0,sort_keys=True))
@@ -103,13 +160,17 @@ def main():
         def save(step,key,x):
             a=physical(x) if isinstance(x,torch.Tensor) else np.asarray(x)
             assert np.isfinite(a).all()
+            if key == "logits" and opts.logit_scratch is not None:
+                from logit_comparison import record_logits
+                record_logits(a, opts.logit_scratch, out, step, backend)
+                return
             np.save(out/f'{step}_{key}.npy',a)
         def observe(label):
             def hook(owner,inputs,output):
                 if trainer.state.global_step<observed:
-                    save(trainer.state.global_step,label,output.logits)
+                    save(len(history)-1,label,output.logits)
             return hook
-        handles=[model.register_forward_hook(observe('logits'))]
+        handles=[]
         class Timer(StepTimer,TrainerCallback):
             def on_optimizer_step(self,args,state,control,**kwargs):
                 if state.global_step<observed:
@@ -132,17 +193,39 @@ def main():
                     assert np.isfinite(grad).all() and np.any(grad)
                     np.save(out/'first_grad.npy',grad)
         timer=Timer(torch,jt,5,10)
-        args=Config(output_dir=str(out/'trainer'),max_steps=15,per_device_train_batch_size=2,
-            gradient_accumulation_steps=1,bf16=False,fp16=False,gradient_checkpointing=False,
+        extra = dict(precompute_ref_log_probs=True) if unpaired else {}
+        options = {}
+        if sft:
+            extra = dict(remove_unused_columns=False, dataset_kwargs={"skip_prepare_dataset": True})
+            def supervised_batch(items):
+                return {k: torch.tensor([x[k] for x in items], dtype=torch.long)
+                        for k in ("input_ids", "attention_mask", "labels")}
+            options = dict(data_collator=supervised_batch)
+        else:
+            extra["disable_dropout"] = True
+        if reference_run:
+            import copy
+            extra = dict(remove_unused_columns=False, disable_dropout=True,
+                         loss_type=["sigmoid", "bco_pair", "sft"] if task == "mpo" else ["sigmoid"],
+                         loss_weights=[.8, .2, 1.] if task == "mpo" else None)
+            def pairs(rows):
+                return pair_batch(rows, tokenizer.pad_token_id, 256, torch)
+            options = dict(ref_model=copy.copy(model).eval(), data_collator=pairs)
+        args=Config(output_dir=str(out/'trainer'),max_steps=15,per_device_train_batch_size=batch_size,
+            gradient_accumulation_steps=accumulation,bf16=False,fp16=False,gradient_checkpointing=False,
             max_grad_norm=0.,learning_rate=.001,save_strategy='no',report_to='none',seed=17,
-            data_seed=17,disable_tqdm=True,disable_dropout=True,dataloader_num_workers=0,
-            logging_strategy='no',max_length=256,lr_scheduler_type='constant')
+            data_seed=17,disable_tqdm=True,dataloader_num_workers=0,
+            logging_strategy='no',max_length=256,lr_scheduler_type='constant',**extra)
         trainer=Trainer(model=model,args=args,train_dataset=dataset,processing_class=tokenizer,
-                        callbacks=[timer],optimizers=(optimizer,None))
+                        callbacks=[timer],optimizers=(optimizer,None),**options)
         collate=trainer.data_collator
         def ordered(examples):
-            assert len(examples)==2
+            if reference_run or sft:
+                return collate(examples)
+            assert len(examples)==batch_size
             batch=collate(examples)
+            if unpaired:
+                return pad_completions(batch, 256, tokenizer.pad_token_id, torch)
             for k,v in list(batch.items()):
                 if not k.startswith(('chosen_', 'rejected_')):continue
                 if not isinstance(v,torch.Tensor):continue
@@ -150,81 +233,164 @@ def main():
                 val=-100 if k.endswith('labels') else 0 if k.endswith('mask') else tokenizer.pad_token_id
                 if k.endswith('labels'):assert (v!=-100).any(dim=1).all().item()
                 if v.shape[1]<256:
-                    batch[k]=torch.cat([v,torch.full((2,256-v.shape[1]),val,dtype=v.dtype)],dim=1)
+                    batch[k]=torch.cat([v,torch.full((batch_size,256-v.shape[1]),val,dtype=v.dtype)],dim=1)
             return batch
         from torch.utils.data import DataLoader
         def fixed_loader():
-            return trainer.accelerator.prepare(DataLoader(trainer.train_dataset,batch_size=2,shuffle=False,collate_fn=ordered,num_workers=0))
-        trainer.get_train_dataloader=fixed_loader
+            return trainer.accelerator.prepare(DataLoader(trainer.train_dataset,batch_size=batch_size,shuffle=False,collate_fn=ordered,num_workers=0))
+        if not unpaired:
+            trainer.get_train_dataloader=fixed_loader
         trainer.data_collator=ordered
         history=[]
+        calls = (15 + observed) * (2 if task == "kto" else 1) if unpaired else observed*accumulation
         def capture(module,args,kw):
-            if len(history)<observed:
+            if len(history)<calls:
                 if args:
                     kw=dict(kw,input_ids=args[0])
                 history.append(fingerprint({k:physical(v) for k,v in kw.items()
-                    if k in ('input_ids','attention_mask')}))
-        handles.append(model.register_forward_pre_hook(capture,with_kwargs=True))
+                    if k in ('input_ids','attention_mask','labels')}))
+        stats=[]
         import functools
         orig_loss=trainer.compute_loss
         @functools.wraps(orig_loss)
         def recorded(*a,**kw):
             output=orig_loss(*a,**kw)
+            if reference_run or sft:
+                stats.append([float(trainer._metrics['train'][k][-1])
+                              for k in ('entropy', 'mean_token_accuracy')])
             if trainer.state.global_step<observed:
-                save(trainer.state.global_step,'loss',output[0] if isinstance(output,tuple) else output)
+                save(trainer.state.global_step if unpaired else len(history)-1,'loss',output[0] if isinstance(output,tuple) else output)
             return output
         trainer.compute_loss=recorded
-        from qwen_short_delta import short_delta
+        if unpaired:
+            measurements = []
+            if opts.packed_kto:
+                from kto_metrics import checked_entry
+                get_metrics = checked_entry(trainer, torch, jt)[2]
+            elif opts.packed_bco:
+                from bco_metrics import checked_entry
+                get_metrics = checked_entry(trainer, torch, jt)[2]
+            else:
+                get_metrics = trainer.get_batch_loss_metrics
+
+            @functools.wraps(get_metrics)
+            def track_metrics(*a, **kw):
+                loss, metrics = get_metrics(*a, **kw)
+                measurements.append({k: float(v) for k, v in metrics.items()})
+                return loss, metrics
+
+            trainer.get_batch_loss_metrics = track_metrics
+        if opts.trajectory_delta:
+            if not jt or name != "qwen":
+                raise ValueError("Expected Jittor and a supported DeltaNet operator")
+            from qwen_trajectory_delta import short_delta
+        else:
+            from qwen_short_delta import short_delta
         from fixed_training import fixed_training
         from smol_frozen import _frozen
         from fixed_training import _temporary
-        from qwen_reward import _projection
-        entries=[]
-        if jt:
-            assert model.lm_head.bias is None and not model.lm_head.weight.requires_grad
-            original_head=model.lm_head.forward
-            def materialized(x):
-                if tuple(x.shape)==(4,256,2048):
-                    x=x.contiguous()
-                    x.sync()
-                    return torch.nn.functional.linear(x.reshape(-1,2048),model.lm_head.weight).reshape(4,256,-1)
-                return original_head(x)
-            entries.append((model.lm_head,'forward',materialized))
-        entries+=[(m,'forward',_frozen(m,torch)) for m in text.layers]
+        from frozen_norms import frozen_norms
         assert not any(p.requires_grad for m in text.layers for p in m.parameters())
-        if jt:
-            for layer in text.layers:
-                if hasattr(layer,'linear_attn'):entries.append(_projection(layer.linear_attn.in_proj_qkv,6144,torch))
-                else:entries.append(_projection(layer.self_attn.q_proj,4096,torch))
-                for m in (layer.mlp.gate_proj,layer.mlp.up_proj):entries.append(_projection(m,6144,torch))
-        with (preference_scores(trainer, torch, jt, task=task) if jt else nullcontext(),
+        def block_forward(block):
+            frozen = _frozen(block, torch)
+            if not opts.kl_eager:
+                return frozen
+
+            @functools.wraps(frozen)
+            def run(*args, **kwargs):
+                with jt.flag_scope(auto_graph_replay=block_replay):
+                    return frozen(*args, **kwargs)
+            return run
+
+        block_replay = jt.flags.auto_graph_replay if jt else None
+        entries = [(m, 'forward', block_forward(m)) for m in text.layers]
+        if opts.kl_eager:
+            kl = trainer._compute_kl_logps
+
+            @functools.wraps(kl)
+            def compute_kl(*args, **kwargs):
+                with jt.flag_scope(auto_graph_replay=0):
+                    return kl(*args, **kwargs)
+            entries.append((trainer, "_compute_kl_logps", compute_kl))
+        if opts.ordered_scale:
+            from scaled_norm import scale_entry
+            entries.append(scale_entry(text.norm, torch, jt))
+        if opts.batch_readout:
+            from ordered_frozen import batch_entry
+            entries.append(batch_entry(model.lm_head, torch, jt))
+        if opts.ordered_frozen:
+            from ordered_frozen import ordered_entries
+            entries.extend(ordered_entries(text, model.lm_head, torch, jt, readout=not opts.batch_readout))
+        if opts.cuda_extension and sft:
+            assert getattr(Trainer.compute_loss, "_jittor_trl_cuda", False)
+        elif opts.cuda_extension and reference_run:
+            from trl.trainer import dpo_trainer
+            for func in (dpo_trainer.selective_log_softmax, dpo_trainer.entropy_from_logits):
+                assert getattr(func, "_jittor_trl_cuda", False)
+        elif opts.cuda_extension:
+            assert getattr(Trainer.get_batch_logps, "_jittor_trl_cuda", False)
+        projection_scope = nullcontext()
+        if opts.flat_expansions:
+            from flat_expansions import flat_expansions
+            projection_scope = flat_expansions(text, torch, jt)
+        elif jt and not opts.ordered_frozen:
+            projection_scope = frozen_norms(text, torch, jt)
+        with (preference_scores(trainer, torch, jt, task=task) if jt and not opts.cuda_extension and not reference_run and not unpaired and not sft else nullcontext(),
               _temporary(entries) if jt else nullcontext(),
+              projection_scope as hits,
               fixed_training(trainer, model, optimizer, selected) if jt else nullcontext(),
-              short_delta(model) if jt else nullcontext() as coverage):
+              short_delta(model) if jt and name == "qwen" else nullcontext() as coverage):
+            reference_seconds = None
+            if reference_run:
+                masks, reference_seconds = precompute(trainer, collate, fingerprint, out, jt)
+            handles.extend([model.register_forward_hook(observe('logits')),
+                            model.register_forward_pre_hook(capture,with_kwargs=True)])
+            if unpaired:
+                import time
+                start = time.monotonic()
+                trainer.get_train_dataloader()
+                reference_seconds = time.monotonic() - start
+                keys = ["reference_logps"]
+                if task == "kto":
+                    keys.append("reference_KL_logps")
+                refs = np.asarray([[r[k] for k in keys] for r in trainer.train_dataset], dtype=np.float32)
+                assert refs.shape == (30, len(keys)) and np.isfinite(refs).all()
+                np.save(out/"refs.npy", refs)
             result=trainer.train()
-        if jt:
+            if unpaired:
+                assert len(measurements) == 15
+                (out / "unpaired.json").write_text(json.dumps(measurements, allow_nan=False))
+                if task == "kto":
+                    np.save(out / "kl.npy", np.asarray([r["kl"] for r in measurements]))
+            if reference_run or sft:
+                assert len(stats) == (15 if sft else 30) and np.isfinite(stats).all()
+                np.save(out/'metrics.npy', np.asarray(stats))
+        if jt and name == "qwen":
             print("COVERAGE",coverage,flush=True)
             assert coverage['used']>0
-        assert len(history)==observed and all('input_ids' in h for h in history)
+        assert len(history)==calls and all('input_ids' in h for h in history)
         final=selected.detach().cpu().numpy().copy()
         assert np.isfinite(final).all() and np.any(initial!=final)
         np.save(out/'final.npy',final)
         np.save(out/'initial.npy',initial)
         expected=dict(rows=[r['prompt_id'] for r in json.loads(payload)['rows']],warmup_batches=history)
+        if reference_run:
+            expected["masks"] = masks
         sync(torch,jt)
         after=jt.core.backend_fallback_count() if jt else None
-        assert before==after
+        assert before == after and (jt is None or after == 0)
         changed=[k for k,v in fingerprints(model).items() if state0[k]!=v]
-        assert changed==['parameter.model.language_model.norm.weight'],changed
+        owner = "text_model" if name == "smol" else "language_model"
+        assert changed == [f"parameter.model.{owner}.norm.weight"], changed
         assert trainer.state.global_step==15
         (out/'placement.json').write_text(json.dumps(dict(checked=checked,changed=changed,job=os.environ['SLURM_JOB_ID'],workers=0)))
         timing=timer.result()
         info=dict(status='trajectory_only' if opts.trajectory else 'screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
-            checkpoint=str(checkpoint),scope='UltraFeedback train_prefs 30 pairs, 4x256, sequential, SGD momentum 0.9, final text norm, no LoRA',dtype='float32',
+            checkpoint=str(checkpoint),reference_seconds=reference_seconds,pair_batch=batch_size,scope='UltraFeedback 30 chosen responses 2x256 with prompt masked, final text norm, no LoRA' if sft else 'UltraFeedback 30 unpaired labeled completions 2x256 with precomputed reference, final text norm, no LoRA' if unpaired else 'UltraFeedback 30 pairs 2x256 accumulation 2 precomputed reference, final text norm, no LoRA' if reference_run else 'UltraFeedback train_prefs 30 pairs, two 2x256 microbatches per update, sequential, SGD momentum 0.9, final text norm, no LoRA' if accumulation == 2 else 'UltraFeedback train_prefs 30 pairs, 4x256, sequential, SGD momentum 0.9, final text norm, no LoRA',dtype='float32',
             hardware=torch.cuda.get_device_name(0),training_loss=float(result.training_loss),lr=.001,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],
             peak_allocated_bytes=timing['measured_memory']['peak_allocated_bytes'],inputs=expected,
-            fallback_before=before,fallback_after=after,delta=coverage,l4_accepted=False)
+            fallback_before=before,fallback_after=after,delta=coverage,batch_readout=opts.batch_readout,trajectory_delta=opts.trajectory_delta,packed_kto=opts.packed_kto,kl_eager=opts.kl_eager,ordered_scale=opts.ordered_scale,packed_bco=opts.packed_bco,flat_expansions=opts.flat_expansions,ordered_frozen=opts.ordered_frozen,projection_hits=hits,cuda_extension=opts.cuda_extension,l4_accepted=False)
         (out/'result.json').write_text(json.dumps(info,indent=2))
 
 

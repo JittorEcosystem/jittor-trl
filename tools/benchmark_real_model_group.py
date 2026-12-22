@@ -17,7 +17,10 @@ def main():
     parser.add_argument('--task',choices=('grpo','gspo'),required=True)
     parser.add_argument('--backend',choices=('native','jittor'),required=True)
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument("--cuda-extension", action="store_true")
     opts=parser.parse_args()
+    if opts.cuda_extension and opts.backend != "jittor":
+        parser.error("--cuda-extension requires Jittor")
     checkpoint=opts.checkpoint.resolve(strict=True)
     task,backend,out=opts.task,opts.backend,opts.output
     out.mkdir(parents=True)
@@ -35,6 +38,9 @@ def main():
         import jittor as jt,jittor_trl
         from jittor.compat.module_patcher import install_module_patches
         jittor_trl.arm()
+        if opts.cuda_extension:
+            from jittor_trl_cuda import enable
+            enable()
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
         assert issubclass(torch.Tensor,jt.Var)
     else:
@@ -83,7 +89,7 @@ def main():
             from real_model_vision_trajectory import initialize_positions_on_cuda
             initialize_positions_on_cuda(torch, model)
         model.requires_grad_(False)
-        text = model.model.text_model if config.model_type == 'smolvlm' else model.model.language_model
+        text = model.model.text_model if hasattr(model.model, 'text_model') else model.model.language_model
         selected = text.norm.weight
         selected.requires_grad_(True)
         optimizer=torch.optim.SGD([selected], lr=.01, momentum=.9)
@@ -120,18 +126,23 @@ def main():
         from fixed_training import fixed_training
         from qwen_short_delta import short_delta
         from contextlib import ExitStack
+        score_calls = None
+        attention_calls = None
         with ExitStack() as scopes:
             if jt:
-                scopes.enter_context(paired_grpo())
+                if opts.cuda_extension:
+                    from trl.trainer import grpo_trainer
+                    for op in (grpo_trainer.selective_log_softmax, grpo_trainer.entropy_from_logits):
+                        assert getattr(op, "_jittor_trl_cuda", False)
+                else:
+                    score_calls = scopes.enter_context(paired_grpo(fused=True))
                 scopes.enter_context(fixed_training(trainer, model, optimizer, selected))
                 if config.model_type == 'qwen3_5':
                     scopes.enter_context(short_delta(model))
-                if config.model_type == 'smolvlm':
-                    from smol_frozen import frozen_smol
-                    scopes.enter_context(frozen_smol(text, torch, jt))
-                if config.model_type == 'gemma4':
-                    from gemma_frozen import frozen_gemma
-                    scopes.enter_context(frozen_gemma(text, torch, jt))
+                from attention_scope import attention_scope
+                install = attention_scope(text)
+                if install is not None:
+                    attention_calls = scopes.enter_context(install(text, torch, jt))
             result=trainer.train()
         assert len(rollouts)==15
         final=selected.detach().cpu().numpy().copy()
@@ -140,7 +151,7 @@ def main():
         np.save(out/'initial.npy',initial)
         expected=dict(prompt=prompt_ids,completions=completions)
         adapter={f:hashlib.sha256((repo/'tools'/f).read_bytes()).hexdigest()
-                 for f in ('paired_dpo.py','paired_grpo.py','fixed_training.py','qwen_short_delta.py','smol_frozen.py','gemma_frozen.py',
+                 for f in ('attention_scope.py','paired_dpo.py','paired_grpo.py','dpo_scores.py','selected_logp_cuda.py','fixed_training.py','qwen_short_delta.py','smol_frozen.py','gemma_frozen.py','frozen_ops.py','frozen_attention.py',
                        'real_model_vision_trajectory.py',Path(__file__).name)}
         sync(torch,jt)
         after=jt.core.backend_fallback_count() if jt else None
@@ -151,7 +162,7 @@ def main():
             hardware=torch.cuda.get_device_name(0),training_loss=float(result.training_loss),lr=.01,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],
             peak_allocated_bytes=timing['measured_memory']['peak_allocated_bytes'],inputs=expected,
-            fallback_before=before,fallback_after=after,source_sha256=adapter,l4_accepted=False)
+            fallback_before=before,fallback_after=after,source_sha256=adapter,attention_calls=attention_calls,score_calls=score_calls,cuda_extension=opts.cuda_extension,l4_accepted=False)
         (out/'result.json').write_text(json.dumps(info,indent=2))
 
 

@@ -12,9 +12,11 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
-def _messages(name, row):
+def _messages(structured, row):
+    if type(structured) is not bool:
+        raise TypeError("Pass the result of structured_content(tokenizer)")
     messages = row["prompt"] + row["completion"]
-    if name != "SmolVLM2-2.2B Instruct":
+    if not structured:
         return messages
     return [dict(m, content=[{"type": "text", "text": m["content"]}]) for m in messages]
 
@@ -24,6 +26,22 @@ def _check_text(tokenizer, ids, row):
     for message in row["prompt"] + row["completion"]:
         if not message["content"] or message["content"] not in decoded:
             raise ValueError("Chat template dropped a message body")
+
+
+def structured_content(tokenizer):
+    """Determine the chat content format once, outside the tokenization loop."""
+    probe = {"prompt": [{"role": "user", "content": "TestUser483"}],
+             "completion": [{"role": "assistant", "content": "TestAnswer957"}]}
+    from jinja2.exceptions import TemplateError
+    for structured in (False, True):
+        try:
+            text = tokenizer.apply_chat_template(_messages(structured, probe),
+                                                 tokenize=False, add_generation_prompt=False)
+        except (TemplateError, ValueError, TypeError, AttributeError):
+            continue
+        if "TestUser483" in text and "TestAnswer957" in text:
+            return structured
+    raise ValueError("The chat template did not preserve the text probe")
 
 
 def capture(repo, models, out):
@@ -38,9 +56,10 @@ def capture(repo, models, out):
     for name, folder in models.items():
         tokenizer = AutoTokenizer.from_pretrained(str(folder), local_files_only=True, trust_remote_code=False)
         assert tokenizer.chat_template
+        structured = structured_content(tokenizer)
         encoded = {}
         for split, rows in official['payload'].items():
-            conversations = [_messages(name, row) for row in rows]
+            conversations = [_messages(structured, row) for row in rows]
             batch = tokenizer.apply_chat_template(
                 conversations, tokenize=True, add_generation_prompt=False, return_dict=False,
             )
