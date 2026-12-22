@@ -81,7 +81,6 @@ def main():
                 return policy(input_ids=ids, attention_mask=attention, position_ids=positions,
                               use_cache=False, logits_to_keep=1).logits[0, -1]
             assert policy is model and not policy.training and not torch.is_grad_enabled()
-            history_counts["hits" if key in frozen_history.entries else "misses"] += 1
             features = frozen_history.get(*key, input_ids=ids, attention_mask=attention, position_ids=positions)
             with jt.flag_scope(auto_graph_replay=0):
                 logits = model.lm_head(text.norm(features)[:, -1:, :])
@@ -223,6 +222,7 @@ def main():
             inference.eval()
             assert all(id(p) in shared for p in inference.parameters())
             frozen_history = FrozenHistory(inference, torch)
+            history_counts = frozen_history.stats
         selected = text.norm.weight
         selected.requires_grad_(True)
         from real_model_classification import model_fingerprints
@@ -319,7 +319,7 @@ def main():
             from smol_frozen import _frozen
             from flat_expansions import flat_expansions
             from ordered_frozen import ordered_entries, batch_entry
-            from calibrated_projections import calibrated_projections
+            from frozen_norms import frozen_norms
             coverage = None
             hits = []
             with ExitStack() as stack:
@@ -335,7 +335,7 @@ def main():
                             entries.extend(ordered_entries(decoder, net.lm_head, torch, jt,
                                                            readout=not (opts.batch_readout or opts.rollout_readout)))
                         else:
-                            choose = flat_expansions if opts.flat_expansions else calibrated_projections
+                            choose = flat_expansions if opts.flat_expansions else frozen_norms
                             hits.append(stack.enter_context(choose(decoder, torch, jt)))
                         if opts.tiled_readout:
                             from tiled_readout import tiled_entry

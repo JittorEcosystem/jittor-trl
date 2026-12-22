@@ -23,19 +23,46 @@ class FrozenHistory:
         self.torch = torch
         self.capacity = capacity
         self.entries = OrderedDict()
+        self.stats = {"hits": 0, "misses": 0}
+        self._stamp = None
+
+    def _state(self):
+        parameters = tuple(self.backbone.parameters())
+        if any(p.requires_grad for p in parameters):
+            self.entries.clear()
+            raise RuntimeError("Frozen history cannot serve trainable parameters")
+        buffers = getattr(type(self.backbone), "buffers", None)
+        tensors = parameters + (tuple(self.backbone.buffers()) if buffers is not None else ())
+        try:
+            return tuple((id(x), x._version, str(x.device), str(x.dtype)) for x in tensors)
+        except (RuntimeError, AttributeError):
+            return None
 
     def get(self, history, legal_actions, **inputs):
         if self.torch.is_grad_enabled() or self.backbone.training:
             raise RuntimeError("Feature reuse is only valid during inference")
-        key = tuple(history), tuple(legal_actions)
-        if key in self.entries:
+        from shared_prefix import identity
+        stamp = self._state()
+        if stamp is None or stamp != self._stamp:
+            self.entries.clear()
+            self._stamp = stamp
+        try:
+            key = (tuple(history), tuple(legal_actions), identity(inputs, self.torch, 65536) if inputs else ())
+            hash(key)
+        except (ValueError, TypeError, AttributeError):
+            key = None
+        if stamp is not None and key in self.entries:
+            self.stats["hits"] += 1
             self.entries.move_to_end(key)
             return self.entries[key]
+        self.stats["misses"] += 1
         h = self.backbone(**inputs, use_cache=False, return_dict=True).last_hidden_state
         if h.requires_grad or h.device.type != "cuda":
             raise RuntimeError("Expected frozen CUDA features")
         h = h.detach()
         h.sync()
+        if key is None or stamp is None or stamp != self._state():
+            return h
         if len(self.entries) >= self.capacity:
             self.entries.popitem(last=False)
         self.entries[key] = h

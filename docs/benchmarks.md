@@ -34,7 +34,7 @@ from trl import SFTTrainer, DPOTrainer
 
 可选扩展还为 GRPO 和采用序列级重要性采样的 GSPO 提供目标词打分与无梯度熵计算。固定回答的训练仅计优化步骤，未计在线生成。独立投影实验与扩展分开运行。
 
-Reward 基准在单张 RTX 4090 上检查已冻结的 FP32 线性层。默认按行数和通道维度选择实测分块，其他形状保留常规 Linear。使用 `--plain-projections` 对照 Jittor 原生投影，使用 `--legacy-projections` 复现原有模型专用策略。记录 `projection_hits`，核对更新后再判断耗时。未测形状没有加速保证。
+Reward 默认保留原生 Linear，只替换已核对的冻结归一化算子。使用 `--plain-projections` 同时关闭归一化替换，使用 `--flat-expansions` 单独测试展平批次的投影。命中次数不代表加速或数值通过。
 
 在 `tools/benchmark_reward.py` 中，`--solutions` 使用 PRM800K 的 30 条解题记录训练步骤分类头，`--preferences` 使用 30 对 UltraFeedback 样本训练回答分类头。两种输入互斥。冻结主干，单卡 FP32，前 5 步预热，后 10 步计时。
 
@@ -65,3 +65,5 @@ OpenEnv 的 `--tiled-readout` 在冻结的无偏置输出层反向传播中按�
 生成阶段可用 `--grouped-decode` 将同一组的多个查询头合并成矩阵行，直接复用键和值。仅匹配已核对源文件的 Transformers eager 实现、单词元查询、分组头和 FP32 CUDA 推理。其他调用沿用原实现。显式选择该选项却没有命中时，基准报错。XPO 和 Nash-MD 的 `--static-rollout` 仅缓存固定模块列表，保持原有重放配置。
 
 KTO 扩展对满足对齐要求的 FP32 词表归一化按输入长度、词表宽度和设备并行度选择交错求和分组。超过一个线程束支持的分组数时沿用单组计算。不同设备与其他版本的归约顺序仍可能不同。
+
+固定参数的单进程 SGD 基准检查 Accelerate 1.10.1 的实现摘要。仅在没有 LOMO、梯度缩放和分布式执行时，对当前优化器实例避免重复检查可选依赖。保留梯度累积时的更新条件，有闭包或包装器改变时调用原实现。退出作用域时移除回调并恢复方法。OpenEnv 的缓存键包含实际输入，冻结参数或缓冲区版本变化时失效。GRPO 和 GSPO 按注意力和归一化算子实现选择已审查的冻结路径。

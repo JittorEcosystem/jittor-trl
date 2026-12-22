@@ -289,7 +289,7 @@ def main():
         from fixed_training import fixed_training
         from smol_frozen import _frozen
         from fixed_training import _temporary
-        from calibrated_projections import calibrated_projections
+        from frozen_norms import frozen_norms
         assert not any(p.requires_grad for m in text.layers for p in m.parameters())
         def block_forward(block):
             frozen = _frozen(block, torch)
@@ -334,7 +334,7 @@ def main():
             from flat_expansions import flat_expansions
             projection_scope = flat_expansions(text, torch, jt)
         elif jt and not opts.ordered_frozen:
-            projection_scope = calibrated_projections(text, torch, jt)
+            projection_scope = frozen_norms(text, torch, jt)
         with (preference_scores(trainer, torch, jt, task=task) if jt and not opts.cuda_extension and not reference_run and not unpaired and not sft else nullcontext(),
               _temporary(entries) if jt else nullcontext(),
               projection_scope as hits,

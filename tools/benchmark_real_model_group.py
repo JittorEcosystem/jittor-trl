@@ -89,7 +89,7 @@ def main():
             from real_model_vision_trajectory import initialize_positions_on_cuda
             initialize_positions_on_cuda(torch, model)
         model.requires_grad_(False)
-        text = model.model.text_model if config.model_type == 'smolvlm' else model.model.language_model
+        text = model.model.text_model if hasattr(model.model, 'text_model') else model.model.language_model
         selected = text.norm.weight
         selected.requires_grad_(True)
         optimizer=torch.optim.SGD([selected], lr=.01, momentum=.9)
@@ -139,12 +139,10 @@ def main():
                 scopes.enter_context(fixed_training(trainer, model, optimizer, selected))
                 if config.model_type == 'qwen3_5':
                     scopes.enter_context(short_delta(model))
-                if config.model_type == 'smolvlm':
-                    from smol_frozen import frozen_smol
-                    attention_calls = scopes.enter_context(frozen_smol(text, torch, jt))
-                if config.model_type == 'gemma4':
-                    from gemma_frozen import frozen_gemma
-                    attention_calls = scopes.enter_context(frozen_gemma(text, torch, jt))
+                from attention_scope import attention_scope
+                install = attention_scope(text)
+                if install is not None:
+                    attention_calls = scopes.enter_context(install(text, torch, jt))
             result=trainer.train()
         assert len(rollouts)==15
         final=selected.detach().cpu().numpy().copy()
@@ -153,7 +151,7 @@ def main():
         np.save(out/'initial.npy',initial)
         expected=dict(prompt=prompt_ids,completions=completions)
         adapter={f:hashlib.sha256((repo/'tools'/f).read_bytes()).hexdigest()
-                 for f in ('paired_dpo.py','paired_grpo.py','dpo_scores.py','selected_logp_cuda.py','fixed_training.py','qwen_short_delta.py','smol_frozen.py','gemma_frozen.py','frozen_ops.py','frozen_attention.py',
+                 for f in ('attention_scope.py','paired_dpo.py','paired_grpo.py','dpo_scores.py','selected_logp_cuda.py','fixed_training.py','qwen_short_delta.py','smol_frozen.py','gemma_frozen.py','frozen_ops.py','frozen_attention.py',
                        'real_model_vision_trajectory.py',Path(__file__).name)}
         sync(torch,jt)
         after=jt.core.backend_fallback_count() if jt else None

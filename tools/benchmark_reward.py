@@ -51,19 +51,15 @@ def main():
     p.add_argument('--trajectory', action='store_true')
     p.add_argument('--checkpoint', required=True)
     p.add_argument('--output', type=Path, required=True)
-    p.add_argument("--legacy-projections", action="store_true",
-                   help="Replay historical model-specific projections for comparison")
     p.add_argument("--plain-projections", action="store_true",
-                   help="Disable calibrated and legacy projections for a control run")
+                   help="Keep the original projections and normalization for a control run")
     p.add_argument("--flat-expansions", action="store_true")
     p.add_argument("--trajectory-delta", action="store_true")
     a = p.parse_args()
-    if a.flat_expansions and (a.backend != "jittor" or a.plain_projections or a.legacy_projections):
+    if a.flat_expansions and (a.backend != "jittor" or a.plain_projections):
         p.error("Select only one Jittor projection strategy")
-    if a.plain_projections and (a.legacy_projections or a.backend != "jittor"):
+    if a.plain_projections and a.backend != "jittor":
         p.error("Choose one Jittor projection strategy")
-    if a.legacy_projections and a.backend != "jittor":
-        p.error("--legacy-projections requires the Jittor backend")
     a.output.mkdir(parents=True, exist_ok=False)
     prm = a.solutions is not None
     a.task = "prm" if prm else "reward"
@@ -295,23 +291,13 @@ def main():
             from qwen_short_delta import short_delta
         from fixed_training import fixed_training
         body = nullcontext()
-        if a.legacy_projections:
-            from qwen_reward import reward_tiles
-            from smol_reward import reward_mlp
-            from gemma_reward import gemma_reward
-            if gemma:
-                body = gemma_reward(backbone.language_model, torch, jt)
-            elif smol:
-                body = reward_mlp(backbone.text_model, torch, jt)
-            else:
-                body = reward_tiles(backbone.language_model, torch, jt)
-        elif a.flat_expansions:
+        if a.flat_expansions:
             from flat_expansions import flat_expansions
             body = flat_expansions(backbone.language_model if hasattr(backbone, "language_model")
                                    else backbone.text_model, torch, jt)
         elif jt and not a.plain_projections:
-            from calibrated_projections import calibrated_projections
-            body = calibrated_projections(backbone, torch, jt)
+            from frozen_norms import frozen_norms
+            body = frozen_norms(backbone, torch, jt)
         assert set(head) == ({"weight", "bias"} if prm else {"weight"})
         with (
             fixed_training(trainer, model, trainer.optimizer, tuple(head.values())) if jt else nullcontext(),
@@ -329,7 +315,7 @@ def main():
         assert len(times) == a.iterations
         after = jt.core.backend_fallback_count() if jt else None
         assert fallback == after and (jt is None or after == 0)
-        result = dict(trajectory_delta=a.trajectory_delta, flat_expansions=a.flat_expansions, projection_hits=projection_hits, plain_projections=a.plain_projections, legacy_projections=a.legacy_projections, status='trajectory_only' if a.trajectory else 'screening_completed', backend=a.backend, task=a.task,
+        result = dict(trajectory_delta=a.trajectory_delta, flat_expansions=a.flat_expansions, projection_hits=projection_hits, plain_projections=a.plain_projections, status='trajectory_only' if a.trajectory else 'screening_completed', backend=a.backend, task=a.task,
             checkpoint=a.checkpoint, model_type=config.model_type, inputs=dict(row=row,batches=history),delta=coverage, dtype='float32',
             scope='PRM800K train, 30 solutions, 15 steps, SGD lr=2e-5, batch 2 x 256, frozen backbone no_grad, only classification head trainable, no LoRA' if prm else 'UltraFeedback train_prefs, 30 preferences, 15 steps, SGD lr=2e-5, batch 2 x 2 x 256, frozen backbone no_grad, only classification head trainable, no LoRA',
             warmup=a.warmup, iterations=a.iterations, step_seconds=times,

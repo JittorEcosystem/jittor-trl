@@ -5,6 +5,7 @@ from tools.shared_prefix import shared_prefix, identity
 
 
 class Tensor:
+    _version = 0
     requires_grad = False
     ndim = 2
     device = "cuda"
@@ -115,6 +116,27 @@ class SharedPrefixTest(unittest.TestCase):
         reference(Tensor(b"bbb"))
         self.assertEqual(self.b.calls,2)
         self.assertEqual(self.stats,dict(hits=1,misses=5))
+
+    def test_live_state(self):
+        (_,_,policy), (_,_,reference) = self.entries()
+        ids = Tensor(b"abc")
+        policy(ids)
+        self.a.weight._version += 1
+        reference(ids)
+        self.assertEqual(self.b.calls, 1)
+        policy(ids)
+        self.assertEqual(self.a.calls, 1)
+        self.a.weight.requires_grad = True
+        policy(ids)
+        self.assertEqual(self.a.calls, 2)
+        self.a.weight.requires_grad = False
+        reference(ids)
+        self.a.weight = Tensor(b"replacement")
+        policy(ids)
+        self.assertEqual(self.a.calls, 3)
+        self.b.body.config.attention_dropout = 0.2
+        reference(ids)
+        self.assertEqual(self.b.calls, 3)
 
     def test_single_policy(self):
         self.a.body.norm.weight.requires_grad = True

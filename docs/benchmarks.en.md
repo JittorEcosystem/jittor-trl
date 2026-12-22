@@ -34,7 +34,7 @@ The extension ships with jittor-trl. Call it once before importing trainers unde
 
 The opt-in extension also routes GRPO and its sequence-level GSPO configuration through trainer-local token scoring and detached entropy. Training with fixed completions measures optimizer steps and excludes online generation. Keep the extension separate from the standalone projection experiments.
 
-The Reward benchmark checks frozen FP32 linear projections on one RTX 4090. The default selects measured output partitions by row count and channel dimensions. Other shapes keep ordinary Linear. Use `--plain-projections` for a Jittor control or `--legacy-projections` to replay the earlier model-specific strategy. Record `projection_hits` and compare updates before accepting timings. The checks do not establish a speedup for unmeasured shapes.
+Reward keeps native Linear by default and only substitutes verified frozen normalization operators. Use `--plain-projections` to disable normalization changes as well, or `--flat-expansions` to evaluate flattened projections. Hit counts do not establish speed or numerical parity.
 
 In `tools/benchmark_reward.py`, use either `--solutions` for step classification on 30 PRM800K solutions or `--preferences` for response classification on 30 UltraFeedback pairs. Freeze the backbone and use FP32 on one GPU with five warmup steps and ten timed steps.
 
@@ -65,3 +65,5 @@ OpenEnv's `--tiled-readout` preserves the batch dimension and partitions the fro
 During generation, `--grouped-decode` packs query heads into rows to reuse keys and values. It targets source-verified eager implementations in Transformers, single-token queries, grouped heads and FP32 CUDA inference. Other calls retain the original implementation. An explicitly requested benchmark fails if no calls qualify. For XPO and Nash-MD, `--static-rollout` caches a fixed module list without changing the existing replay configuration.
 
 For aligned FP32 vocabulary normalization, the KTO extension selects interleaved reduction groups based on input length, vocabulary size and device parallelism. It retains single-group summation when the requested group count exceeds a warp. Other devices and releases may use different reduction orders.
+
+The fixed-parameter single-process SGD benchmark checks the source digest of Accelerate 1.10.1. With no LOMO, gradient scaling or distributed execution, it avoids repeated optional dependency checks on the current optimizer instance. It preserves the gradient accumulation gate and uses the original method for closures or a changed wrapper. Scope exit removes the callback and restores the method. OpenEnv keys cached features by actual inputs and invalidates them on frozen parameter or buffer version changes. GRPO and GSPO select reviewed frozen paths by attention and normalization implementation.

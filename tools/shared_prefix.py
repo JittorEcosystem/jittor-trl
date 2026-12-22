@@ -40,6 +40,23 @@ def shared_prefix(policy, reference, body, torch, steps, stats, *, capacity=1):
     def entry(core, text):
         original = core.forward
         norm = text.norm
+        params = tuple(core.parameters())
+        buffers = tuple(core.buffers())
+        frozen = tuple(p for p in params if p is not norm.weight)
+        drops = tuple(m for m in text.modules() if "Dropout" in type(m).__name__)
+
+        def state():
+            # Verify the owner on each side. Object replacement invalidates sharing.
+            if (getattr(core, body) is not text or text.norm is not norm
+                    or text.config.attention_dropout != 0 or any(m.p for m in drops)
+                    or any(p.requires_grad for p in frozen)
+                    or tuple(map(id, core.parameters())) != tuple(map(id, params))
+                    or tuple(map(id, core.buffers())) != tuple(map(id, buffers))):
+                return None
+            try:
+                return tuple(p._version for p in frozen + buffers)
+            except (AttributeError, RuntimeError):
+                return None
 
         @wraps(original)
         def forward(*args, **kw):
@@ -50,7 +67,11 @@ def shared_prefix(policy, reference, body, torch, steps, stats, *, capacity=1):
                     or kw.get("inputs_embeds") is not None or kw.get("pixel_values") is not None):
                 return original(*args, **kw)
             try:
-                key = (steps[0], identity((args,kw), torch, ids.numel()))
+                stamp = state()
+                if stamp is None:
+                    last.clear()
+                    return original(*args, **kw)
+                key = (steps[0], stamp, identity((args,kw), torch, ids.numel()))
             except ValueError:
                 return original(*args, **kw)
             if last and next(iter(last))[0] != steps[0]:
@@ -67,7 +88,7 @@ def shared_prefix(policy, reference, body, torch, steps, stats, *, capacity=1):
                 result = original(*args, **kw)
             finally:
                 hook.remove()
-            if (len(seen)==1 and len(seen[0][0])==1 and not seen[0][0][0].requires_grad
+            if (stamp == state() and len(seen)==1 and len(seen[0][0])==1 and not seen[0][0][0].requires_grad
                     and getattr(result,"last_hidden_state",None) is seen[0][1]
                     and set(result.keys()) <= {"last_hidden_state", "rope_deltas"}):
                 extras = {k:v for k,v in result.items() if k != "last_hidden_state"}

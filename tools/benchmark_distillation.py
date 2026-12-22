@@ -189,7 +189,7 @@ def main():
         from smol_frozen import _frozen
         from flat_expansions import flat_expansions
         from ordered_frozen import ordered_entries, batch_entry
-        from calibrated_projections import calibrated_projections
+        from frozen_norms import frozen_norms
         coverage = None
         hits = []
         with ExitStack() as stack:
@@ -206,7 +206,7 @@ def main():
                         entries.extend(ordered_entries(decoder, net.lm_head, torch, jt,
                                                        readout=not opts.batch_readout))
                     else:
-                        choose = flat_expansions if opts.flat_expansions else calibrated_projections
+                        choose = flat_expansions if opts.flat_expansions else frozen_norms
                         hits.append(stack.enter_context(choose(decoder, torch, jt)))
                     if opts.batch_readout:
                         entries.append(batch_entry(net.lm_head, torch, jt))

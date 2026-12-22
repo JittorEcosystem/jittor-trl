@@ -57,3 +57,51 @@ def test_default_preserves_linear_even_for_known_task():
         assert installed is False
         assert model.lm_head.forward is sentinel
     assert model.lm_head.forward is sentinel
+
+def test_history_invalidates_on_state_and_tokens():
+    class Input:
+        requires_grad = False
+        device = NS(type="cuda")
+        shape = (1, 1)
+        dtype = "int64"
+        def numel(self):
+            return 1
+        def detach(self):
+            return self
+        cpu = numpy = detach
+        def tobytes(self):
+            return self.content
+
+    class Body:
+        training = False
+        def parameters(self):
+            return (self.weight,)
+        def buffers(self):
+            return (self.buffer,)
+        def __call__(self, **kw):
+            return NS(last_hidden_state=Mock(requires_grad=False, device=Input.device))
+
+    body = Body()
+    def frozen():
+        return NS(requires_grad=False, device="cuda", dtype="fp32", _version=0)
+    body.weight, body.buffer = frozen(), frozen()
+    cache = FrozenHistory(body, NS(Tensor=Input, is_grad_enabled=lambda: False))
+    tokens = Input()
+    tokens.content = b"a"
+    def run():
+        return cache.get([1], [2], input_ids=tokens)
+    first = run()
+    assert run() is first
+    tokens.content = b"b"
+    other = run()
+    assert other is not first
+    body.weight._version += 1
+    changed = run()
+    assert changed is not other
+    body.buffer = frozen()
+    assert run() is not changed
+    body.weight.requires_grad = True
+    with pytest.raises(RuntimeError):
+        run()
+    assert not cache.entries
+    assert cache.stats == {"hits": 1, "misses": 4}

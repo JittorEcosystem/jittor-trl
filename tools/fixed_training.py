@@ -90,7 +90,9 @@ def fixed_training(trainer, model, optimizer, selected):
             grad_norm = trainer.accelerator.clip_grad_norm_(list(trainable), float("inf"))
         return norm(model, grad_norm)
 
-    with _temporary([(trainer, "_get_grad_norm", selected_norm),
+    from scoped_sgd import scoped_sgd
+    with scoped_sgd(trainer, optimizer, torch), _temporary([
+                     (trainer, "_get_grad_norm", selected_norm),
                      (model, "zero_grad", clear), (model, "train", train)]):
         yield
         current = _check(model, optimizer, targets)

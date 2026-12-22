@@ -30,9 +30,10 @@ def _norm_entries(text,torch,jt, *, include_final=False):
         @functools.wraps(forward)
         def ordered(x):
             if (module.weight.requires_grad or x.requires_grad or x.device.type!='cuda' or x.dtype!=torch.float32
-                    or x.shape[-1]!=2048 or x.numel()<16*2048):
+                    or not 0 < x.shape[-1] <= 16384 or x.numel()<16*x.shape[-1]
+                    or x.numel()>=2**31 or tuple(module.weight.shape)!=(x.shape[-1],)):
                 return forward(x)
-            assert module.weight.dtype==torch.float32 and module.weight.numel()==2048 and module.weight.device==x.device
+            assert module.weight.dtype==torch.float32 and module.weight.numel()==x.shape[-1] and module.weight.device==x.device
             return frozen_rms(x, module.weight, module.variance_epsilon, torch, jt)
         return module, "forward", ordered
     for block in text.layers:
@@ -93,8 +94,8 @@ def frozen_smol(text, torch, jt):
     from jittor.compat.torch.publication import namespace_owner
     from importlib.metadata import version
     if (namespace_owner(torch) is not jt or version("transformers") != "5.9.0"
-            or len(text.layers) != 24 or any(p.requires_grad for p in text.layers.parameters())):
-        raise RuntimeError("Expected the frozen SmolVLM2 decoder")
+            or not len(text.layers) or any(p.requires_grad for p in text.layers.parameters())):
+        raise RuntimeError("Expected frozen decoder layers")
     entries = list(_norm_entries(text, torch, jt))
     entries.extend((block, "forward", _frozen(block, torch)) for block in text.layers)
     with _temporary(entries), _attention(text, torch, jt) as calls:

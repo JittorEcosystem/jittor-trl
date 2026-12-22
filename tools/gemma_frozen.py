@@ -16,10 +16,10 @@ _SOURCE = 'dec6d7f852f814e882e0977bf98c79217589f24b3ff5f7790bb2a3c91cda80e2'
 def _check(text, source):
     if hashlib.sha256(Path(source).read_bytes()).hexdigest() != _SOURCE:
         raise RuntimeError("Unexpected Gemma source")
-    if len(text.layers) != 35 or any(
+    if not len(text.layers) or any(
         p.requires_grad for tree in (text.layers, text.per_layer_projection_norm) for p in tree.parameters()
     ):
-        raise RuntimeError("Expected frozen Gemma 4 E2B text blocks")
+        raise RuntimeError("Expected frozen text blocks")
 
 
 def norm_entry(module, torch, jt):
@@ -31,7 +31,7 @@ def norm_entry(module, torch, jt):
     def ordered(x):
         d=x.shape[-1]
         if ((module.with_scale and module.weight.requires_grad) or x.requires_grad or x.device.type!='cuda' or x.dtype!=torch.float32
-                or d not in (256,512,1536) or x.numel()<4*d or x.numel()>2**31-1):
+                or not 0 < d <= 16384 or x.numel()<4*d or x.numel()>2**31-1):
             return forward(x)
         if module.with_scale:
             assert module.weight.dtype==torch.float32 and module.weight.numel()==d and module.weight.device==x.device
