@@ -1,10 +1,11 @@
-"""Opt-in SmolVLM2 and Gemma 4 rollout optimizations for a frozen backbone."""
+"""Opt-in FP32 CUDA rollout optimizations for a frozen backbone."""
 from collections import OrderedDict
 from contextlib import contextmanager
 from functools import wraps
 from importlib.metadata import version
 
 from fixed_training import _temporary
+from frozen_projection import tiled_readout
 
 
 class FrozenHistory:
@@ -41,32 +42,38 @@ class FrozenHistory:
         return h
 
 
-def _eligible(head, weight, x, torch, lengths, shape=(49280, 2048)):
-    return (head.weight is weight and head.bias is None and not weight.requires_grad
-            and tuple(weight.shape) == shape and x.ndim == 3
-            and x.shape[0] == 2 and x.shape[1] in lengths and x.shape[2] == shape[1]
-            and x.device.type == "cuda" and weight.device == x.device
-            and x.dtype == weight.dtype == torch.float32)
+def _eligible(head, weight, x, torch):
+    if (head.weight is not weight or head.bias is not None or weight.requires_grad
+            or x.ndim != 3 or len(weight.shape) != 2 or x.device.type != "cuda"
+            or weight.device != x.device or x.dtype != torch.float32
+            or weight.dtype != x.dtype or not weight.is_contiguous()):
+        return False
+    batch, tokens, hidden = x.shape
+    vocab, width = weight.shape
+    # Bound scratch space for expanded tiles and signed GEMM index arithmetic.
+    return (min(batch, tokens, hidden, vocab) > 0 and hidden == width
+            and tokens <= 64 and batch * tokens <= 256
+            and batch * min(vocab, 8192) * hidden <= 2**27
+            and max(vocab * width, batch * tokens * max(vocab, width)) < 2**31)
 
 
 @contextmanager
-def rollout_readout(model, torch, jt, *, task):
-    """Use zero weight stride across a pair, preserving the original long forward."""
+def rollout_readout(model, torch, jt, *, task=None, experimental=False):
+    """Leave Linear intact unless explicitly reproducing a projection experiment.
+
+    On short inputs the tiled implementation can cost more time and memory
+    than Linear. The task argument is retained for existing benchmark callers.
+    """
+    if not experimental:
+        yield False
+        return
     from jittor.compat.torch.publication import namespace_owner
     from jittor.backends.cuda.kernels.nn.batched_matmul_cuda import _strided_batched_gemm_cuda as gemm
-    profiles = {
-        ("smolvlm", "nemo_gym"): ((12, 15, 31), (49280, 2048)),
-        ("smolvlm", "openenv"): ((28,), (49280, 2048)),
-        ("gemma4", "nemo_gym"): ((12, 16, 32), (262144, 1536)),
-    }
-    if (model.config.model_type, task) not in profiles:
-        raise ValueError("No validated rollout profile")
-    lengths, shape = profiles[model.config.model_type, task]
     head = model.lm_head
     if (namespace_owner(torch) is not jt
             or version("transformers") != "5.9.0" or version("trl") != "0.29.1"
             or type(head) is not torch.nn.Linear
-            or torch.cuda.get_device_name(0) != "NVIDIA GeForce RTX 4090"):
+            or torch.cuda.device_count() != 1):
         raise ValueError("Unsupported model, device or runtime")
     original = head.forward
     weight = head.weight
@@ -75,35 +82,28 @@ def rollout_readout(model, torch, jt, *, task):
         @staticmethod
         def forward(ctx, x, w):
             ctx.save_for_backward(w)
-            _, m, d = x.shape
+            batch, m, d = x.shape
             v = w.shape[0]
             if m >= 16:
                 with torch.no_grad():
                     return original(x)
             # Do not split the embedding reduction dimension. Bound the
             # live expanded weight to one block of vocabulary rows.
-            parts = []
-            with torch.no_grad():
-                for start in range(0, v, 8192):
-                    block = w[start:start + 8192]
-                    scores = jt.nn.bmm_transpose(x, block.unsqueeze(0).expand(2, -1, -1))
-                    scores.sync()
-                    parts.append(scores)
-            return torch.cat(parts, dim=-1)
+            return tiled_readout(x, w, torch, jt)
 
         @staticmethod
         def backward(ctx, grad):
             w, = ctx.saved_tensors
-            _, m, v = grad.shape
+            batch, m, v = grad.shape
             d = w.shape[1]
-            return gemm(grad.contiguous(), w.contiguous(), 2, m, d, v,
-                        False, False, m*v, 0, m*d, (2, m, d)), None
+            return gemm(grad.contiguous(), w.contiguous(), batch, m, d, v,
+                        False, False, m*v, 0, m*d, (batch, m, d)), None
 
     @wraps(original)
     def project(x):
-        if not _eligible(head, weight, x, torch, lengths, shape):
+        if not _eligible(head, weight, x, torch):
             return original(x)
         return Project.apply(x, weight)
 
     with _temporary([(head, "forward", project)]):
-        yield
+        yield True

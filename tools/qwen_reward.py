@@ -1,6 +1,6 @@
 """Local CUDA projection tiling for frozen Qwen3.5-2B RewardTrainer benchmarks."""
 from contextlib import contextmanager
-from functools import wraps
+from frozen_projection import frozen_projection
 from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
@@ -14,23 +14,11 @@ _TILES = {6144: (0, 1536, 3072, 4608, 6144), 4096: (0, 3584, 4096)}
 
 
 def _projection(target, width, torch):
-    original = target.forward
     w = target.weight
     if (type(target) is not torch.nn.Linear or tuple(w.shape) != (width, 2048)
             or w.requires_grad or target.bias is not None or width not in _TILES):
         raise RuntimeError("Expected a frozen bias-free projection")
-    bounds = _TILES[width]
-
-    @wraps(original)
-    def tiled(x):
-        if (tuple(x.shape) != (4, 256, 2048) or x.requires_grad or w.requires_grad
-                or x.device.type != "cuda" or w.device != x.device
-                or x.dtype != torch.float32 or w.dtype != torch.float32
-                or target.weight is not w or target.bias is not None):
-            return original(x)
-        return torch.cat([torch.nn.functional.linear(x, w[i:j])
-                          for i, j in zip(bounds, bounds[1:])], dim=-1)
-    return target, "forward", tiled
+    return frozen_projection(target, torch, cuts=_TILES[width], shape=(4, 256, 2048))
 
 
 @contextmanager

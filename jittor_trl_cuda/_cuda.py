@@ -1,0 +1,133 @@
+"""Opt-in, model-independent dispatch for pinned TRL trainer imports."""
+from functools import wraps
+from hashlib import sha256
+from importlib.metadata import version
+from pathlib import Path
+
+from jittor_trl._gfpo import _GRPO_SHA
+
+TARGETS = {
+    "trl.experimental.kto.kto_trainer": "7eebd76898812a86a02a2ce5d78f6b47d4e4d9c6500ce597d4b49a60e3f390bf",
+    "trl.experimental.bco.bco_trainer": "a3a07adf53ae52cadb34b60dd0b17d65ced4d8b0388c3baaa396819d86447d59",
+    "trl.trainer.grpo_trainer": _GRPO_SHA,
+    "trl.trainer.sft_trainer": "0c3a1a67e479a2b7037010844882b3170af3e8df856fe37ec1b9942e4e3c6544",
+    "trl.trainer.dpo_trainer": "cf824042450a3799a78292f20003f9258fa0e5c8c0f33ee81f2e51e9b5d5d6ee",
+    "trl.experimental.cpo.cpo_trainer": "3abfd130c3ef7445599455cd5f5bc343cc5fe27e7b733d2af663ca61edc21fab",
+    "trl.experimental.orpo.orpo_trainer": "6c7af9a6eda802b597c5dacbc7ef24b5d54d6561a8c46b3431c1109360537f0b",
+}
+_UTILS = "e1a6acd42c169f731056bb02b14f0096008c6def977822f325c1a7bf1f645d1f"
+
+
+def _eligible(x, ids, torch):
+    return (x.ndim == 3 and min(x.shape) > 0 and x.device.type == "cuda"
+            and x.dtype in (torch.float32, torch.float16, torch.bfloat16)
+            and x.numel() <= 2**31 - 512 and ids.device == x.device
+            and ids.dtype == torch.int64 and tuple(ids.shape) == tuple(x.shape[:-1]))
+
+
+def _wrap(original, torch, jt):
+    from ._cuda_ops import operation
+    apply = operation(torch, jt)
+
+    @wraps(original)
+    def selected(logits, index):
+        if not _eligible(logits, index, torch):
+            return original(logits, index)
+        return apply(logits, index)
+    return selected
+
+
+def _causal_scores(fn, apply, torch, *, kto):
+    """Keep the exact upstream calling convention, including KTO's three arguments."""
+    def calculate(logits, labels, average):
+        total = apply(logits, labels)
+        return total / (labels[:, 1:] != -100).sum(-1) if average else total
+
+    if kto:
+        @wraps(fn)
+        def scores(logits, labels, average_log_prob=False):
+            if not _eligible(logits, labels, torch) or logits.shape[1] < 2:
+                return fn(logits, labels, average_log_prob)
+            return calculate(logits, labels, average_log_prob)
+    else:
+        @wraps(fn)
+        def scores(logits, labels, average_log_prob=False, is_encoder_decoder=False):
+            if is_encoder_decoder or not _eligible(logits, labels, torch) or logits.shape[1] < 2:
+                return fn(logits, labels, average_log_prob, is_encoder_decoder)
+            return calculate(logits, labels, average_log_prob)
+    return scores
+
+
+def patch(module, *, _replace=None):
+    import torch
+    import jittor as jt
+    from jittor.compat.torch.publication import namespace_owner
+    from trl.trainer import utils
+    from ._cuda_ops import entropy
+
+    if namespace_owner(torch) is not jt:
+        return False
+    if (version("trl") != "0.29.1" or version("transformers") not in ("4.56.2", "5.9.0")
+            or sha256(Path(module.__file__).read_bytes()).hexdigest() != TARGETS.get(module.__name__)
+            or sha256(Path(utils.__file__).read_bytes()).hexdigest() != _UTILS):
+        raise RuntimeError("Unexpected TRL CUDA sources")
+    if _replace is None:
+        from jittor.compat.module_patcher import patch_method as _replace
+    if module.__name__.startswith("trl.experimental."):
+        from ._cuda_ops import operation
+        cls = getattr(module, module.__name__.split(".")[2].upper() + "Trainer")
+        fn = cls.get_batch_logps
+        if getattr(fn, "_jittor_trl_cuda", False):
+            return False
+        if (not isinstance(vars(cls).get("get_batch_logps"), staticmethod)
+                or fn.__module__ != module.__name__
+                or Path(fn.__code__.co_filename).resolve() != Path(module.__file__).resolve()
+                or module.selective_log_softmax is not utils.selective_log_softmax):
+            raise RuntimeError("Unexpected preference trainer owner")
+        apply = operation(torch, jt, causal=True, ordered=module.__name__ == "trl.experimental.kto.kto_trainer")
+
+        scores = _causal_scores(fn, apply, torch, kto=module.__name__ == "trl.experimental.kto.kto_trainer")
+        scores._jittor_trl_cuda = True
+        _replace(cls, "get_batch_logps", staticmethod(scores), expected=fn)
+        return True
+    plan = []
+    for name in ("selective_log_softmax", "entropy_from_logits"):
+        if name not in vars(module):
+            continue
+        fn = getattr(module, name)
+        if getattr(fn, "_jittor_trl_cuda", False):
+            continue
+        if (fn is not getattr(utils, name) or fn.__module__ != utils.__name__
+                or Path(fn.__code__.co_filename).resolve() != Path(utils.__file__).resolve()):
+            raise RuntimeError("Another owner changed " + name)
+        replacement = (_wrap(fn, torch, jt) if name == "selective_log_softmax"
+                       else entropy(torch, jt, fn))
+        replacement._jittor_trl_cuda = True
+        plan.append((name, fn, replacement))
+    if module.__name__ == "trl.trainer.sft_trainer":
+        from ._sft import wrap
+        cls = module.SFTTrainer
+        original = cls.compute_loss
+        if not getattr(original, "_jittor_trl_cuda", False):
+            if (original.__module__ != module.__name__
+                    or Path(original.__code__.co_filename).resolve() != Path(module.__file__).resolve()):
+                raise RuntimeError("Unexpected SFT loss owner")
+            replacement = wrap(cls, original, torch, jt, module)
+            replacement._jittor_trl_cuda = True
+            _replace(cls, "compute_loss", replacement, expected=original)
+            updated = True
+        else:
+            updated = False
+    else:
+        updated = False
+    if module.__name__ == "trl.trainer.grpo_trainer":
+        from ._grpo import plan as checkpoint_plan
+        for owner, attr, fn, replacement in checkpoint_plan(module):
+            _replace(owner, attr, replacement, expected=fn)
+            updated = True
+    for name, fn, replacement in plan:
+        _replace(module, name, replacement, expected=fn)
+    return updated or bool(plan)
+
+
+patch._jittor_required_patch = True

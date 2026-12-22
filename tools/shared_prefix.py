@@ -1,0 +1,85 @@
+"""Step-local reuse for the offline, deterministic policy/reference benchmark."""
+from functools import wraps
+
+
+def identity(value, torch, limit):
+    if value is None or type(value) in (int, bool, float, str):
+        return (type(value), value)
+    if isinstance(value, torch.Tensor):
+        if value.requires_grad or value.numel() > limit:
+            raise ValueError
+        return (str(value.device), str(value.dtype), tuple(value.shape),
+                value.detach().cpu().numpy().tobytes())
+    if isinstance(value, dict):
+        return (dict, tuple((k, identity(v, torch, limit)) for k, v in sorted(value.items())))
+    if isinstance(value, tuple):
+        return (tuple, tuple(identity(v, torch, limit) for v in value))
+    raise ValueError
+
+
+def shared_prefix(policy, reference, body, torch, steps, stats, *, capacity=1):
+    """For a single frozen-backbone policy or its verified copy with a distinct scale."""
+    single_policy = policy is reference
+    left, right = getattr(policy, body), getattr(reference, body)
+    for a, b in zip(policy.parameters(), reference.parameters(), strict=True):
+        if a is left.norm.weight and b is right.norm.weight and (single_policy or not b.requires_grad):
+            continue
+        if a is not b or a.requires_grad:
+            raise ValueError("Expected a shared frozen backbone")
+    if any(a is not b for a,b in zip(policy.buffers(), reference.buffers(), strict=True)):
+        raise ValueError("Expected shared buffers")
+    for text in (left, right):
+        if getattr(text.config, "attention_dropout", None) != 0 or any(
+                getattr(m, "p", 0) for m in text.modules() if "Dropout" in type(m).__name__):
+            raise ValueError("Stochastic decoder")
+    if type(capacity) is not int or not 1 <= capacity <= 8:
+        raise ValueError("Expected one to eight entries per step")
+    from collections import OrderedDict
+    last = OrderedDict()
+
+    def entry(core, text):
+        original = core.forward
+        norm = text.norm
+
+        @wraps(original)
+        def forward(*args, **kw):
+            ids = kw.get("input_ids", args[0] if args else None)
+            if (ids is None or ids.ndim != 2 or kw.get("use_cache") or
+                    kw.get("past_key_values") is not None or kw.get("output_attentions")
+                    or kw.get("output_hidden_states") or kw.get("return_dict") is False
+                    or kw.get("inputs_embeds") is not None or kw.get("pixel_values") is not None):
+                return original(*args, **kw)
+            try:
+                key = (steps[0], identity((args,kw), torch, ids.numel()))
+            except ValueError:
+                return original(*args, **kw)
+            if last and next(iter(last))[0] != steps[0]:
+                last.clear()
+            if key in last:
+                hidden, cls, extras = last[key]
+                last.move_to_end(key)
+                stats["hits"] += 1
+                return cls(last_hidden_state=norm(hidden), **extras)
+            stats["misses"] += 1
+            seen = []
+            hook = norm.register_forward_hook(lambda m, xs, y: seen.append((xs, y)))
+            try:
+                result = original(*args, **kw)
+            finally:
+                hook.remove()
+            if (len(seen)==1 and len(seen[0][0])==1 and not seen[0][0][0].requires_grad
+                    and getattr(result,"last_hidden_state",None) is seen[0][1]
+                    and set(result.keys()) <= {"last_hidden_state", "rope_deltas"}):
+                extras = {k:v for k,v in result.items() if k != "last_hidden_state"}
+                if len(last) >= capacity:
+                    last.popitem(last=False)
+                last[key] = (seen[0][0][0].detach(), type(result), extras)
+            else:
+                reason = ("observations" if len(seen)!=1 or len(seen[0][0])!=1 else
+                          "gradient" if seen[0][0][0].requires_grad else
+                          "postprocess" if getattr(result,"last_hidden_state",None) is not seen[0][1] else
+                          "extra:" + ",".join(result.keys()))
+                stats[reason] = stats.get(reason, 0)+1
+            return result
+        return core, "forward", forward
+    return [entry(policy,left)] if single_policy else [entry(policy,left),entry(reference,right)]

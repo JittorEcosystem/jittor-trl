@@ -16,4 +16,4 @@ def test_decode_route(mode):
     x = NS(dtype="half" if mode=="dtype" else "float",device=dev,requires_grad=mode=="input",
            ndim=3,shape=(1 if mode=="batch" else 2,1,256 if mode=="width" else 2048),
            numel=lambda: (66 if mode=="size" else 2)*2048)
-    assert _eligible(x,w,module,2048,torch)==(mode=="ok")
+    assert _eligible(x,w,module,2048,torch)==(mode in ("ok", "batch"))

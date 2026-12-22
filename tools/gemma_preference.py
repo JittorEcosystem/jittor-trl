@@ -1,6 +1,6 @@
 """Scoped FP32 Gemma 4 E2B projections for two-sequence preference batches."""
 from contextlib import contextmanager
-from functools import wraps
+from frozen_projection import frozen_projection
 from importlib.metadata import version
 
 from fixed_training import _temporary
@@ -12,23 +12,12 @@ _WIDTHS = frozenset({4096, 6144, 8960, 12288})
 
 
 def _projection(layer, torch, jt):
-    original = layer.forward
     weight = layer.weight
     if (weight.requires_grad or layer.bias is not None or len(weight.shape) != 2
             or weight.shape[0] not in _WIDTHS or weight.shape[1] != 1536):
         raise ValueError("Expected a supported frozen, bias-free projection")
 
-    @wraps(original)
-    def forward(x):
-        if (tuple(x.shape) != (2, 256, 1536) or x.requires_grad or x.device.type != "cuda"
-                or weight.device != x.device or x.dtype != torch.float32 or weight.dtype != x.dtype
-                or layer.weight is not weight or layer.bias is not None or weight.requires_grad):
-            return original(x)
-        # Flatten only the batch and token axes. Preserve every reduction channel.
-        flat = x.contiguous().reshape(1, 512, 1536)
-        return jt.nn.bmm_transpose(flat, weight.unsqueeze(0)).reshape(2, 256, weight.shape[0])
-
-    return layer, "forward", forward
+    return frozen_projection(layer, torch, jt=jt, shape=(2, 256, 1536))
 
 
 @contextmanager

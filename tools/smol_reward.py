@@ -6,6 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from fixed_training import _temporary
+from frozen_projection import gated_projection
 from smol_frozen import _norm_entries
 
 _SOURCE = "46d313ec0f1116bcc1bb7f2379467ab249c140415c64fb758e2d5915cd8b89a5"
@@ -25,8 +26,7 @@ def _combined(m, torch):
                 or gate.weight.dtype != x.dtype or up.weight.dtype != x.dtype
                 or gate.weight.device != x.device or up.weight.device != x.device):
             return original(x)
-        y = torch.nn.functional.linear(x, torch.cat([gate.weight, up.weight], dim=0))
-        return m.down_proj(m.act_fn(y[:, :, :8192]) * y[:, :, 8192:])
+        return m.down_proj(gated_projection(x, gate.weight, up.weight, m.act_fn, torch))
     return m, "forward", combined
 
 

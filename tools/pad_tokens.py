@@ -4,18 +4,28 @@ def pad_tokens(batch, *, torch, padding_side="right", padding_value=0, pad_to_mu
     def fallback():
         return pad(batch, padding_value=padding_value, padding_side=padding_side,
                    pad_to_multiple_of=pad_to_multiple_of)
-    if (not isinstance(batch, (list, tuple)) or not 1 <= len(batch) <= 32
-            or padding_side not in ("left", "right") or pad_to_multiple_of != 8
-            or type(padding_value) is not int or padding_value not in (0, -100)
-            or not all(x.ndim == 1 and x.dtype == torch.int64 and x.device.type == "cuda"
-                       and x.device == batch[0].device and x.is_contiguous() and 0 < x.shape[0] < 65536
+    if (not isinstance(batch, (list, tuple)) or not batch
+            or padding_side not in ("left", "right") or (pad_to_multiple_of is not None and
+                                  (type(pad_to_multiple_of) is not int or pad_to_multiple_of < 1))
+            or type(padding_value) is not int or not -(2**31) < padding_value < 2**31
+            or not all(getattr(x, "ndim", None) == 1 and x.dtype == torch.int64 and x.device.type == "cuda"
+                       and x.device == batch[0].device and x.is_contiguous() and 0 < x.shape[0] < 2**31
                        for x in batch)):
         return fallback()
     import sys
     jt = sys.modules.get("jittor")
     if jt is None or not all(isinstance(x, jt.Var) for x in batch):
         return fallback()
-    width = ((max(x.shape[0] for x in batch) + 7) // 8) * 8
+    multiple = pad_to_multiple_of or 1
+    width = ((max(x.shape[0] for x in batch) + multiple - 1) // multiple) * multiple
+    if len(batch) * width >= 2**31 or width > 2**31 - 256:
+        return fallback()
+    chunks = [_chunk(batch[start:start+32], width, padding_side, padding_value, jt)
+              for start in range(0, len(batch), 32)]
+    return chunks[0] if len(chunks) == 1 else torch.cat(chunks, dim=0)
+
+
+def _chunk(batch, width, padding_side, padding_value, jt):
     params=','.join(f'const jittor::int64* p{i},int n{i}' for i in range(len(batch)))
     cases=''.join(f'case {i}: row=p{i}; size=n{i}; break;' for i in range(len(batch)))
     args=','.join(f'in{i}_p,in{i}->num' for i in range(len(batch)))

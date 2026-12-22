@@ -6,11 +6,13 @@ from pathlib import Path
 
 
 def _operation(torch, jt, orig_entropy):
-    def row_entropy(x,chunk_size=128):
+    def row_entropy(logits,chunk_size=128):
+        x=logits
         if (chunk_size!=128 or torch.is_grad_enabled() or x.dtype!=torch.float32 or x.device.type!='cuda'
-                or x.ndim!=3 or tuple(x.shape[:2])!=(2,256) or x.shape[-1] not in (49280,248320,262144)):
+                or x.ndim!=3 or min(x.shape) <= 0 or x.shape[-1] < 512
+                or x.shape[0]*x.shape[1]*x.shape[2] > 2**31 - 512):
             return orig_entropy(x,chunk_size)
-        return jt.code([2,256],'float32',[x.detach().contiguous()],backend='cuda',cuda_src=r"""
+        return jt.code(list(x.shape[:-1]),'float32',[x.detach().contiguous()],backend='cuda',cuda_src=r"""
 __global__ void row_entropy(const float *in,float *out,int v){
     int t=threadIdx.x,r=blockIdx.x;
     const float* a=in+r*v;
@@ -36,7 +38,7 @@ __global__ void row_entropy(const float *in,float *out,int v){
     }
     if(!t)out[r]=logf(z[0])+p[0]/z[0];
 }
-row_entropy<<<512,512>>>(in0_p,out0_p,in0->num/512);
+row_entropy<<<out0->num,512>>>(in0_p,out0_p,in0->num/out0->num);
 CHECK(cudaGetLastError()==0);
 """).detach()
     return row_entropy
@@ -61,7 +63,6 @@ def sft_entropy(torch, jt):
     from trl.trainer import sft_trainer, utils
     if (namespace_owner(torch) is not jt or version("trl") != "0.29.1"
             or version("transformers") != "5.9.0" or torch.cuda.device_count() != 1
-            or torch.cuda.get_device_name(0) != "NVIDIA GeForce RTX 4090"
             or sha256(Path(sft_trainer.__file__).read_bytes()).hexdigest() !=
             "0c3a1a67e479a2b7037010844882b3170af3e8df856fe37ec1b9942e4e3c6544"
             or sha256(Path(utils.__file__).read_bytes()).hexdigest() !=

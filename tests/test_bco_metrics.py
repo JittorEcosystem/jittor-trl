@@ -14,7 +14,7 @@ def test_contiguous_groups(labels):
         assert [0, 1][span] == [i for i, value in enumerate(labels) if value is sign]
 
 
-@pytest.mark.parametrize("labels", [None, [1, 0], [True], [True, False, True], []])
+@pytest.mark.parametrize("labels", [None, [1, 0], [True, 0], [None], []])
 def test_invalid_labels(labels):
     assert _slices(labels) is None
 
@@ -42,3 +42,12 @@ def test_ownership():
     with pytest.raises(RuntimeError, match="owner"):
         with _temporary([_entry(trainer, None)]):
             pytest.fail()
+
+
+@pytest.mark.parametrize("n", [1, 3, 7, 32])
+def test_arbitrary_batches(n):
+    import numpy as np
+    values = np.arange(n)
+    for labels in ([i % 2 == 0 for i in range(n)], [i < n // 2 for i in range(n)], [False] * n):
+        for flag, index in zip((True, False), _slices(labels)):
+            assert list(values[index]) == [i for i, x in enumerate(labels) if x is flag]

@@ -57,3 +57,22 @@ def test_fixed_parameter_inventory():
     opt.param_groups[0]["params"] = [body]
     with pytest.raises(RuntimeError):
         _check(model, opt, head)
+
+
+def test_fixed_parameter_groups_keep_model_order():
+    # Equal-valued parameters must still be compared by identity.
+    a, b, wrong = [SimpleNamespace(requires_grad=True, grad=None) for _ in range(3)]
+    body = SimpleNamespace(requires_grad=False, grad=None)
+    model = SimpleNamespace(parameters=lambda: iter([a, body, b]))
+    opt = SimpleNamespace(param_groups=[{"params": [b]}, {"params": [a]}])
+    actual = _check(model, opt, [b, a])
+    assert actual[0] is a and actual[1] is b
+    for invalid in ([], [a], [b, b], [a, b, a], [a, wrong], [a, body]):
+        with pytest.raises(RuntimeError):
+            _check(model, opt, invalid)
+        bad = SimpleNamespace(param_groups=[{"params": invalid}])
+        with pytest.raises(RuntimeError):
+            _check(model, bad, (a, b))
+    body.grad = object()
+    with pytest.raises(RuntimeError):
+        _check(model, opt, (a, b))

@@ -1,6 +1,8 @@
 """Private single-process benchmark scope for frozen SmolVLM2 decoder blocks."""
 import functools
 import hashlib
+from frozen_ops import frozen_rms
+from frozen_attention import eligible, short_attention
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -31,26 +33,7 @@ def _norm_entries(text,torch,jt, *, include_final=False):
                     or x.shape[-1]!=2048 or x.numel()<16*2048):
                 return forward(x)
             assert module.weight.dtype==torch.float32 and module.weight.numel()==2048 and module.weight.device==x.device
-            return jt.code(x.shape,'float32',[x.contiguous(),module.weight.contiguous()],backend='cuda',cuda_src=r"""
-__global__ void llama_ordered(const float *x,const float* w,float *y,float eps) {
-    const int lane=threadIdx.x;
-    const int base=blockIdx.x*2048;
-    float partial[4]={0.f,0.f,0.f,0.f};
-    for (int j=lane*4;j<2048;j+=128){
-        #pragma unroll
-        for(int i=0;i<4;++i) {
-            float v=x[base+j+i];
-            partial[i]=__fadd_rn(partial[i],__fmul_rn(v,v));
-        }
-    }
-    float sum=__fadd_rn(__fadd_rn(__fadd_rn(partial[0],partial[1]),partial[2]),partial[3]);
-    for (int k=1;k<32;k*=2) sum=__fadd_rn(sum,__shfl_down_sync(0xffffffffu,sum,k));
-    const float inv=rsqrtf(__fadd_rn(__fmul_rn(__shfl_sync(0xffffffffu,sum,0),1.f/2048.f),eps));
-    for(int j=lane;j<2048;j+=32) y[base+j]=__fmul_rn(w[j],__fmul_rn(x[base+j],inv));
-}
-llama_ordered<<<in0->num/2048,32>>>(in0_p,in1_p,out0_p,EPS);
-CHECK(cudaGetLastError()==0);
-""".replace('EPS',str(float(module.variance_epsilon))+'f')).detach()
+            return frozen_rms(x, module.weight, module.variance_epsilon, torch, jt)
         return module, "forward", ordered
     for block in text.layers:
         yield patch(block.input_layernorm)
@@ -72,37 +55,12 @@ def _attention(text,torch,jt):
     calls=[0]
     @functools.wraps(old)
     def direct(module,query,key,value,attention_mask,scaling,dropout=0.,**kwargs):
-        if (id(module) not in owners or dropout or module.num_key_value_groups!=1 or scaling!=.125
-                or any(t.requires_grad or t.dtype!=torch.float32 or t.device.type!='cuda'
-                       or tuple(t.shape)!=tuple(query.shape) for t in (query,key,value))
-                or query.ndim!=4 or tuple(query.shape[:2])!=(2,32) or query.shape[-1]!=64 or query.shape[2]!=9):
+        groups = getattr(module, "num_key_value_groups", None)
+        if (id(module) not in owners or dropout
+                or not eligible(query, key, value, groups, scaling, attention_mask, torch)):
             return old(module,query,key,value,attention_mask,scaling,dropout=dropout,**kwargs)
-        b,h,n,d=query.shape
-        calls[0]+=1
-        scores=jt.code((b,h,n,n),'float32',[query.contiguous(),key.contiguous()],backend='cuda',cuda_src=r"""
-__global__ void short_dot(const float* q,const float* k,float* out,int n,int total){
-    int i=blockIdx.x*blockDim.x+threadIdx.x;
-    if(i>=total)return;
-    int row=i/n, col=(row/n)*n+i%n;
-    float sums[4]={0.f,0.f,0.f,0.f};
-    #pragma unroll
-    for(int j=0;j<16;j++){
-        #pragma unroll
-        for(int s=0;s<4;s++){
-            int t=j+16*s;
-            sums[s]=__fmaf_rn(q[row*64+t],k[col*64+t],sums[s]);
-        }
-    }
-    float total_dot=__fadd_rn(__fadd_rn(__fadd_rn(sums[0],sums[1]),sums[2]),sums[3]);
-    out[i]=__fmul_rn(total_dot,0.125f);
-}
-int n=in0->shape[2],total=in0->num/64*n;
-short_dot<<<(total+127)/128,128>>>(in0_p,in1_p,out0_p,n,total);
-CHECK(cudaGetLastError()==0);
-""").detach()
-        if attention_mask is not None:scores=scores+attention_mask
-        weights=torch.nn.functional.softmax(scores,dim=-1,dtype=torch.float32)
-        return (weights@value).transpose(1,2).contiguous(),weights
+        calls[0] += 1
+        return short_attention(query, key, value, groups, scaling, attention_mask, torch, jt)
     with _replace(llama, "eager_attention_forward", old, direct):
         yield calls
 

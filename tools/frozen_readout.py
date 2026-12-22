@@ -4,6 +4,7 @@ from functools import wraps
 from importlib.metadata import version
 
 from fixed_training import _temporary
+from frozen_projection import tiled_readout
 
 
 def _entry(head, torch, jt, length):
@@ -18,15 +19,7 @@ def _entry(head, torch, jt, length):
         @staticmethod
         def forward(ctx, x, w):
             ctx.save_for_backward(w)
-            parts = []
-            with torch.no_grad():
-                for i in range(0, 49280, 8192):
-                    block = w[i:i + 8192]
-                    y = jt.nn.bmm_transpose(x, block.unsqueeze(0).expand(2, -1, -1))
-                    # Bound the lifetime of the expanded weights to one tile.
-                    y.sync()
-                    parts.append(y)
-            return torch.cat(parts, dim=-1)
+            return tiled_readout(x, w, torch, jt)
 
         @staticmethod
         def backward(ctx, grad):

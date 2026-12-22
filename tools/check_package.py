@@ -10,7 +10,7 @@ if args.artifacts:
     wheel,=args.artifacts.glob('*.whl')
     with zipfile.ZipFile(wheel) as archive:
         files=archive.namelist()
-        assert {x for x in files if x.endswith('.py')}=={'jittor_trl/__init__.py', 'jittor_trl/_gfpo.py'}
+        assert {x for x in files if x.endswith('.py')}=={'jittor_trl/__init__.py', 'jittor_trl/_gfpo.py', 'jittor_trl_cuda/__init__.py', 'jittor_trl_cuda/_cuda.py', 'jittor_trl_cuda/_cuda_ops.py', 'jittor_trl_cuda/_sft.py'}
         entry,= [x for x in files if x.endswith('.dist-info/entry_points.txt')]
         parsed=configparser.ConfigParser(); parsed.read_string(archive.read(entry).decode())
         assert dict(parsed['jittor.module_patches'])=={'jittor_trl':'jittor_trl:register'}

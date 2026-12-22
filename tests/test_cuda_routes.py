@@ -1,0 +1,130 @@
+"""Offline contracts for the explicitly enabled package-level CUDA paths."""
+from types import SimpleNamespace as NS
+import pytest
+
+import jittor_trl
+from jittor_trl_cuda import _cuda
+from jittor_trl._gfpo import _TARGET
+
+
+def test_opt_in():
+    callbacks = {}
+    jittor_trl.register(callbacks.__setitem__)
+    assert set(callbacks) == {_TARGET}
+    assert set(_cuda.TARGETS) == {
+        "trl.trainer.sft_trainer", "trl.trainer.dpo_trainer", "trl.trainer.grpo_trainer",
+        "trl.experimental.kto.kto_trainer", "trl.experimental.bco.bco_trainer",
+        "trl.experimental.cpo.cpo_trainer", "trl.experimental.orpo.orpo_trainer",
+    }
+    from jittor_trl._gfpo import _GRPO_SHA
+    assert _cuda.TARGETS["trl.trainer.grpo_trainer"] == _GRPO_SHA
+    assert _TARGET not in _cuda.TARGETS
+
+
+@pytest.mark.parametrize("b,n,v", [(1,1,1), (3,17,23), (5,73,49153),
+                                    (17,4097,513), (1,65536,8), (4097,3,31)])
+@pytest.mark.parametrize("dtype", ["float", "half", "bf"])
+def test_dynamic_routing(b, n, v, dtype):
+    torch = NS(float32="float", float16="half", bfloat16="bf", int64="long")
+    gpu = NS(type="cuda")
+    x = NS(ndim=3, device=gpu, dtype=dtype, shape=(b,n,v), numel=lambda:b*n*v)
+    ids = NS(device=gpu, dtype="long", shape=(b,n))
+    assert _cuda._eligible(x, ids, torch)
+    for obj, key, value in [(x,"dtype","double"),(x,"device",NS(type="cpu")),
+                            (x,"shape",(b,0,v)),(x,"numel",lambda:2**31),
+                            (ids,"shape",(b,n,2)),(ids,"dtype","int32")]:
+        old = getattr(obj, key)
+        setattr(obj, key, value)
+        assert not _cuda._eligible(x, ids, torch)
+        setattr(obj, key, old)
+
+
+def test_ownership_and_restore(monkeypatch):
+    import sys
+    from pathlib import Path
+    from hashlib import sha256
+
+    torch = NS()
+    jt = NS()
+    module = NS(__file__=__file__, __name__=__name__)
+    utils = NS(__file__=__file__, __name__=__name__)
+
+    def selective_log_softmax(logits, index):
+        return logits
+
+    def entropy_from_logits(logits, chunk_size=128):
+        return logits
+
+    utils.selective_log_softmax = module.selective_log_softmax = selective_log_softmax
+    utils.entropy_from_logits = module.entropy_from_logits = entropy_from_logits
+    for k, v in {"jittor":jt, "torch":torch, "trl.trainer":NS(utils=utils),
+                 "jittor.compat.torch.publication":NS(namespace_owner=lambda t:jt)}.items():
+        monkeypatch.setitem(sys.modules, k, v)
+    from jittor_trl_cuda import _cuda_ops
+    monkeypatch.setattr(_cuda_ops, "operation", lambda t,j: object())
+    digest = sha256(Path(__file__).read_bytes()).hexdigest()
+    monkeypatch.setattr(_cuda, "_UTILS", digest)
+    monkeypatch.setattr(_cuda, "version", lambda k:"0.29.1" if k=="trl" else "5.9.0")
+    changes = []
+
+    def replace(m, name, new, expected):
+        assert getattr(m, name) is expected
+        changes.append((m, name, expected))
+        setattr(m, name, new)
+
+    with pytest.raises(RuntimeError, match="sources"):
+        _cuda.patch(module, _replace=replace)
+    monkeypatch.setitem(_cuda.TARGETS, __name__, digest)
+    module.entropy_from_logits = lambda *args:None
+    with pytest.raises(RuntimeError, match="owner"):
+        _cuda.patch(module, _replace=replace)
+    assert not changes
+    module.entropy_from_logits = entropy_from_logits
+    assert _cuda.patch(module, _replace=replace)
+    assert not _cuda.patch(module, _replace=replace)
+    assert len(changes)==2
+    for m, name, old in reversed(changes):
+        setattr(m, name, old)
+    assert module.entropy_from_logits is entropy_from_logits
+    assert module.selective_log_softmax is selective_log_softmax
+
+
+def test_sft_scope():
+    from jittor_trl_cuda._sft import _eligible
+    torch = NS(int64="long")
+    trainer = NS(model=NS(training=True), args=NS(use_liger_kernel=False),
+                 accelerator=NS(num_processes=1), num_virtual_tokens=0, aux_loss_enabled=False)
+    ids = NS(dtype="long", device=NS(type="cuda"), shape=(3,11), ndim=2, numel=lambda:33)
+    batch = dict(labels=ids, attention_mask=ids)
+    assert _eligible(trainer, batch, torch)
+    assert not _eligible(trainer, dict(batch, shift_labels=ids), torch)
+    assert not _eligible(trainer, dict(labels=ids), torch)
+    for obj, field, value in [(trainer, "num_virtual_tokens", 1),
+                              (trainer.model, "training", False),
+                              (trainer.args, "use_liger_kernel", True),
+                              (trainer.accelerator, "num_processes", 2),
+                              (trainer, "aux_loss_enabled", True)]:
+        old = getattr(obj, field)
+        setattr(obj, field, value)
+        assert not _eligible(trainer, batch, torch)
+        setattr(obj, field, old)
+
+
+@pytest.mark.parametrize("kto", [False, True])
+def test_causal_calling_convention(monkeypatch, kto):
+    import numpy as np
+    x = np.zeros((2, 4, 7))
+    y = np.array([[0, 1, -100, 4], [5, 0, 2, 1]])
+    total = np.array([4., 9.])
+    fn = _cuda._causal_scores(lambda *args: len(args), lambda a,b: total, None, kto=kto)
+    monkeypatch.setattr(_cuda, "_eligible", lambda *args: True)
+    assert fn(x, y) is total
+    assert np.array_equal(fn(x, y, True), [2., 3.])
+    if kto:
+        with pytest.raises(TypeError):
+            fn(x, y, False, True)
+    else:
+        assert fn(x, y, False, True) == 4
+    assert fn(x[:, :1], y[:, :1]) == (3 if kto else 4)
+    monkeypatch.setattr(_cuda, "_eligible", lambda *args: False)
+    assert fn(x, y) == (3 if kto else 4)

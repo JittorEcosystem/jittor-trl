@@ -14,3 +14,27 @@ def test_pad_passthrough(monkeypatch):
         assert pad_tokens(data, torch=torch) is pad.return_value
         pad.assert_called_with(data, padding_value=0, padding_side="right", pad_to_multiple_of=8)
     assert pad_tokens([None], torch=torch, padding_value=7) is pad.return_value
+
+
+def test_large_batch_uses_one_width(monkeypatch):
+    import pad_tokens as module
+    class Var:
+        device = SimpleNamespace(type="cuda")
+        ndim = 1
+        dtype = "int64"
+
+        def __init__(self, size):
+            self.shape = (size,)
+
+        def is_contiguous(self):
+            return True
+
+    batch = [Var(i+1) for i in range(65)]
+    monkeypatch.setitem(sys.modules, "trl.trainer.utils", SimpleNamespace(pad=Mock()))
+    monkeypatch.setitem(sys.modules, "jittor", SimpleNamespace(Var=Var))
+    monkeypatch.setattr(module, "_chunk", lambda x,w,s,p,j: (len(x),w,s,p))
+    torch = SimpleNamespace(int64="int64", cat=lambda parts,dim: parts)
+    for multiple, width in ((None, 65), (1, 65), (7, 70), (32, 96)):
+        result = pad_tokens(batch, torch=torch, padding_side="left", padding_value=77,
+                            pad_to_multiple_of=multiple)
+        assert result == [(b,width,"left",77) for b in (32,32,1)]

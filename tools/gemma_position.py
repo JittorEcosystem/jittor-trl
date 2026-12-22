@@ -1,17 +1,11 @@
 """Bounded Gemma 4 image-position lookup for frozen CUDA FP32 tables."""
+from frozen_ops import axis_positions as lookup
 from contextlib import contextmanager
 from hashlib import sha256
 import inspect
 from pathlib import Path
 
 _SOURCE = "dec6d7f852f814e882e0977bf98c79217589f24b3ff5f7790bb2a3c91cda80e2"
-
-
-def lookup(torch, table, position_ids, padding):
-    ids = position_ids.clamp(min=0).long()
-    x = torch.nn.functional.embedding(ids[..., 0], table[0])
-    y = torch.nn.functional.embedding(ids[..., 1], table[1])
-    return torch.where(padding.unsqueeze(-1), 0.0, x + y)
 
 
 @contextmanager

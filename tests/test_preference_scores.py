@@ -24,7 +24,7 @@ def inputs():
 
 @pytest.mark.parametrize("side,field,value", [
     (0, "device", NS(type="cpu")), (1, "device", NS(type="cpu")), (0, "shape", (2, 256, 248320)),
-    (0, "shape", (4, 255, 248320)), (0, "shape", (4, 256, 49280)), (1, "shape", (4, 255)),
+    (0, "shape", (4, 255, 248320)), (0, "shape", (4, 256, 0)), (1, "shape", (4, 255)),
     (0, "requires_grad", False), (0, "dtype", "f16"), (1, "dtype", "i32"),
     (2, "is_grad_enabled", lambda: False),
 ])
@@ -45,3 +45,11 @@ def test_scoped_routing():
             assert trainer.get_batch_logps(x, y, is_encoder_decoder=True) == "original"
             raise ValueError("test")
     assert "get_batch_logps" not in vars(trainer)
+
+@pytest.mark.parametrize("shape", [(3,127,49153),(1,31,32003),(2,513,8193)])
+def test_dynamic_preference(shape):
+    x, labels, torch = inputs()
+    x.shape = shape
+    labels.shape = shape[:2]
+    assert _eligible(x, labels, torch, average=False, encoder=False, task="cpo")
+    assert _eligible(x, labels, torch, average=True, encoder=False, task="orpo")

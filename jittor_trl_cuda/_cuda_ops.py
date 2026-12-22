@@ -1,0 +1,263 @@
+"""First-order CUDA operations on finite TRL logits. No model-specific routes."""
+
+
+def operation(torch, jt, *, causal=False, ordered=False):
+    class Selected(torch.autograd.Function):
+        @staticmethod
+        def forward(ctx, x, ids):
+            ids = (ids[:, 1:] if causal else ids).contiguous()
+            x = x.contiguous()
+            fp32 = x.dtype == torch.float32
+            # Low precision TRL uses log_softmax, with the subtraction before
+            # rounding. FP32 uses gather and logsumexp. Keep these distinct.
+            if causal and ordered and fp32 and x.shape[-1] % 4 == 0 and x.shape[-1] >= 8192:
+                scores, norm, invalid = selected_rows(jt, x, ids)
+                if invalid.max().item():
+                    raise IndexError("Target token outside vocabulary")
+                ctx.save_for_backward(x, ids, norm, norm)
+                return sequence_sum(scores, torch, jt)
+            warp = not fp32 and x.shape[-1] <= 1024
+            scores, norm, maxima, invalid = jt.code(
+                [ids.shape] * 4, [x.dtype, "float32", "float32", "int32"], [x, ids],
+                backend="cuda", cuda_src=r"""
+__global__ void trl_logp(const in0_type *x,const long long *ids,out0_type *y,
+                         float *norm,float *maxima,int *invalid,int width,int length) {
+    int r=blockIdx.x,t=threadIdx.x;
+    const in0_type *row=x+(SHIFTED ? r+r/(length-1) : r)*width;
+    __shared__ float a[256];
+    float mx=-INFINITY;
+    for(int i=t;i<width;i+=blockDim.x)mx=fmaxf(mx,float(row[i]));
+    a[t]=mx;
+    __syncthreads();
+    for(int h=blockDim.x/2;h;h>>=1){
+        if(t<h)a[t]=fmaxf(a[t],a[t+h]);
+        __syncthreads();
+    }
+    mx=a[0];
+    __syncthreads();
+    ACC_T z=0;
+    for(int i=t;i<width;i+=blockDim.x)z+=expf(float(row[i])-mx);
+    a[t]=z;
+    __syncthreads();
+    for(int h=blockDim.x/2;h;h>>=1){
+        if(t<h)a[t]+=a[t+h];
+        __syncthreads();
+    }
+    if(t==0){
+        float l=logf(a[0]);
+        norm[r]=FP32_MODE ? mx+l : l;
+        maxima[r]=mx;
+        long long idx=ids[r];
+        bool bad=idx<0 || idx>=width;
+        invalid[r]=bad && !(SHIFTED && idx==-100);
+        float s=bad ? 0.f : float(row[idx]);
+        y[r]=out0_type(bad ? 0.f : FP32_MODE ? s-(mx+l) : (s-mx)-l);
+    }
+}
+trl_logp<<<in1->num,THREADS>>>(in0_p,in1_p,out0_p,out1_p,out2_p,out3_p,in0->shape[2],in0->shape[1]);
+CHECK(cudaGetLastError()==0);
+""".replace("THREADS", "32" if warp else "256").replace(
+                "ACC_T", "float" if warp else "double").replace(
+                "SHIFTED", str(causal).lower()).replace("FP32_MODE", "true" if fp32 else "false"))
+            if invalid.max().item():
+                raise IndexError("Target token outside vocabulary")
+            ctx.save_for_backward(x, ids, norm, maxima)
+            if causal and ordered:
+                return sequence_sum(scores, torch, jt)
+            return scores.sum(-1) if causal else scores
+
+        @staticmethod
+        def backward(ctx, grad):
+            x, ids, norm, maxima = ctx.saved_tensors
+            dx = jt.code(x.shape, x.dtype, [x, ids, norm, grad.contiguous(), maxima],
+                         backend="cuda", cuda_src=r"""
+__global__ void trl_dx(const in0_type *x,const long long *ids,const float *n,
+                       const in3_type *g,const float *mx,out0_type *dx,int width,int count,int length){
+    int i=blockIdx.x*blockDim.x+threadIdx.x;
+    if(i>=count)return;
+    int r=i/width;
+    int b=r/length, k=SHIFTED ? r-b : r;
+    if(SHIFTED && (r%length==length-1 || ids[k]==-100)){
+        dx[i]=out0_type(0.f);
+        return;
+    }
+    float v=float(g[SHIFTED ? b : r]);
+    float value=float(x[i]);
+    float logp=FP32_MODE ? value-n[k] : float(in0_type((value-mx[k])-n[k]));
+    dx[i]=out0_type(__fsub_rn(i-r*width==ids[k]?v:0.f,__fmul_rn(v,expf(logp))));
+}
+trl_dx<<<(in0->num+255)/256,256>>>(in0_p,in1_p,in2_p,in3_p,in4_p,out0_p,in0->shape[2],in0->num,in0->shape[1]);
+CHECK(cudaGetLastError()==0);
+""".replace("SHIFTED", str(causal).lower()).replace(
+                "FP32_MODE", str(x.dtype == torch.float32).lower()))
+            return dx, None
+    return Selected.apply
+
+
+
+def entropy(torch, jt, original):
+    def row_entropy(logits, chunk_size=128):
+        x = logits
+        if (chunk_size != 128 or (torch.is_grad_enabled() and x.requires_grad)
+                or x.dtype not in (torch.float32, torch.float16, torch.bfloat16)
+                or x.device.type != "cuda" or x.ndim < 2 or min(x.shape) <= 0
+                or x.numel() > 2**31 - 512):
+            return original(logits, chunk_size)
+        warp = x.dtype != torch.float32 and x.shape[-1] <= 1024
+        return jt.code(list(x.shape[:-1]), x.dtype, [x.detach().contiguous()],
+                       backend="cuda", cuda_src=r"""
+__global__ void trl_entropy(const in0_type *in,out0_type *out,int v){
+    int t=threadIdx.x,r=blockIdx.x;
+    const in0_type *a=in+r*v;
+    __shared__ float buf[256];
+    float m=-INFINITY;
+    for(int i=t;i<v;i+=blockDim.x)m=fmaxf(m,float(a[i]));
+    buf[t]=m;
+    __syncthreads();
+    for(int d=blockDim.x/2;d;d>>=1){
+        if(t<d)buf[t]=fmaxf(buf[t],buf[t+d]);
+        __syncthreads();
+    }
+    m=buf[0];
+    __syncthreads();
+    ACC_T z=0;
+    for(int i=t;i<v;i+=blockDim.x)z+=expf(float(a[i])-m);
+    buf[t]=z;
+    __syncthreads();
+    for(int d=blockDim.x/2;d;d>>=1){
+        if(t<d)buf[t]+=buf[t+d];
+        __syncthreads();
+    }
+    float l=logf(buf[0]);
+    __syncthreads();
+    float h=0;
+    for(int i=t;i<v;i+=blockDim.x){
+        float logp=float(in0_type((float(a[i])-m)-l));
+        float prob=float(in0_type(expf(logp)));
+        h-=float(in0_type(prob*logp));
+    }
+    buf[t]=h;
+    __syncthreads();
+    for(int d=blockDim.x/2;d;d>>=1){
+        if(t<d)buf[t]+=buf[t+d];
+        __syncthreads();
+    }
+    if(!t)out[r]=out0_type(buf[0]);
+}
+trl_entropy<<<out0->num,THREADS>>>(in0_p,out0_p,in0->num/out0->num);
+CHECK(cudaGetLastError()==0);
+""".replace("THREADS", "32" if warp else "256").replace(
+            "ACC_T", "float" if warp else "double")).detach()
+    return row_entropy
+
+
+
+def sequence_sum(scores, torch, jt):
+    if (scores.ndim != 2 or scores.dtype != torch.float32 or scores.device.type != "cuda"
+            or not 128 <= scores.shape[1] <= 512 or not 0 < scores.numel() < 2**31):
+        return scores.sum(-1)
+    # Called only inside the selected-logp autograd function. Its existing
+    # backward broadcasts the upstream scalar over every unmasked token.
+    return jt.code([scores.shape[0]], "float32", [scores.contiguous()], backend="cuda", cuda_src=r"""
+__global__ void trl_sequence_sum(const float* x, float* y, int n) {
+    int r=blockIdx.x, t=threadIdx.x;
+    x+=r*n;
+    int offset=int((reinterpret_cast<unsigned long long>(x)/sizeof(float))%4);
+    int prefix=(4-offset)%4;
+    int end=prefix+((n-prefix)/4)*4;
+    float p[4]={0.f,0.f,0.f,0.f};
+    if(t>=offset && t<offset+prefix)p[0]=x[t-offset];
+    for(int j=prefix+4*t;j<end;j+=128){
+        #pragma unroll
+        for(int c=0;c<4;++c)p[c]=__fadd_rn(p[c],x[j+c]);
+    }
+    if(t<n-end)p[0]=__fadd_rn(p[0],x[end+t]);
+    float total=__fadd_rn(__fadd_rn(__fadd_rn(p[0],p[1]),p[2]),p[3]);
+    for(int gap=1;gap<32;gap*=2)total=__fadd_rn(total,__shfl_down_sync(0xffffffffu,total,gap));
+    if(!t)y[r]=total;
+}
+trl_sequence_sum<<<in0->shape[0],32>>>(in0_p,out0_p,in0->shape[1]);
+CHECK(cudaGetLastError()==0);
+""")
+
+
+
+def selected_rows(jt, x, ids):
+    """Shifted targets, one CTA per non-final position. Caller checks shapes."""
+    return jt.code([ids.shape] * 3, ["float32", "float32", "int32"], [x, ids],
+                   backend="cuda", cuda_src=r"""
+__global__ void selected_rows(const float *x, const long long *ids, float *scores,
+                              float *norm, int *invalid, int width, int stride, int parts) {
+    int r=blockIdx.x,t=threadIdx.x;
+    const float *row=x+(r+r/stride)*width;
+    __shared__ float tmp[512];
+    long long idx=ids[r];
+    if(idx==-100) {
+        if(t==0){scores[r]=norm[r]=0.f;invalid[r]=0;}
+        return;
+    }
+    float mx=-INFINITY;
+    for(int j=t;j<width;j+=512)mx=fmaxf(mx,row[j]);
+    tmp[t]=mx;
+    __syncthreads();
+    for(int gap=256;gap;gap/=2){
+        if(t<gap)tmp[t]=fmaxf(tmp[t],tmp[t+gap]);
+        __syncthreads();
+    }
+    mx=tmp[0];
+    __syncthreads();
+    // Reproduce interleaved partial sums before the final warp reduction.
+    __shared__ float partial[32];
+    for(int part=0;part<parts;++part){
+        float p[4]={0.f,0.f,0.f,0.f};
+        for(int j=4*t+part*2048;j<width;j+=2048*parts){
+            float4 v=make_float4(row[j],row[j+1],row[j+2],row[j+3]);
+            p[0]=__fadd_rn(p[0],expf(v.x-mx));
+            p[1]=__fadd_rn(p[1],expf(v.y-mx));
+            p[2]=__fadd_rn(p[2],expf(v.z-mx));
+            p[3]=__fadd_rn(p[3],expf(v.w-mx));
+        }
+        tmp[t]=__fadd_rn(__fadd_rn(__fadd_rn(p[0],p[1]),p[2]),p[3]);
+        __syncthreads();
+        for(int gap=256;gap>=32;gap/=2){
+            if(t<gap)tmp[t]=__fadd_rn(tmp[t],tmp[t+gap]);
+            __syncthreads();
+        }
+        if(t<32){
+            float v=tmp[t];
+            for(int gap=1;gap<32;gap*=2)v=__fadd_rn(v,__shfl_down_sync(0xffffffffu,v,gap));
+            if(!t)partial[part]=v;
+        }
+        __syncthreads();
+    }
+    if(t>=32)return;
+    float s=t<parts?partial[t]:0.f;
+    for(int gap=1;gap<parts;gap*=2)s=__fadd_rn(s,__shfl_down_sync(0xffffffffu,s,gap));
+    if(t==0){
+        bool bad=idx<0 || idx>=width;
+        invalid[r]=bad;
+        float value=__fadd_rn(mx,logf(s));
+        norm[r]=value;
+        scores[r]=bad?0.f:__fsub_rn(row[idx],value);
+    }
+}
+// TRL FP32 selective_log_softmax reduces one sequence at a time.
+int width=in0->shape[2], rows=in1->shape[1], parts=1;
+int work=(width+511)/512;
+if(work>=256 && rows>0){
+    int device,mp,threads;
+    CHECK(cudaGetDevice(&device)==cudaSuccess);
+    CHECK(cudaDeviceGetAttribute(&mp,cudaDevAttrMultiProcessorCount,device)==cudaSuccess);
+    CHECK(cudaDeviceGetAttribute(&threads,cudaDevAttrMaxThreadsPerMultiProcessor,device)==cudaSuccess);
+    int target=mp*(threads/512);
+    if(rows<=target){
+        int count=(target+rows-1)/rows;
+        if(count>(work+15)/16)count=(work+15)/16;
+        if(count<(work+255)/256)count=(work+255)/256;
+        // Keep the original single pass for grids beyond one warp.
+        if(count<=32)parts=count;
+    }
+}
+selected_rows<<<in1->num,512>>>(in0_p,in1_p,out0_p,out1_p,out2_p,width,rows,parts);
+CHECK(cudaGetLastError()==0);
+""")

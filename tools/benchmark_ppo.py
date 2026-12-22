@@ -1,0 +1,311 @@
+"""PPO on fixed PRM800K binary responses with a trainable value head."""
+import argparse
+import copy
+from contextlib import ExitStack, nullcontext
+from pathlib import Path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key in ("checkpoint", "preferences", "output", "logit-scratch"):
+        parser.add_argument("--"+key, type=Path, required=True)
+    parser.add_argument("--backend", choices=("native", "jittor"), required=True)
+    parser.add_argument("--task", choices=("ppo",), required=True)
+    for flag in ("trajectory-delta", "flat-expansions", "ordered-frozen", "batch-readout"):
+        parser.add_argument("--"+flag, action="store_true")
+    opts = parser.parse_args()
+    if opts.flat_expansions and opts.ordered_frozen:
+        parser.error("Choose one projection strategy")
+    if not __debug__:
+        raise RuntimeError("Validation requires assertions")
+    out, task, backend = opts.output, opts.task, opts.backend
+    import hashlib, importlib.metadata, json, os, sys
+    import numpy as np
+    import torch
+    from real_model_classification import model_fingerprints as fingerprints
+
+    def fingerprint(values):
+        return {k: [list(v.shape), str(v.dtype), hashlib.sha256(v.tobytes()).hexdigest()] for k,v in values.items()}
+
+    out.mkdir(parents=True, exist_ok=False)
+    repo=Path(__file__).resolve().parents[1]
+    sys.path.insert(0,str(repo/'tools'))
+    from real_model_classification import verify_transformers
+    from _runtime import payload_hashes
+    from benchmark_real_model_vision import StepTimer,sync
+    import trl
+    assert importlib.metadata.version('trl')=='0.29.1' and importlib.metadata.version('transformers')=='5.9.0'
+    verify_transformers()
+    assert payload_hashes(Path(trl.__file__).parent)=={k:v for k,v in json.loads((repo/'upstream/lock.json').read_text())['files'].items() if k.startswith('trl/')}
+    jt=None
+    if backend=='jittor':
+        import jittor as jt,jittor_trl
+        from jittor.compat.module_patcher import install_module_patches
+        jittor_trl.arm()
+        assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
+        assert issubclass(torch.Tensor,jt.Var)
+    else:
+        assert 'jittor' not in sys.modules
+    from datasets import Dataset
+    from transformers import AutoModelForImageTextToText,TrainerCallback
+    torch.set_num_threads(2)
+    torch.manual_seed(17)
+    torch.cuda.manual_seed_all(17)
+    torch.backends.cuda.matmul.allow_tf32=False
+    torch.backends.cudnn.allow_tf32=False
+    assert torch.cuda.device_count()==1
+    from transformers import AutoConfig,AutoTokenizer
+    with jt.runtime.scope(use_cuda=1,backend_fallback='error') if jt else nullcontext():
+        before=jt.core.backend_fallback_count() if jt else None
+        checkpoint=opts.checkpoint.resolve()
+        import functools
+        config = AutoConfig.from_pretrained(str(checkpoint), local_files_only=True, trust_remote_code=False)
+        name = {"qwen3_5": "qwen", "gemma4": "gemma", "smolvlm": "smol"}[config.model_type]
+        from transformers import LogitsProcessor, LogitsProcessorList
+        from trl.experimental.ppo import PPOConfig,PPOTrainer
+        tokenizer = AutoTokenizer.from_pretrained(str(checkpoint), local_files_only=True, trust_remote_code=False)
+        tokenizer.padding_side = 'left'
+        assert tokenizer.pad_token_id is not None and tokenizer.eos_token_id is not None
+        actor, loading = AutoModelForImageTextToText.from_pretrained(
+            str(checkpoint), dtype=torch.float32, attn_implementation='eager',
+            local_files_only=True, trust_remote_code=False, output_loading_info=True)
+        assert not any(loading.get(k) for k in ('missing_keys', 'unexpected_keys', 'mismatched_keys', 'error_msgs'))
+        actor = actor.to('cuda').requires_grad_(False)
+        if name=='gemma':
+            from real_model_vision_trajectory import initialize_positions_on_cuda
+            initialize_positions_on_cuda(torch,actor)
+        actor.config.use_cache = False
+        text = actor.model.text_model if actor.config.model_type == 'smolvlm' else actor.model.language_model
+        selected = text.norm.weight
+        shared = {id(t): t for t in (*actor.parameters(), *actor.buffers()) if t is not selected}
+        reference = copy.deepcopy(actor, shared).eval()
+        assert all((a is b) == (a is not selected) for a, b in zip(actor.parameters(), reference.parameters(), strict=True))
+        selected.requires_grad_(True)
+        width = int(selected.shape[0])
+
+        class ScoreModel(torch.nn.Module):
+            base_model_prefix = 'model'
+
+            def __init__(self, scale):
+                super().__init__()
+                self.model = reference.model
+                self.score = torch.nn.Linear(width, 1, bias=False, device='cuda', dtype=torch.float32)
+                with torch.no_grad():
+                    weights = np.linspace(-scale, scale, width, dtype=np.float32).reshape(1, width)
+                    self.score.weight.copy_(torch.tensor(weights, device='cuda'))
+
+        value = ScoreModel(0.005)
+        from types import SimpleNamespace
+        class Rule(torch.nn.Module):
+            def forward(self, input_ids,**kwargs):
+                assert tuple(input_ids.shape)==(2,256)
+                first=input_ids[:,254:255]
+                is_yes=first==valid[0]
+                for t in valid[1:4]:is_yes=is_yes|(first==t)
+                index=len(generated)-1
+                sign=1. if rows[index]['label'] else -1.
+                y=(is_yes.float()*2.-1.)*sign
+                return SimpleNamespace(hidden_states=(y.unsqueeze(-1).expand(2,256,1).contiguous(),))
+        class LabelReward(torch.nn.Module):
+            base_model_prefix='model'
+            def __init__(self):
+                super().__init__()
+                self.model=Rule()
+                self.score=torch.nn.Identity()
+        reward=LabelReward().eval()
+        parameters = {'policy': selected, 'value': value.score.weight}
+
+        def inventory():
+            return {k: fingerprints(m) for k,m in [('policy',actor),('reference',reference),('reward',reward.score),('value',value.score)]}
+        state0=inventory()
+        (out/'state.json').write_text(json.dumps(state0,sort_keys=True))
+        checked=[]
+        def physical(x):
+            assert x.device.type=='cuda'
+            if jt:
+                x.sync()
+                assert x.location()=='device' and jt.core.dispatch_context([x])[0]=='cuda'
+            checked.append(list(x.shape))
+            arr=x.detach().cpu().numpy().copy()
+            assert np.isfinite(arr).all()
+            return arr
+        def flat(values):
+            return np.concatenate([physical(v).ravel() for v in values])
+        def save(k,x):
+            assert not (out/(k+'.npy')).exists()
+            np.save(out/(k+'.npy'),x)
+        save('initial',flat(parameters.values()))
+        generated,losses=[],[]
+        from logit_comparison import record_logits
+        seen={}
+        batches=[]
+        def record(label):
+            def hook(module,args,result):
+                i=len(losses)
+                if i>=3:return
+                key=str(i)+'_'+label
+                j=seen.get(key,0)
+
+                if label in ('policy','reference'):
+                    record_logits(physical(result),opts.logit_scratch,out,len(batches),backend)
+                    batches.append([i,label,j])
+                else:
+                    save(key+str(j),physical(result))
+                seen[key]=j+1
+            return hook
+        handles=[m.register_forward_hook(record(label)) for m,label in ((actor.lm_head,'policy'),(reference.lm_head,'reference'),(value.score,'value'),(reward.score,'reward'))]
+        raw=opts.preferences.read_bytes()
+        assert hashlib.sha256(raw).hexdigest()=='ccb51eaef73e97ead02f04e8c470a53923b71f1bcc75184128d65706b4508243'
+        rows=json.loads(raw)
+        valid=[tokenizer.encode(x,add_special_tokens=False)[0] for x in (' Yes',' yes','Yes','yes',' No',' no','No','no')]
+        assert len(set(valid))==8 and not set(valid).intersection(tokenizer.all_special_ids)
+        class Domains(LogitsProcessor):
+            def __call__(self, input_ids, scores):
+                bias = np.full(tuple(scores.shape), -np.inf, dtype=np.float32)
+                for i in range(scores.shape[0]):
+                    bias[i, valid[4 * (i % 2):4 * (i % 2) + 4] if input_ids.shape[1]==254 else [tokenizer.eos_token_id]] = 0
+                return scores + torch.tensor(bias, device='cuda')
+
+        original_generate = actor.generate
+
+        def generate(*args, **kwargs):
+            result = original_generate(*args, **kwargs, do_sample=False, use_cache=False,
+                                       logits_processor=LogitsProcessorList([Domains()]))
+
+            generated.append(result.sequences.detach())
+            return result
+        actor.generate=generate
+        tokens=[tokenizer.encode(r['prompt'],add_special_tokens=False) for r in rows]
+        assert all(0<len(ids)<=254 for ids in tokens)
+        padded=[[tokenizer.pad_token_id]*(254-len(ids))+ids for ids in tokens]
+        data=Dataset.from_list([{'input_ids':p} for p in padded for _ in range(2)])
+        config = PPOConfig(output_dir=str(out.parent / 'trainer'), per_device_train_batch_size=2,
+                           per_device_eval_batch_size=2, gradient_accumulation_steps=1, total_episodes=30,
+                           num_mini_batches=1, num_ppo_epochs=1, local_rollout_forward_batch_size=2,
+                           response_length=2, num_sample_generations=0, whiten_rewards=False, fp16=False,
+                           bf16=False, tf32=False, gradient_checkpointing=False, max_grad_norm=0.,
+                           report_to='none', save_strategy='no', disable_tqdm=True, seed=17, data_seed=17,
+                           learning_rate=0.001, dataloader_num_workers=0, lr_scheduler_type='constant')
+
+        class Timer(StepTimer,TrainerCallback):
+            pass
+        timer=Timer(torch,jt,5,10)
+        optimizer=torch.optim.SGD(list(parameters.values()),lr=.001,momentum=.9)
+        trainer = PPOTrainer(args=config, processing_class=tokenizer, model=actor, ref_model=reference,
+                             reward_model=reward, value_model=value, train_dataset=data, eval_dataset=data,
+                             callbacks=[timer], optimizers=(optimizer,None))
+        from torch.utils.data import DataLoader
+
+        trainer.dataloader = trainer.accelerator.prepare(DataLoader(data, batch_size=2, shuffle=False, drop_last=True,
+                                                                   collate_fn=trainer.data_collator))
+
+        loader=trainer.dataloader
+        class Timed:
+            def __len__(self):
+                return len(loader)
+            def __iter__(self):
+                for batch in loader:
+                    timer.on_step_begin(config,trainer.state,trainer.control)
+                    yield batch
+        trainer.dataloader=Timed()
+        backward=trainer.accelerator.backward
+        def capture(loss,*args,**kwargs):
+            i=len(losses)
+            if i<3:
+                save(f'{i}_loss',physical(loss).reshape(()))
+                save(f'{i}_pre',flat(parameters.values()))
+                save(f'{i}_lr',np.float64(optimizer.param_groups[0]['lr']))
+            losses.append(loss.detach())
+            result=backward(loss,*args,**kwargs)
+            if i<3:
+                assert all(p.grad is None for p in actor.parameters() if p is not selected)
+                assert all(p.grad is None for p in reference.parameters())
+                save(f'{i}_gradient',flat(v.grad for v in parameters.values()))
+            if len(losses)==1:
+                grad=np.concatenate([v.grad.detach().cpu().numpy().ravel() for v in parameters.values()])
+                assert np.isfinite(grad).all() and np.any(grad)
+                np.save(out/'first_grad.npy',grad)
+            return result
+        trainer.accelerator.backward=capture
+        step=trainer.optimizer.step
+        def observe_step(*a,**kw):
+            result=step(*a,**kw)
+            i=len(losses)-1
+            if i<3:
+                save(f'{i}_updated',flat(parameters.values()))
+                g=optimizer.param_groups[0]
+                items=g['values'] if 'momentum_initialized' in g else [optimizer.state[p]['momentum_buffer'] for p in parameters.values()]
+                save(f'{i}_momentum',flat(items))
+                if i==2:
+                    for h in handles:h.remove()
+            return result
+        trainer.optimizer.step=observe_step
+        np.random.seed(17)
+        from fixed_training import _temporary, fixed_training
+        from smol_frozen import _frozen
+        from flat_expansions import flat_expansions
+        from ordered_frozen import ordered_entries, batch_entry
+        from calibrated_projections import calibrated_projections
+        coverage = None
+        hits = []
+        def frozen_block(layer):
+            frozen = _frozen(layer, torch)
+            @functools.wraps(frozen)
+            def run(*args, **kw):
+                with jt.flag_scope(auto_graph_replay=replay):
+                    return frozen(*args, **kw)
+            return run
+        replay = jt.flags.auto_graph_replay if jt else None
+        with ExitStack() as stack:
+            if jt:
+                stack.enter_context(jt.flag_scope(auto_graph_replay=0))
+            if jt:
+                for net in (actor, reference):
+                    decoder = net.model.text_model if hasattr(net.model, "text_model") else net.model.language_model
+                    entries = [(layer, "forward", frozen_block(layer)) for layer in decoder.layers]
+                    if opts.ordered_frozen:
+                        entries.extend(ordered_entries(decoder, net.lm_head, torch, jt,
+                                                       readout=not opts.batch_readout))
+                    else:
+                        choose = flat_expansions if opts.flat_expansions else calibrated_projections
+                        hits.append(stack.enter_context(choose(decoder, torch, jt)))
+                    if opts.batch_readout:
+                        entries.append(batch_entry(net.lm_head, torch, jt))
+                    stack.enter_context(_temporary(entries))
+
+                if opts.trajectory_delta:
+                    from qwen_trajectory_delta import short_delta
+                    coverage = stack.enter_context(short_delta(actor, reference))
+            trainer.train()
+        if coverage is not None:
+            assert coverage["used"] > 0
+        sync(torch,jt)
+        assert trainer.state.global_step==len(losses)==len(generated)==15
+        changed={k:sorted(key for key,x in v.items() if x!=state0[k][key]) for k,v in inventory().items()}
+        assert changed['value']==['parameter.weight'] and not changed['reference'] and not changed['reward'],changed
+        assert changed['policy']==['parameter.model.'+('text_model' if name=='smol' else 'language_model')+'.norm.weight'],changed
+        (out/'placement.json').write_text(json.dumps(dict(changed=changed,checked=checked,seen=seen,workers=0,job=os.environ['SLURM_JOB_ID'])))
+        timing=timer.result()
+        np.save(out/'final.npy',np.concatenate([v.detach().cpu().numpy().ravel() for v in parameters.values()]))
+        inputs=[x.cpu().numpy().tolist() for x in generated]
+        assert len(inputs)==len(rows)==15
+        for i,pair in enumerate(inputs):
+            assert len(pair)==2
+            for j,seq in enumerate(pair):
+                assert seq[:254]==[0 if t==tokenizer.pad_token_id else t for t in padded[i]] and seq[254] in valid[4*j:4*j+4] and seq[255]==tokenizer.eos_token_id
+        inputs=dict(rows=[r['idx'] for r in rows],batches=batches,generated=[fingerprint({'ids':np.asarray(x,dtype=np.int64)}) for x in inputs])
+        trace=[float(x.item()) for x in losses]
+        assert np.isfinite(trace).all()
+        after=jt.core.backend_fallback_count() if jt else None
+        assert before==after and (jt is None or after==0)
+        info=dict(status='screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
+            checkpoint=str(checkpoint),scope='PRM800K PPO with label reward, constrained Yes/No then EOS, from prepared batch through on_step_end, final norm and value head, no LoRA',dtype='float32',
+            hardware=torch.cuda.get_device_name(0),training_loss=float(np.mean(trace)),losses=trace,lr=.001,
+            median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],
+            peak_allocated_bytes=timing['measured_memory']['peak_allocated_bytes'],inputs=inputs,
+            fallback_before=before,fallback_after=after,projection_hits=hits,delta=coverage,l4_accepted=False)
+        (out/'result.json').write_text(json.dumps(info,indent=2))
+
+
+if __name__ == "__main__":
+    main()

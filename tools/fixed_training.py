@@ -1,4 +1,4 @@
-"""Scoped fast paths for the standalone, single-parameter GRPO benchmark."""
+"""Scoped fast paths for the standalone, fixed-parameter training benchmarks."""
 
 from contextlib import contextmanager
 from hashlib import sha256
@@ -29,13 +29,24 @@ def _temporary(entries):
             raise RuntimeError(f"Methods changed during benchmark: {changed}")
 
 
+def _selection(selected):
+    # A parameter is itself iterable. Only explicit lists and tuples are groups.
+    return tuple(selected) if isinstance(selected, (tuple, list)) else (selected,)
+
+
 def _check(model, optimizer, selected):
-    trainable = [p for p in model.parameters() if p.requires_grad]
-    optimized = [p for group in optimizer.param_groups for p in group["params"]]
-    if (len(trainable) != 1 or trainable[0] is not selected
-            or len(optimized) != 1 or optimized[0] is not selected
-            or any(p.grad is not None for p in model.parameters())):
-        raise RuntimeError("Expected one trainable parameter and no outstanding gradients")
+    params = tuple(model.parameters())
+    trainable = tuple(p for p in params if p.requires_grad)
+    optimized = tuple(p for group in optimizer.param_groups for p in group["params"])
+    targets = _selection(selected)
+    ids = set(map(id, trainable))
+    if (not ids or len(ids) != len(trainable)
+            or any(len(group) != len(ids) or set(map(id, group)) != ids
+                   for group in (targets, optimized))
+            or any(p.grad is not None for p in params)):
+        raise RuntimeError("Expected exactly the selected trainable parameters and no outstanding gradients")
+    # Keep the model's traversal order for the norm reduction.
+    return trainable
 
 
 @contextmanager
@@ -46,15 +57,17 @@ def fixed_training(trainer, model, optimizer, selected):
     from jittor.compat.torch.publication import namespace_owner
     from transformers import PreTrainedModel, trainer as hf
 
+    targets = _selection(selected)
     if (namespace_owner(torch) is not jt or version("transformers") != "5.9.0"
             or version("trl") != "0.29.1" or sha256(Path(hf.__file__).read_bytes()).hexdigest() != _TRAINER
             or type(trainer)._get_grad_norm is not hf.Trainer._get_grad_norm
             or model is not trainer.model or optimizer is not trainer.optimizer
             or trainer.accelerator.num_processes != 1 or trainer.args.max_grad_norm != 0
-            or trainer.args.fp16 or trainer.args.bf16 or selected.dtype != torch.float32
-            or selected.device.type != "cuda" or type(optimizer) is not torch.optim.SGD):
+            or trainer.args.fp16 or trainer.args.bf16 or not targets
+            or any(p.dtype != torch.float32 or p.device.type != "cuda"
+                   or p.device != targets[0].device for p in targets) or type(optimizer) is not torch.optim.SGD):
         raise RuntimeError("Unsupported benchmark configuration")
-    _check(model, optimizer, selected)
+    trainable = _check(model, optimizer, targets)
     children = tuple(model.modules())
     methods = {torch.nn.Module.train, PreTrainedModel.train}
     safe = all(getattr(m.train, "__func__", None) in methods and not getattr(m, "use_kernels", False)
@@ -68,18 +81,20 @@ def fixed_training(trainer, model, optimizer, selected):
         return standard(mode)
 
     def clear(set_to_none=True):
-        if not set_to_none or not selected.requires_grad:
+        if not set_to_none or not all(p.requires_grad for p in trainable):
             raise RuntimeError("Gradient clearing contract changed")
         return optimizer.zero_grad(set_to_none=True)
 
     def selected_norm(model, grad_norm=None):
         if model is trainer.model and grad_norm is None:
-            grad_norm = trainer.accelerator.clip_grad_norm_([selected], float("inf"))
+            grad_norm = trainer.accelerator.clip_grad_norm_(list(trainable), float("inf"))
         return norm(model, grad_norm)
 
     with _temporary([(trainer, "_get_grad_norm", selected_norm),
                      (model, "zero_grad", clear), (model, "train", train)]):
         yield
-        _check(model, optimizer, selected)
+        current = _check(model, optimizer, targets)
+        if tuple(map(id, current)) != tuple(map(id, trainable)):
+            raise RuntimeError("Trainable parameter order changed")
         if tuple(map(id, model.modules())) != tuple(map(id, children)):
             raise RuntimeError("Model topology changed")
