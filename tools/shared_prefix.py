@@ -17,7 +17,7 @@ def identity(value, torch, limit):
     raise ValueError
 
 
-def _owner_check(core, parameters, buffers):
+def _owner_check(core, parameters, buffers, stats=None):
     """Check both registrations in a single walk on the Jittor frontend.
 
     Keep the original tensor references alive, including tied slots. Fall back
@@ -44,15 +44,32 @@ def _owner_check(core, parameters, buffers):
         current = core.modules()
         if len(current) != len(modules):
             return False
+        extra = []
         for m, owner, saved in zip(current, modules, slots):
             if m is not owner:
                 return False
             items = m._var_attrs()
+            if len(items) > len(saved):
+                # Generation may publish temporary outputs on the module.
+                # Require the original slots and independently check the
+                # complete public parameter/buffer inventory before reuse.
+                active = dict(items)
+                if any(active.get(k) is not v for k, v in saved):
+                    return False
+                extra.extend((type(m).__name__, k) for k in active if k not in dict(saved))
+                continue
             if len(items) != len(saved):
                 return False
             for (name, value), (old_name, old_value) in zip(items, saved):
                 if old_name != name or old_value is not value:
                     return False
+        if extra:
+            if not callable(getattr(core, "parameters", None)) or not callable(getattr(core, "buffers", None)):
+                return False
+            if not slow():
+                return False
+            if stats is not None:
+                stats["unregistered_slots"] = sorted(set(extra))
         return True
 
     return same
@@ -84,7 +101,7 @@ def shared_prefix(policy, reference, body, torch, steps, stats, *, capacity=1, e
         params = tuple(core.parameters())
         buffers = tuple(core.buffers())
         frozen = tuple(p for p in params if p is not norm.weight)
-        owners_match = _owner_check(core, params, buffers)
+        owners_match = _owner_check(core, params, buffers, stats)
         drops = tuple(m for m in text.modules() if "Dropout" in type(m).__name__)
 
         def state():

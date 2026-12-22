@@ -199,3 +199,38 @@ def test_one_walk_owners():
     assert valid()
     core.items[0] = ("weight", object())
     assert not valid()
+
+
+def test_extra_tensor_requires_public_inventory_match():
+    from shared_prefix import _owner_check
+
+    class Node:
+        def modules(self):
+            return [self]
+
+        def _var_attrs(self):
+            return list(self.items.items())
+
+        def parameters(self):
+            return self.weights
+
+        def buffers(self):
+            return self.state
+
+    w, b, new = object(), object(), object()
+    node = Node()
+    node.items = dict(weight=w, pos=b)
+    node.weights, node.state = (w,), (b,)
+    stats = {}
+    verify = _owner_check(node, (w,), (b,), stats)
+    node.items["temporary"] = new
+    assert verify()
+    assert stats["unregistered_slots"] == [("Node", "temporary")]
+    node.state = (b, new)
+    assert not verify()
+    node.state = (b,)
+    node.weights = (w, new)
+    assert not verify()
+    node.weights = (w,)
+    node.items["pos"] = object()
+    assert not verify()
