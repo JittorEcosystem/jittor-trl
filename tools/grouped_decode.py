@@ -32,21 +32,24 @@ def eligible(q, k, v, mask, scale, groups, torch):
                             and all(i in (1, j) for i, j in zip(reversed(mask.shape), (length, 1, h, b))))
 
 
-def grouped(q, k, v, mask, scale, torch):
+def grouped(q, k, v, mask, scale, torch, *, jt=None):
     b, h, _, d = q.shape
     count, length = k.shape[1:3]
     # Pack adjacent query heads into rows, without expanding K/V along the head axis.
     rows = q.reshape(b * count, h // count, d)
-    scores = torch.bmm(rows, k.reshape(b * count, length, d).transpose(1, 2))
+    keys = k.reshape(b * count, length, d)
+    scores = (jt.nn.bmm_transpose(rows, keys) if jt is not None
+              else torch.bmm(rows, keys.transpose(1, 2)))
     scores = scores.reshape(b, h, 1, length) * scale
     if mask is not None:
         scores = scores + mask
     probs = torch.nn.functional.softmax(scores, dim=-1, dtype=torch.float32)
-    out = torch.bmm(probs.reshape(b * count, h // count, length), v.reshape(b * count, length, d))
+    multiply = jt.nn.bmm if jt is not None else torch.bmm
+    out = multiply(probs.reshape(b * count, h // count, length), v.reshape(b * count, length, d))
     return out.reshape(b, 1, h, d).contiguous(), probs
 
 
-def _wrap(original, owners, torch, hits):
+def _wrap(original, owners, torch, hits, jt=None):
     @wraps(original)
     def apply(module, query, key, value, attention_mask, *args, **kwargs):
         scale = kwargs.get("scaling")
@@ -55,7 +58,7 @@ def _wrap(original, owners, torch, hits):
                 and eligible(query, key, value, attention_mask, scale,
                              getattr(module, "num_key_value_groups", None), torch)):
             hits[0] += 1
-            return grouped(query, key, value, attention_mask, scale, torch)
+            return grouped(query, key, value, attention_mask, scale, torch, jt=jt)
         return original(module, query, key, value, attention_mask, *args, **kwargs)
     return apply
 
@@ -75,6 +78,10 @@ def _install(namespace, original, new):
 
 @contextmanager
 def grouped_decode(model, torch):
+    import jittor as jt
+    from jittor.compat.torch.publication import namespace_owner
+    if namespace_owner(torch) is not jt:
+        raise RuntimeError("Expected Jittor torch frontend")
     hits = [0]
     modules = tuple(model.modules())
     owners = {id(m) for m in modules}
@@ -89,5 +96,5 @@ def grouped_decode(model, torch):
                     or not hasattr(original, "__code__") or Path(original.__code__.co_filename).resolve() != path
                     or original.__name__ != "eager_attention_forward"):
                 continue
-            stack.enter_context(_install(namespace, original, _wrap(original, owners, torch, hits)))
+            stack.enter_context(_install(namespace, original, _wrap(original, owners, torch, hits, jt)))
         yield hits

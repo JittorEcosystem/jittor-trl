@@ -64,7 +64,10 @@ CHECK(cudaGetLastError()==0);
         def apply(x):
             if not _eligible(x,w,m,d,torch):return old(x)
             stats[0]+=1
-            return jt.code(x.shape,'float32',[x.contiguous(),w],backend='cuda',cuda_src=src).detach()
+            # jt.code creates a new tensor here. It never aliases the caller's
+            # input or scale, so stopping its gradient needs no detach clone.
+            y = jt.code(x.shape, 'float32', [x.contiguous(), w], backend='cuda', cuda_src=src)
+            return y.stop_grad() if y.requires_grad else y
         entries.append((m,'forward',apply))
     for m in text.modules():
         if type(m) in (Qwen3_5RMSNorm,Gemma4RMSNorm,Qwen3RMSNorm):patch(m)
