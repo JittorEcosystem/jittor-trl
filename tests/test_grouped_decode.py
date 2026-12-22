@@ -47,3 +47,36 @@ def test_grouped_restore_and_fallback():
     with pytest.raises(RuntimeError):
         with _install(ns, old, wrapper):
             pytest.fail("Unexpected replacement")
+
+
+@pytest.mark.parametrize("b,heads,groups,length,width", [
+    (1, 8, 4, 41, 17), (3, 12, 3, 7, 24), (5, 6, 2, 93, 16),
+])
+def test_decode_contraction(b, heads, groups, length, width):
+    import numpy as np
+    from grouped_decode import grouped
+
+    class A(np.ndarray):
+        def contiguous(self):
+            return self
+
+        def transpose(self, a, b):
+            return self.swapaxes(a, b)
+
+    def softmax(x, dim, dtype):
+        ex = np.exp(x - x.max(axis=dim, keepdims=True))
+        return ex / ex.sum(axis=dim, keepdims=True)
+
+    gen = np.random.default_rng(93)
+    def tensor(*shape):
+        return gen.standard_normal(shape).astype(np.float32).view(A)
+    q = tensor(b, heads, 1, width)
+    k = tensor(b, heads // groups, length, width)
+    v = tensor(*k.shape)
+    torch = NS(float32=np.float32, bmm=np.matmul, nn=NS(functional=NS(softmax=softmax)))
+    jt = NS(nn=NS(bmm=np.matmul, bmm_transpose=lambda a, b: a @ b.swapaxes(-2, -1)))
+    for mask in (None, tensor(b, 1, 1, length)):
+        expected = grouped(q, k, v, mask, 0.25, torch)
+        actual = grouped(q, k, v, mask, 0.25, torch, jt=jt)
+        for x, y in zip(expected, actual):
+            np.testing.assert_array_equal(x, y)
