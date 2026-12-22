@@ -99,9 +99,23 @@ def test_history_invalidates_on_state_and_tokens():
     changed = run()
     assert changed is not other
     body.buffer = frozen()
-    assert run() is not changed
+    rebound = run()
+    assert rebound is not changed
+    assert cache.stats == {"hits": 1, "misses": 4}
+    assert run() is rebound
+    body.buffer._version += 1
+    updated = run()
+    assert updated is not rebound
+    body.weight = frozen()
+    replaced = run()
+    assert replaced is not updated
+    body.weight.dtype = "half"
+    recast = run()
+    assert recast is not replaced
+    body.weight.device = "cuda:1"
+    assert run() is not recast
     body.weight.requires_grad = True
     with pytest.raises(RuntimeError):
         run()
     assert not cache.entries
-    assert cache.stats == {"hits": 1, "misses": 4}
+    assert cache.stats == {"hits": 2, "misses": 8}

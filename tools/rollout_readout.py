@@ -25,16 +25,28 @@ class FrozenHistory:
         self.entries = OrderedDict()
         self.stats = {"hits": 0, "misses": 0}
         self._stamp = None
+        self._bind()
+
+    def _bind(self):
+        from shared_prefix import _owner_check
+        self._params = tuple(self.backbone.parameters())
+        buffers = getattr(type(self.backbone), "buffers", None)
+        saved = tuple(self.backbone.buffers()) if buffers is not None else ()
+        self._tensors = self._params + saved
+        self._owners = (_owner_check(self.backbone, self._params, saved)
+                        if buffers is not None else
+                        lambda: tuple(map(id, self.backbone.parameters())) == tuple(map(id, self._params)))
 
     def _state(self):
-        parameters = tuple(self.backbone.parameters())
+        if not self._owners():
+            self.entries.clear()
+            self._bind()
+        parameters = self._params
         if any(p.requires_grad for p in parameters):
             self.entries.clear()
             raise RuntimeError("Frozen history cannot serve trainable parameters")
-        buffers = getattr(type(self.backbone), "buffers", None)
-        tensors = parameters + (tuple(self.backbone.buffers()) if buffers is not None else ())
         try:
-            return tuple((id(x), x._version, str(x.device), str(x.dtype)) for x in tensors)
+            return tuple((id(x), x._version, x.device, x.dtype) for x in self._tensors)
         except (RuntimeError, AttributeError):
             return None
 
