@@ -31,7 +31,10 @@ def main():
     parser.add_argument("--cuda-extension", action="store_true")
     parser.add_argument("--public-blocks", action="store_true")
     parser.add_argument("--public-norms", action="store_true")
+    parser.add_argument("--public-prefix",action="store_true")
     opts = parser.parse_args()
+    if opts.public_prefix and not (opts.cuda_extension and opts.nonfla):
+        parser.error("Prefix reuse requires the isolated candidate")
     if (opts.public_blocks or opts.public_norms) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.cuda_extension and opts.backend != "jittor":
@@ -212,6 +215,11 @@ def main():
                 from nonfla_guard import original_delta
                 coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms))
                 coverage["auxiliary"] = stack.enter_context(original_delta(teacher, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms))
+            if opts.public_prefix:
+                from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
+                right = teacher.model.text_model if hasattr(teacher.model,"text_model") else teacher.model.language_model
+                stats=stack.enter_context(installed_prefix(model.model,teacher.model,text.norm,right.norm,
+                    step=lambda:steps[0],state_token=lambda core:(args.seed,args.bf16,args.fp16)))
             if jt and not opts.nonfla:
                 if opts.share_prefix:
                     from shared_prefix import shared_prefix

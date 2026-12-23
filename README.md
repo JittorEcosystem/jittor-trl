@@ -63,3 +63,5 @@ padded = pad_tokens(batch, torch=torch, padding_side="left", pad_to_multiple_of=
 ```
 
 PPO 可显式调用 `jittor_trl_cuda.critic.critic_cache(reference, critic, step=..., state_token=...)`。传入同一个确定性冻结主干和两个无参数函数，分别返回当前步骤和外部状态（含随机性及精度）。只允许在同一步内只读复用隐藏状态。两个输出头仍独立执行。无法保证确定性、版本跟踪或只读使用时请勿启用。
+
+学生和教师仅在最后的归一化不同、主干共享同一组冻结参数和缓冲区时，可显式使用 `jittor_trl_cuda.prefix.shared_prefix`。传入两个主干、各自的末层归一化、步骤函数和外部状态函数。仅用于前缀计算确定且与训练模式无关的文本场景，每次命中重新执行末层归一化。启用生成缓存、图像输入或额外输出时不复用。
