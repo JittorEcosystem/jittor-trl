@@ -128,3 +128,5 @@ compact_completion_scores(trainer) 可在 XPO 和 Nash-MD 评分期间关闭自�
 单模型确定性评分可显式设置 owner_metadata=True。仅复用模型同名属性持有的只读整数输出，逐次核对对象、版本、形状和内容。跨模型不启用。
 
 XPO 和 Nash-MD 可用 shared_prefix(..., enabled=lambda: scoring_active(trainer)) 将前缀复用限制在 compact_completion_scores 的评分阶段。生成期间直接执行原模型并清除缓存。评分时仍逐次检查状态。scoring_active 来自 jittor_trl_cuda.online_memory。
+
+jittor_trl_cuda.training.stable_module_walk(model, fixed_topology=True) 在单一所有者且结构固定时缓存标准 modules() 的遍历顺序。每次返回新的列表。动态结构需改传 topology_version 回调，增删、重排或替换模块时必须递增版本，首次变化后恢复原遍历。

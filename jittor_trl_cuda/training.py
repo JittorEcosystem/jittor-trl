@@ -141,3 +141,57 @@ def stable_trainer(trainer, *, fixed_topology=False):
         yield stats
         if shapes != tuple(tuple(p.shape) for p in params):
             raise RuntimeError("Parameter shapes changed in a fixed training scope")
+
+
+@contextmanager
+def stable_module_walk(model, *, fixed_topology=False, topology_version=None):
+    """Reuse only the traversal order of a plain Jittor module tree.
+
+    Single owner after model preparation. Either guarantee an immutable tree
+    or supply a monotonic integer version covering additions, removals, order
+    and replacement. Return a new list for each caller. Never cache tensors,
+    training flags, parameters or hook state.
+    """
+    import torch
+    import jittor as jt
+    from jittor.compat.torch.publication import namespace_owner
+    if namespace_owner(torch) is not jt:
+        raise RuntimeError("Requires Jittor torch")
+    if not ((fixed_topology is True and topology_version is None) or
+            (fixed_topology is False and callable(topology_version))):
+        raise ValueError("Declare fixed topology or supply a version reader")
+    base = torch.nn.Module
+    original = model.modules
+    if (not isinstance(model, base) or "modules" in vars(model)
+            or getattr(original, "__func__", None) is not base.modules):
+        raise ValueError("Expected the standard modules method")
+
+    def version():
+        v = 0 if fixed_topology else topology_version()
+        if type(v) is not int:
+            raise TypeError("Expected an integer topology version")
+        return v
+
+    start = version()
+    nodes = original()
+    if (type(nodes) is not list or not nodes or nodes[0] is not model
+            or len(set(map(id, nodes))) != len(nodes) or version() != start):
+        raise ValueError("Expected a stable deduplicated traversal")
+    order = tuple(nodes)
+    stats = dict(hits=0, fallback=0, count=len(order))
+    stale = False
+
+    @wraps(original)
+    def walk():
+        nonlocal stale
+        if stale or version() != start:
+            stale = True
+            stats["fallback"] += 1
+            return original()
+        stats["hits"] += 1
+        return list(order)
+
+    with _override(model, "modules", walk):
+        yield stats
+    if not stale and version() == start and tuple(map(id, original())) != tuple(map(id, order)):
+        raise RuntimeError("Unreported module topology change")

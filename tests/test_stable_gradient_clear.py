@@ -108,3 +108,36 @@ def test_trainer_reuses_only_static_metadata(monkeypatch, model):
     with pytest.raises(ValueError):
         with stable_trainer(t,fixed_topology=True):
             pass
+
+
+def test_walk_live_and_invalidated(model, monkeypatch):
+    from jittor_trl_cuda.training import stable_module_walk
+    items = [model, Module()]
+    monkeypatch.setattr(Module, "modules", lambda self: list(items), raising=False)
+    version = [1]
+    with stable_module_walk(model, topology_version=lambda: version[0]) as s:
+        model.modules().pop()
+        items[1].training = True
+        assert model.modules()[1].training
+        items.reverse()
+        version[0] += 1
+        assert model.modules() == items
+        version[0] -= 1
+        assert model.modules() == items
+    assert s == dict(hits=2, fallback=2, count=2)
+    assert 'modules' not in vars(model)
+
+
+def test_walk_rejects_unsafe_owners(model, monkeypatch):
+    from jittor_trl_cuda.training import stable_module_walk
+    items = [model]
+    monkeypatch.setattr(Module, "modules", lambda self: list(items), raising=False)
+    with pytest.raises(ValueError), stable_module_walk(model):
+        pass
+    with pytest.raises(RuntimeError, match="topology"), stable_module_walk(model, fixed_topology=True):
+        with pytest.raises(ValueError), stable_module_walk(model, fixed_topology=True):
+            pass
+        items.append(Module())
+    assert 'modules' not in vars(model)
+    with pytest.raises(TypeError), stable_module_walk(model, topology_version=lambda: True):
+        pass

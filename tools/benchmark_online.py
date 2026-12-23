@@ -27,13 +27,14 @@ def main():
     parser.add_argument("--public-scaled", action="store_true")
     parser.add_argument("--public-power", action="store_true")
     parser.add_argument("--public-clear", action="store_true")
+    parser.add_argument("--public-walk", action="store_true")
     parser.add_argument("--public-roster", action="store_true")
     parser.add_argument("--trajectory", action="store_true")
     opts = parser.parse_args()
     if opts.trajectory and not opts.nonfla:
         parser.error("Full trajectories require isolated arms")
     observed = 15 if opts.trajectory else 3
-    if (opts.public_prefix or opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear or opts.public_roster) and not (opts.cuda_extension and opts.nonfla):
+    if (opts.public_walk or opts.public_prefix or opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear or opts.public_roster) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.cuda_extension and opts.backend != "jittor":
         parser.error("CUDA adapter requires Jittor")
@@ -359,6 +360,12 @@ def main():
                 if jt and opts.nonfla and task in ("nash_md", "xpo"):
                     from jittor_trl_cuda.online_memory import compact_completion_scores
                     coverage["compact_scores"] = stack.enter_context(compact_completion_scores(trainer))
+                if opts.public_walk:
+                    from jittor_trl_cuda.training import stable_module_walk
+                    coverage["module_walk"] = [
+                        stack.enter_context(stable_module_walk(net, fixed_topology=True))
+                        for net in (model, reference)
+                    ]
                 if opts.public_prefix:
                     from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
                     from jittor_trl_cuda.online_memory import scoring_active

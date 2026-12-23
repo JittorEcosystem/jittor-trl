@@ -131,3 +131,5 @@ compact_completion_scores(trainer) disables automatic graph replay within XPO an
 Single-owner deterministic scoring can opt into owner_metadata=True for read-only integer outputs held by the same named backbone attributes. Reuse checks identity, version, shape and contents. Cross-owner reuse is disallowed.
 
 For XPO and Nash-MD, shared_prefix(..., enabled=lambda: scoring_active(trainer)) restricts reuse to scoring inside compact_completion_scores. Generation clears entries and runs the original model. All scoring checks remain active. Import scoring_active from jittor_trl_cuda.online_memory.
+
+jittor_trl_cuda.training.stable_module_walk(model, fixed_topology=True) caches the standard modules() order for single-owner fixed trees. Each call returns a fresh list. For dynamic trees supply topology_version instead and increment on every insertion, removal, reordering or replacement. Changes restore the original traversal.
