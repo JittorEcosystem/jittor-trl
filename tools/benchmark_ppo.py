@@ -340,11 +340,13 @@ def main():
                 reuse=stack.enter_context(critic_cache(reference.model,value.model,
                     step=lambda:len(losses),state_token=lambda:(opts.task,config.seed,config.fp16,config.bf16)))
             if jt and opts.nonfla:
-                from jittor_trl_cuda.online_memory import ppo_response_views
-                coverage["response_views"]=stack.enter_context(ppo_response_views(trainer))
+                from jittor_trl_cuda.online_memory import ppo_independent_forwards
+                stack.enter_context(ppo_independent_forwards(trainer))
+                coverage["auto_graph_replay"]=int(jt.flags.auto_graph_replay)
+                assert coverage["auto_graph_replay"]==0
             trainer.train()
-            if jt and opts.nonfla:
-                assert coverage["response_views"]["scaled"]==30
+        if jt and opts.nonfla:
+            assert jt.flags.auto_graph_replay==replay
         for net, modules in snapshots:
             if tuple(map(id, modules)) != tuple(map(id, net.modules())):
                 raise RuntimeError("Module graph changed during fixed PPO rollout")

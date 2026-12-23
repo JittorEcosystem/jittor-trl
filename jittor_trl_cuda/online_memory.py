@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from functools import wraps
 from hashlib import sha256
 from pathlib import Path
-from types import FunctionType, SimpleNamespace
+from types import FunctionType
 
 from .training import _override
 
@@ -24,64 +24,15 @@ def _verify(owner, module, expected, name, digest):
     return method
 
 
-class _TemperatureSlice:
-    """Only used by the two slice-then-divide expressions in pinned PPO."""
-    def __init__(self, piece, counts):
-        self.piece = piece
-        self.counts = counts
-
-    def __itruediv__(self, temperature):
-        self.counts["scaled"] += 1
-        return self.piece / temperature
-
-
-class _Response:
-    def __init__(self, logits, counts):
-        self.logits = logits
-        self.counts = counts
-
-    def __getitem__(self, index):
-        piece = self.logits[index]
-        return _TemperatureSlice(piece, self.counts)
-
-
-def _compact_forward(forward, counts):
-    def view(out):
-        return SimpleNamespace(logits=_Response(out.logits, counts))
-
-    @wraps(forward)
-    def call(*args, **kw):
-        out = forward(*args, **kw)
-        if isinstance(out, tuple):
-            policy, values = out
-            return view(policy), values
-        return view(out)
-    return call
-
-
 @contextmanager
-def ppo_response_views(trainer):
-    """Evaluate PPO temperature scaling out of place on the answer slice."""
+def ppo_independent_forwards(trainer):
+    """Keep original PPO math without retaining automatic inference graphs."""
+    import jittor as jt
     from trl.experimental.ppo import ppo_trainer as module
-    train = _verify(trainer, module, module.PPOTrainer, "train",
-                    "6564892eb4422586ece3a000d83177f5ae39309e950d6258a70386174f269738")
-    fn = train.__func__
-    forward = module.forward
-    if (forward.__globals__ is not vars(module)
-            or Path(forward.__code__.co_filename).resolve() != Path(module.__file__).resolve()):
-        raise ValueError("Unexpected PPO forward")
-    counts = {"scaled": 0}
-
-    @wraps(train)
-    def call():
-        if module.forward is not forward:
-            raise RuntimeError("PPO forward changed during scope")
-        scope = dict(fn.__globals__, forward=_compact_forward(forward, counts))
-        run = FunctionType(fn.__code__, scope, fn.__name__, fn.__defaults__, fn.__closure__)
-        return run(trainer)
-
-    with _override(trainer, "train", call):
-        yield counts
+    _verify(trainer, module, module.PPOTrainer, "train",
+            "6564892eb4422586ece3a000d83177f5ae39309e950d6258a70386174f269738")
+    with jt.flag_scope(auto_graph_replay=0):
+        yield
 
 
 @contextmanager

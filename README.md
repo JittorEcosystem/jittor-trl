@@ -121,7 +121,7 @@ Nash-MD 可在独立兼容进程使用 enable_score_compatibility(task="nash_md"
 
 在独立基线和加速进程中均可用 jittor_trl_cuda.paired.online_pair_slices(trainer) 包裹 Online DPO 训练。仅对锁定版本的训练步骤中两组等长 CUDA FP32 一维得分使用等价切片。其余输入沿用 split，不改全局 torch。
 
-jittor_trl_cuda.online_memory 提供两个仅用于锁定版训练器的可选上下文。ppo_response_views 在回答切片上用非原地除法计算温度缩放。independent_reference 仅在 Online DPO 独立参考模型无梯度评分时关闭自动图重放，退出恢复原状态。
+jittor_trl_cuda.online_memory 提供两个仅用于锁定版训练器的可选上下文。ppo_independent_forwards 在训练作用域内关闭自动图重放，保留原始温度缩放与梯度计算。independent_reference 仅在 Online DPO 独立参考模型无梯度评分时关闭自动图重放，退出恢复原状态。
 
 compact_completion_scores(trainer) 可在 XPO 和 Nash-MD 评分期间关闭自动图重放。它复制 CUDA FP32 回答切片，并在下一次前向之前同步选中词元的分数。此选项以额外同步换取更短的临时张量保留时间，需单独测量开销。
 
