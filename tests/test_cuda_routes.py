@@ -196,3 +196,32 @@ def test_online_causal_offset_and_vision(monkeypatch,limit,remaining):
 def test_online_dispatch_cpu_passthrough():
     route = _cuda._online_forward(lambda *args: "original",None,None)
     assert route(None,None,None,None,NS(device=NS(type="cpu")),None) == "original"
+
+
+def test_reference_score_bounds(monkeypatch):
+    import numpy as np
+    calls = []
+    class Tensor(np.ndarray):
+        device = NS(type="cuda")
+        requires_grad = False
+        def numel(self): return self.size
+        def is_contiguous(self): return self.flags.c_contiguous
+        def unsqueeze(self, axis): return np.expand_dims(self, axis)
+        def sync(self): calls.append(self.shape)
+    torch = NS(float32=np.float32, float16=np.float16, bfloat16=None, int64=np.int64,
+               gather=lambda x,d,i: np.take_along_axis(x,i,axis=d),
+               cat=lambda xs,dim:np.concatenate(xs,axis=dim),
+               logsumexp=lambda x,d: np.logaddexp.reduce(x,axis=d))
+    monkeypatch.setattr(_cuda, "_REFERENCE_ELEMENTS", 21)
+    x = np.arange(70,dtype="f").reshape(2,5,7).view(Tensor)
+    i = (np.arange(10,dtype="int64")%7).reshape(2,5).view(Tensor)
+    expected=np.take_along_axis(x,i[:,:,None],-1)[:,:,0]-np.logaddexp.reduce(x,-1)
+    fn=_cuda._vector_score(lambda *_:None,torch)
+    np.testing.assert_array_equal(fn(x,i),expected)
+    assert calls==[(2,5,7),(3,),(3,),(3,),(1,)]
+    calls.clear()
+    x.requires_grad=True
+    np.testing.assert_array_equal(fn(x,i),expected)
+    assert not calls
+    fn(x[:,::2],i[:,::2])
+    assert not calls

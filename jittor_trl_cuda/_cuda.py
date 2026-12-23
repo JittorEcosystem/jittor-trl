@@ -63,12 +63,36 @@ def _causal_scores(fn, apply, torch, *, kto):
     return scores
 
 
+# Keep large reference reductions bounded without replacing the ordinary torch
+# primitives used in the independent compatibility baseline.
+_REFERENCE_ELEMENTS = (64 * 1024 * 1024) // 4
+
+
+def _reference_score(logits, index, torch):
+    logits.sync()
+    b, n, width = logits.shape
+    rows = logits.reshape(-1, width)
+    ids = index.reshape(-1, 1)
+    chunk = max(1, _REFERENCE_ELEMENTS // width)
+    scores = []
+    for start in range(0, b*n, chunk):
+        x = rows[start:start+chunk]
+        pick = torch.gather(x, -1, ids[start:start+chunk]).squeeze(-1)
+        value = pick - torch.logsumexp(x, -1)
+        value.sync()
+        scores.append(value)
+    return torch.cat(scores, dim=0).reshape(b,n)
+
+
 def _vector_score(original, torch):
     @wraps(original)
     def selected(logits, index):
         if logits.dtype != torch.float32 or not _eligible(logits, index, torch):
             return original(logits, index)
         _count_compat("vector_logp")
+        if (logits.numel() > _REFERENCE_ELEMENTS and not logits.requires_grad
+                and logits.is_contiguous()):
+            return _reference_score(logits, index, torch)
         picked = torch.gather(logits, -1, index.unsqueeze(-1)).squeeze(-1)
         return picked - torch.logsumexp(logits, -1)
     selected._jittor_trl_vector = True

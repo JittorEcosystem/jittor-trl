@@ -92,3 +92,5 @@ parameters, including frozen ones. Unfreezing needs no refresh. For dynamic
 addition, removal or replacement use a monotonic integer `topology_version`
 callback instead. A changed version disables reuse. Leave this off if neither
 contract holds. The exit audit detects violations and cannot undo training.
+
+The independent compatibility baseline bounds contiguous FP32 reference reductions without gradients to roughly 64 MiB of input per chunk, with at least one complete row. Differentiable scoring is unchanged.
