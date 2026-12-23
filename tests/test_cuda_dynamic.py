@@ -34,3 +34,19 @@ def test_entropy_shape(shape):
         assert inputs==[x] and dtype=='float32' and kw['backend']=='cuda'
         return NS(detach=lambda:tuple(out))
     assert _operation(t,NS(code=emit),lambda *_:None)(logits=x)==shape[:-1]
+
+
+@pytest.mark.parametrize("shifted", [True, False])
+def test_ordered_row_stride_and_ignore_semantics(shifted):
+    from jittor_trl_cuda._cuda_ops import selected_rows
+    index = NS(shape=(3, 127))
+    x = NS()
+    def emit(shapes, dtypes, inputs, backend, cuda_src):
+        assert backend == "cuda" and inputs == [x, index]
+        assert shapes == [index.shape]*3
+        mode = str(shifted).lower()
+        assert f"({mode} ? r+r/stride : r)" in cuda_src
+        assert f"if({mode} && idx==-100)" in cuda_src
+        assert "invalid[r]=bad" in cuda_src
+        return (1, 2, 3)
+    assert selected_rows(NS(code=emit), x, index, shifted=shifted) == (1, 2, 3)

@@ -11,12 +11,12 @@ def operation(torch, jt, *, causal=False, ordered=False, log_softmax=False):
             fp32 = x.dtype == torch.float32
             # Low precision TRL uses log_softmax, with the subtraction before
             # rounding. FP32 uses gather and logsumexp. Keep these distinct.
-            if causal and ordered and fp32 and x.shape[-1] % 4 == 0 and x.shape[-1] >= 8192:
-                scores, norm, invalid = selected_rows(jt, x, ids)
+            if ordered and fp32 and not log_softmax and x.shape[-1] % 4 == 0 and x.shape[-1] >= 8192:
+                scores, norm, invalid = selected_rows(jt, x, ids, shifted=causal)
                 if invalid.max().item():
                     raise IndexError("Target token outside vocabulary")
                 ctx.save_for_backward(x, ids, norm, norm)
-                return sequence_sum(scores, torch, jt)
+                return sequence_sum(scores, torch, jt) if causal else scores
             warp = not fp32 and x.shape[-1] <= 1024
             _count("logp")
             scores, norm, maxima, invalid = jt.code(
@@ -192,18 +192,18 @@ CHECK(cudaGetLastError()==0);
 
 
 
-def selected_rows(jt, x, ids):
-    """Shifted targets, one CTA per non-final position. Caller checks shapes."""
-    _count("ordered_logp")
+def selected_rows(jt, x, ids, *, shifted=True):
+    """One block per target. Only shifted labels may ignore -100."""
+    _count("ordered_logp" if shifted else "ordered_token_logp")
     return jt.code([ids.shape] * 3, ["float32", "float32", "int32"], [x, ids],
                    backend="cuda", cuda_src=r"""
 __global__ void selected_rows(const float *x, const long long *ids, float *scores,
                               float *norm, int *invalid, int width, int stride, int parts) {
     int r=blockIdx.x,t=threadIdx.x;
-    const float *row=x+(r+r/stride)*width;
+    const float *row=x+(SHIFTED ? r+r/stride : r)*width;
     __shared__ float tmp[512];
     long long idx=ids[r];
-    if(idx==-100) {
+    if(SHIFTED && idx==-100) {
         if(t==0){scores[r]=norm[r]=0.f;invalid[r]=0;}
         return;
     }
@@ -271,7 +271,7 @@ if(work>=256 && rows>0){
 }
 selected_rows<<<in1->num,512>>>(in0_p,in1_p,out0_p,out1_p,out2_p,width,rows,parts);
 CHECK(cudaGetLastError()==0);
-""")
+""".replace("SHIFTED", str(shifted).lower()))
 
 
 def dual_scores(torch, jt):

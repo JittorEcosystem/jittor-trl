@@ -32,7 +32,7 @@ def _eligible(x, ids, torch):
 
 def _wrap(original, torch, jt):
     from ._cuda_ops import operation
-    apply = operation(torch, jt)
+    apply = operation(torch, jt, ordered=True)
 
     @wraps(original)
     def selected(logits, index):

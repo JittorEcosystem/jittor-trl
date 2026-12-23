@@ -133,3 +133,5 @@ Single-owner deterministic scoring can opt into owner_metadata=True for read-onl
 For XPO and Nash-MD, shared_prefix(..., enabled=lambda: scoring_active(trainer)) restricts reuse to scoring inside compact_completion_scores. Generation clears entries and runs the original model. All scoring checks remain active. Import scoring_active from jittor_trl_cuda.online_memory.
 
 jittor_trl_cuda.training.stable_module_walk(model, fixed_topology=True) caches the standard modules() order for single-owner fixed trees. Each call returns a fresh list. For dynamic trees supply topology_version instead and increment on every insertion, removal, reordering or replacement. Changes restore the original traversal.
+
+FP32 token selection uses grouped reduction for vocabulary widths of at least 8192 divisible by four. Direct indices address contiguous rows and reject -100. Shifted labels keep their ignore semantics. Low precision and log_softmax keep their previous implementation.

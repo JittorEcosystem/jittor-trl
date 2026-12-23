@@ -65,7 +65,7 @@ def test_ownership_and_restore(monkeypatch):
                  "jittor.compat.torch.publication":NS(namespace_owner=lambda t:jt)}.items():
         monkeypatch.setitem(sys.modules, k, v)
     from jittor_trl_cuda import _cuda_ops
-    monkeypatch.setattr(_cuda_ops, "operation", lambda t,j: object())
+    monkeypatch.setattr(_cuda_ops, "operation", lambda t,j,**kw: object())
     digest = sha256(Path(__file__).read_bytes()).hexdigest()
     monkeypatch.setattr(_cuda, "_UTILS", digest)
     monkeypatch.setattr(_cuda, "version", lambda k:"0.29.1" if k=="trl" else "5.9.0")

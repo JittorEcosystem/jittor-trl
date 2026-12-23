@@ -130,3 +130,5 @@ compact_completion_scores(trainer) 可在 XPO 和 Nash-MD 评分期间关闭自�
 XPO 和 Nash-MD 可用 shared_prefix(..., enabled=lambda: scoring_active(trainer)) 将前缀复用限制在 compact_completion_scores 的评分阶段。生成期间直接执行原模型并清除缓存。评分时仍逐次检查状态。scoring_active 来自 jittor_trl_cuda.online_memory。
 
 jittor_trl_cuda.training.stable_module_walk(model, fixed_topology=True) 在单一所有者且结构固定时缓存标准 modules() 的遍历顺序。每次返回新的列表。动态结构需改传 topology_version 回调，增删、重排或替换模块时必须递增版本，首次变化后恢复原遍历。
+
+逐词选择对数概率在 FP32、词表宽度至少 8192 且可四路分组时使用分组归约。非移位调用按连续行取值，不允许 -100 作为索引。移位的因果标签保留原忽略规则。低精度和 log_softmax 接口保留原路径。
