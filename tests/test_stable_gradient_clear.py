@@ -141,3 +141,27 @@ def test_walk_rejects_unsafe_owners(model, monkeypatch):
     assert 'modules' not in vars(model)
     with pytest.raises(TypeError), stable_module_walk(model, topology_version=lambda: True):
         pass
+
+
+def test_static_trainability_is_explicit(model):
+    with pytest.raises(ValueError,match="frozen gradients"):
+        with stable_gradient_clear(model,fixed_topology=True,fixed_trainability=True):
+            pass
+    model.items[0].grad=None
+    with stable_gradient_clear(model,fixed_topology=True,fixed_trainability=True) as stats:
+        model.zero_grad()
+        assert stats["trainable"]==2 and stats["frozen"]==1
+        assert all(p.grad is None for p in model.items)
+        model.items[1].grad=4
+        model.zero_grad(False)
+        assert model.items[1].grad==0
+    assert "zero_grad" not in vars(model)
+
+
+@pytest.mark.parametrize("name,value",[("requires_grad",True),("grad",7)])
+def test_static_trainability_exit_guard(model,name,value):
+    model.items[0].grad=None
+    with pytest.raises(RuntimeError,match="contract"):
+        with stable_gradient_clear(model,fixed_topology=True,fixed_trainability=True):
+            setattr(model.items[0],name,value)
+    assert "zero_grad" not in vars(model)

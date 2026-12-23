@@ -6,14 +6,16 @@ from . import _count
 
 
 @contextmanager
-def stable_gradient_clear(model, *, fixed_topology=False, topology_version=None):
+def stable_gradient_clear(model, *, fixed_topology=False, topology_version=None, fixed_trainability=False):
     """Cache a deduplicated parameter roster, never gradients or trainability.
 
     Enter after wrapping and adapter installation. Only for plain single-device
     training. Either declare an immutable parameter roster or supply a monotonic
     integer callback covering ALL parameter additions, removals and replacements.
     A changed version permanently switches back to the original zero_grad.
-    Changing requires_grad alone needs no invalidation. Never nest on one owner.
+    By default changing requires_grad alone needs no invalidation. When
+    fixed_trainability=True the caller guarantees constant requires_grad flags
+    and no writes to frozen gradients throughout the scope. Never nest.
     """
     import torch
     import jittor as jt
@@ -44,6 +46,17 @@ def stable_gradient_clear(model, *, fixed_topology=False, topology_version=None)
     stats = dict(hits=0, fallback=0)
     stale = False
 
+    targets = params
+    if fixed_trainability is not False:
+        if fixed_trainability is not True or fixed_topology is not True:
+            raise ValueError("Static trainability requires fixed topology")
+        flags = tuple(bool(p.requires_grad) for p in params)
+        targets = tuple(p for p, live in zip(params, flags) if live)
+        frozen = tuple(p for p, live in zip(params, flags) if not live)
+        if not targets or any(p.grad is not None for p in frozen):
+            raise ValueError("Expected trainable parameters and no frozen gradients")
+        stats.update(trainable=len(targets), frozen=len(frozen))
+
     @wraps(original)
     def clear(set_to_none=True):
         nonlocal stale
@@ -52,7 +65,7 @@ def stable_gradient_clear(model, *, fixed_topology=False, topology_version=None)
         if stale or set_to_none is not True:
             stats["fallback"] += 1
             return original(set_to_none=set_to_none)
-        for p in params:
+        for p in targets:
             if p.grad is not None:
                 p.grad = None
         stats["hits"] += 1
@@ -65,6 +78,9 @@ def stable_gradient_clear(model, *, fixed_topology=False, topology_version=None)
             current = tuple(model.parameters())
             if len(current) != len(params) or any(x is not y for x,y in zip(params,current)):
                 raise RuntimeError("Parameter roster changed without invalidation")
+            if fixed_trainability and (flags != tuple(bool(p.requires_grad) for p in params)
+                                       or any(p.grad is not None for p in frozen)):
+                raise RuntimeError("Static trainability or frozen gradient contract violated")
     finally:
         if vars(model).get("zero_grad") is not clear:
             raise RuntimeError("Gradient method ownership changed")
@@ -85,11 +101,12 @@ def _override(owner, key, implementation):
 
 
 @contextmanager
-def stable_trainer(trainer, *, fixed_topology=False):
+def stable_trainer(trainer, *, fixed_topology=False, fixed_trainability=False):
     """Single-owner, unsharded TRL training with fixed parameter identities and shapes.
 
     Call only after all adapters are attached. Gradient values, requires_grad,
-    token counts and learning rates remain live. Use the ordinary Trainer for
+    token counts and learning rates remain live by default. With fixed_trainability
+    the caller must keep trainability fixed and frozen gradients absent. Use the ordinary Trainer for
     dynamic module trees, resizing or parameter replacement.
     """
     from contextlib import ExitStack
@@ -109,10 +126,11 @@ def stable_trainer(trainer, *, fixed_topology=False):
         raise ValueError("Expected a fixed, single-process Transformers 5.9.0 trainer")
 
     with ExitStack() as stack:
-        stats = stack.enter_context(stable_gradient_clear(model, fixed_topology=True))
+        stats = stack.enter_context(stable_gradient_clear(model, fixed_topology=True, fixed_trainability=fixed_trainability))
         stats.update(grad_norm=0, parameter_count=0)
         params = tuple(model.parameters())
         shapes = tuple(tuple(p.shape) for p in params)
+        live = tuple(p for p in params if p.requires_grad) if fixed_trainability else params
         norm = trainer._get_grad_norm
         if (getattr(norm, "__func__", None) is hf.Trainer._get_grad_norm
                 and "_get_grad_norm" not in vars(trainer)):
@@ -120,7 +138,7 @@ def stable_trainer(trainer, *, fixed_topology=False):
             def get_norm(model, grad_norm=None):
                 if (grad_norm is None and model is trainer.model and model is owner
                         and trainer.accelerator.distributed_type == DistributedType.NO):
-                    grad_norm = trainer.accelerator.clip_grad_norm_(list(params),float("inf"))
+                    grad_norm = trainer.accelerator.clip_grad_norm_(list(live),float("inf"))
                     stats["grad_norm"] += 1
                     _count("roster_grad_norm")
                 return norm(model, grad_norm)

@@ -142,3 +142,5 @@ KTO packed_metrics slices contiguous label groups on the stock decoder-only trai
 
 
 jittor_trl_cuda.prefix.frozen_features requires explicit deterministic=True and a state_token covering external state. The frozen prefix must be pure, with no use of the live final scale, external trainable captures or untracked mutations. Each hit reruns normalization, projection and scoring. Report repeated-input speed separately from changing-input training.
+
+Use stable_trainer(trainer, fixed_topology=True, fixed_trainability=True) to clear and measure gradients only on trainable parameters. The caller must keep trainability constant and frozen gradients absent throughout. Keep the default for dynamic unfreezing or manual gradient writes. Exit checks cannot detect transient changes.

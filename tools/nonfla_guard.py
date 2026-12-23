@@ -29,7 +29,7 @@ def _reference(m, fn, attr):
 
 
 @contextmanager
-def original_delta(model, *, count_public=True, blocks=False, norms=False, expansions=False, readout=False, scaled=False, power=False, clear=False, roster=None, short=False):
+def original_delta(model, *, count_public=True, blocks=False, norms=False, expansions=False, readout=False, scaled=False, power=False, clear=False, roster=None, short=False, static_roster=False):
     from transformers.models.qwen3_5 import modeling_qwen3_5 as m
     stats = dict(used=0, original=0, recurrent=0)
     layers = [x for x in model.modules() if isinstance(x, m.Qwen3_5GatedDeltaNet)]
@@ -73,7 +73,7 @@ def original_delta(model, *, count_public=True, blocks=False, norms=False, expan
                 if clear or roster.model is not model:
                     raise ValueError("Expected one stable trainer for this model")
                 from jittor_trl_cuda.training import stable_trainer
-                stats["roster"] = stack.enter_context(stable_trainer(roster, fixed_topology=True))
+                stats["roster"] = stack.enter_context(stable_trainer(roster, fixed_topology=True, fixed_trainability=static_roster))
             if clear and count_public:
                 from jittor_trl_cuda.training import stable_gradient_clear
                 stats["clear"] = stack.enter_context(stable_gradient_clear(model, fixed_topology=True))
