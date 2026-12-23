@@ -68,6 +68,18 @@ def _causal_scores(fn, apply, torch, *, kto):
 _REFERENCE_ELEMENTS = (64 * 1024 * 1024) // 4
 
 
+def _indexed_score(logits, index, torch):
+    """Avoid retaining one dense gather input per differentiable microbatch."""
+    width = logits.shape[-1]
+    ids = index.reshape(-1)
+    # Flat offsets must not turn invalid tokens into valid adjacent-row reads.
+    if ((ids < 0) | (ids >= width)).any().item():
+        raise IndexError("Target token outside vocabulary")
+    row = torch.arange(ids.numel(), device=index.device, dtype=torch.int64)
+    picked = torch.index_select(logits.reshape(-1), 0, row * width + ids)
+    return picked.reshape(index.shape) - torch.logsumexp(logits, -1)
+
+
 def _reference_score(logits, index, torch):
     logits.sync()
     b, n, width = logits.shape
@@ -90,8 +102,9 @@ def _vector_score(original, torch):
         if logits.dtype != torch.float32 or not _eligible(logits, index, torch):
             return original(logits, index)
         _count_compat("vector_logp")
-        if (logits.numel() > _REFERENCE_ELEMENTS and not logits.requires_grad
-                and logits.is_contiguous()):
+        if logits.numel() > _REFERENCE_ELEMENTS and logits.is_contiguous():
+            if logits.requires_grad:
+                return _indexed_score(logits, index, torch)
             return _reference_score(logits, index, torch)
         picked = torch.gather(logits, -1, index.unsqueeze(-1)).squeeze(-1)
         return picked - torch.logsumexp(logits, -1)

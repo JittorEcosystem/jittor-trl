@@ -103,3 +103,5 @@ trainable-only counts and custom methods retain their original paths.
 Exit the scope before replacing parameters, changing topology or resizing embeddings.
 
 The DPO compatibility baseline evaluates upstream entropy in bounded tiles for large detached FP32 logits.
+
+The compatibility baseline selects large contiguous differentiable FP32 scores using row offsets after validating token indices against the vocabulary.

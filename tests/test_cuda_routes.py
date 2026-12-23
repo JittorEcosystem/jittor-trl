@@ -212,6 +212,8 @@ def test_reference_score_bounds(monkeypatch):
                gather=lambda x,d,i: np.take_along_axis(x,i,axis=d),
                cat=lambda xs,dim:np.concatenate(xs,axis=dim),
                logsumexp=lambda x,d: np.logaddexp.reduce(x,axis=d))
+    torch.arange=lambda n,device,dtype:np.arange(n,dtype=dtype)
+    torch.index_select=lambda x,dim,ids:np.take(x,ids,axis=dim)
     monkeypatch.setattr(_cuda, "_REFERENCE_ELEMENTS", 21)
     x = np.arange(70,dtype="f").reshape(2,5,7).view(Tensor)
     i = (np.arange(10,dtype="int64")%7).reshape(2,5).view(Tensor)
@@ -223,6 +225,11 @@ def test_reference_score_bounds(monkeypatch):
     x.requires_grad=True
     np.testing.assert_array_equal(fn(x,i),expected)
     assert not calls
+    for bad in (-1,7):
+        invalid=i.copy()
+        invalid[0,1]=bad
+        with pytest.raises(IndexError):
+            fn(x,invalid)
     fn(x[:,::2],i[:,::2])
     assert not calls
 
