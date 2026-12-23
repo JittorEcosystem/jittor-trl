@@ -73,3 +73,5 @@ After enabling CUDA scores, assign the callable from `jittor_trl_cuda.metrics.pa
 Shared prefix and critic scopes compare the local tensor registry with public parameter and buffer views before selecting single-pass validation. A missing or inconsistent registry retains recursive validation. Call counters distinguish both paths.
 
 `jittor_trl_cuda.prefix.rollout_history(backbone, final_norm, state_token=..., capacity=16)` caches bounded text features before final normalization during deterministic evaluation under no_grad. Keep tokenization, precision and any external randomness in the state token. Training and gradient-enabled calls run normally. Final normalization and output heads always run.
+
+`jittor_trl_cuda.overlap.FixedRolloutOverlap` requires an independent frozen policy, periodic fixed requests, an isolated binding dictionary, a thread-safe coroutine and a live state token. Call after_record after each appended response. State or request changes invalidate consumption. Scope exit waits for the worker and restores the binding.

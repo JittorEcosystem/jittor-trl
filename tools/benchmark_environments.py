@@ -22,7 +22,10 @@ def main():
     parser.add_argument("--public-scaled", action="store_true")
     parser.add_argument("--trajectory", action="store_true")
     parser.add_argument("--public-history",action="store_true")
+    parser.add_argument("--public-overlap",action="store_true")
     opts = parser.parse_args()
+    if opts.public_overlap and not (opts.nonfla and opts.cuda_extension and opts.task=="nemo_gym"):
+        parser.error("Overlap requires the isolated NeMo Gym candidate")
     if opts.public_history and not (opts.nonfla and opts.cuda_extension and opts.task=="openenv"):
         parser.error("History requires the isolated OpenEnv candidate")
     if opts.trajectory and not opts.nonfla:
@@ -354,6 +357,13 @@ def main():
                 if opts.nonfla:
                     from nonfla_guard import original_delta
                     coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled))
+                if opts.public_overlap:
+                    from jittor_trl_cuda.overlap import FixedRolloutOverlap as InstalledOverlap
+                    bindings=environment.functions["nemo_gym_rollout_func"].__globals__
+                    overlap=stack.enter_context(InstalledOverlap(
+                        bindings,"call_nemo_gym_agents",environment.records,
+                        warmup=5,steps=15,period=len(rows),frozen_policy=True,fixed_requests=True,
+                        state_token=lambda:(environment.source_commit,task,rows)))
                 if opts.public_history:
                     from jittor_trl_cuda.prefix import rollout_history
                     history_counts=stack.enter_context(rollout_history(

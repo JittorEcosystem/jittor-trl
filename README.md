@@ -73,3 +73,5 @@ PPO 可显式调用 `jittor_trl_cuda.critic.critic_cache(reference, critic, step
 前缀共享和价值网络复用在启用一次遍历前核对局部注册信息与参数、缓冲区公开视图。注册接口缺失或顺序不一致时保留原递归校验，分别计数。
 
 `jittor_trl_cuda.prefix.rollout_history(backbone, final_norm, state_token=..., capacity=16)` 只在确定性推理且关闭求导时复用最终归一化之前的文本特征。状态标识需包含分词、精度和外部随机状态。训练及开启求导的调用保持原路径。每次仍执行最终归一化和输出层。
+
+`jittor_trl_cuda.overlap.FixedRolloutOverlap` 仅适用于独立冻结策略、预先固定的周期请求、单一所有者的请求字典和可在工作线程执行的异步函数。须提供实时状态标识并在每步追加记录后调用 after_record。状态或请求改变时拒绝消费预取结果，退出等待线程并恢复绑定。
