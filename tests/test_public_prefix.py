@@ -91,3 +91,29 @@ def test_bad_capacity(cap):
     from jittor_trl_cuda.prefix import rollout_history
     with pytest.raises(ValueError):
         rollout_history(None,None,capacity=cap,state_token=lambda m:0)
+
+
+def test_interleaved_inputs_and_eviction(monkeypatch):
+    monkeypatch.setitem(sys.modules,"torch",Obj(Tensor=Tensor))
+    w=Tensor(b"w")
+    a,b=Model(w,2),Model(w,3)
+    clock=[0]
+    with shared_prefix(a,b,a.body.norm,b.body.norm,step=lambda:clock[0],
+                       state_token=lambda core:0,capacity=2) as stats:
+        x,y,z=[Tensor(v) for v in (b"abc",b"def",b"ghi")]
+        a.forward(x)
+        a.forward(y)
+        assert b.forward(x).last_hidden_state==b"abcabcabc"
+        a.forward(z)
+        b.forward(y)
+        assert b.calls==1 and stats["hits"]==1
+        clock[0]+=1
+        b.forward(z)
+        assert b.calls==2
+
+
+@pytest.mark.parametrize("capacity",[0,-1,True,1.5])
+def test_invalid_limit(capacity):
+    with pytest.raises(ValueError):
+        with shared_prefix(None,None,None,None,step=lambda:0,state_token=lambda m:0,capacity=capacity):
+            pass

@@ -81,3 +81,5 @@ Shared prefix and critic scopes compare the local tensor registry with public pa
 For models that support integer `logits_to_keep` with causal suffix semantics, use `with jittor_trl_cuda.suffix.preference_suffix(trainer) as stats` with exclusive trainer ownership. This applies to single-device DPO training with precomputed references and combinations of sigmoid, bco_pair and sft. Attention retains the entire prompt. Projection starts one position before the first supervised token. Requests for full outputs, missing explicit support, no skippable prefix and unsupported losses retain the original path.
 
 Use `jittor_trl_cuda.enable_score_compatibility(task="rloo")` in a separate baseline process for plain FP32 vector scoring. The optional CUDA entry point `enable()` also covers RLOO token scoring. Both preserve trainer sampling and rewards.
+
+`shared_prefix(..., capacity=2)` retains two interleaved frozen prefixes within a step. Capacity is a positive entry count and defaults to one. Each entry retains one hidden state. Inputs, step, parameter versions and external state are still checked on each call.

@@ -19,6 +19,7 @@ def main():
         parser.add_argument("--"+flag, action="store_true")
     parser.add_argument("--nonfla", action="store_true")
     parser.add_argument("--cuda-extension", action="store_true")
+    parser.add_argument("--public-prefix",action="store_true")
     parser.add_argument("--public-blocks", action="store_true")
     parser.add_argument("--public-norms", action="store_true")
     parser.add_argument("--public-expansions", action="store_true")
@@ -29,7 +30,7 @@ def main():
     if opts.trajectory and not opts.nonfla:
         parser.error("Full trajectories require isolated arms")
     observed = 15 if opts.trajectory else 3
-    if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled) and not (opts.cuda_extension and opts.nonfla):
+    if (opts.public_prefix or opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.cuda_extension and opts.backend != "jittor":
         parser.error("CUDA adapter requires Jittor")
@@ -344,6 +345,14 @@ def main():
                     from nonfla_guard import original_delta
                     coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled))
                     coverage["auxiliary"] = stack.enter_context(original_delta(reference, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled))
+                if opts.public_prefix:
+                    from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
+                    stats=stack.enter_context(installed_prefix(
+                        model.model,reference.model,getattr(model.model,body).norm,
+                        getattr(reference.model,body).norm,step=lambda: steps[0],
+                        state_token=lambda core:(config.seed,config.bf16,config.fp16),
+                        capacity=2))
+                    coverage["shared_prefix"]=stats
                 if jt and not opts.nonfla:
                     from online_pair import online_pair
                     from online_scores import selected_scores

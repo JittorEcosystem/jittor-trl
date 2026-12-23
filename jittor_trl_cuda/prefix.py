@@ -130,14 +130,16 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             raise RuntimeError("Backbone ownership changed")
 
 
-def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token):
+def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1):
     """Share frozen deterministic computation within one step, up to the final norm.
 
     Both owners must have equivalent mode-independent prefixes. Caller supplies
     tokens for external state including precision, randomness and execution options.
     """
+    if type(capacity) is not int or capacity<=0:
+        raise ValueError("capacity must be a positive number of entries")
     return _shared(policy,reference,policy_norm,reference_norm,step=step,
-                   state_token=state_token,history=False,capacity=1)
+                   state_token=state_token,history=False,capacity=capacity)
 
 
 def rollout_history(backbone,final_norm,*,state_token,capacity=16):
