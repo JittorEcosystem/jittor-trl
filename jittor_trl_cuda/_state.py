@@ -21,7 +21,7 @@ def _layout(modules, norm):
     return tuple(entries),tuple(params),tuple(buffers)
 
 
-def unchanged(core, modules, params, buffers, norm=None):
+def unchanged(core, modules, params, buffers, norm=None, *, forward_observers=None):
     """Return a live predicate. A missing or different registry keeps public checks."""
     node_ids=tuple(map(id,modules))
     param_ids=tuple(map(id,params))
@@ -46,7 +46,10 @@ def unchanged(core, modules, params, buffers, norm=None):
         if any(t.requires_grad for t in params+buffers):
             return False
         for m in modules:
-            if (getattr(m,"_forward_hooks",None) or getattr(m,"_forward_pre_hooks",None)
+            hooks=getattr(m,"_forward_hooks",None)
+            if hooks and (forward_observers is None or not forward_observers(m,hooks)):
+                return False
+            if (getattr(m,"_forward_pre_hooks",None)
                     or getattr(m,"_backward_hooks",None) or getattr(m,"_input_backward_hooks",None)
                     or getattr(m,"_output_backward_hooks",None) or getattr(m,"p",0)
                     or getattr(getattr(m,"config",None),"attention_dropout",0)):

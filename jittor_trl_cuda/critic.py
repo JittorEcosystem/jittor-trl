@@ -25,20 +25,50 @@ def _versions(out):
     return tuple((id(t),t._version,t.requires_grad) for t in values if t is not None)
 
 
+def _inactive_recorders(module, hooks, snapshot):
+    """Only Transformers internal child recorders outside an enclosing capture."""
+    import sys
+    from types import FunctionType, CodeType
+    owner=sys.modules.get("transformers.utils.output_capturing")
+    factory=getattr(owner,"install_output_capuring_hook",None)
+    collector=getattr(owner,"_active_collector",None)
+    if (type(factory) is not FunctionType or factory.__globals__ is not vars(owner)
+            or not callable(getattr(collector,"get",None)) or collector.get() is not None
+            or not callable(getattr(hooks,"values",None))):
+        return False
+    codes=[x for x in factory.__code__.co_consts if type(x) is CodeType
+           and x.co_name=="output_capturing_hook"]
+    if len(codes)!=1:
+        return False
+    for fn in hooks.values():
+        if (type(fn) is not FunctionType or fn.__globals__ is not vars(owner)
+                or fn.__code__ is not codes[0]):
+            return False
+        values=tuple(c.cell_contents for c in fn.__closure__ or ())
+        if not all(type(x) in (bool,int,str) for x in values):
+            return False
+        snapshot.append((id(module),fn,values))
+    return True
+
+
 def _wrapper(core, torch, step, state_token, counts):
     original=core.forward
     # Hold original objects so replacing a parameter cannot reuse an old id.
     owners=tuple(core.modules())
     params,buffers=tuple(core.parameters()),tuple(core.buffers())
     tensors=params+buffers
-    check=unchanged(core,owners,params,buffers)
+    observations=[]
+    def allowed(module,hooks):
+        return module is not core and _inactive_recorders(module,hooks,observations)
+    check=unchanged(core,owners,params,buffers,forward_observers=allowed)
     previous=result=versions=None
 
     def state():
+        observations.clear()
         if not check():
             return None
         _count("critic_single_pass" if check.single_pass else "critic_public_views")
-        return (tuple((id(m),getattr(m,"training",None)) for m in owners),
+        return (tuple(observations),tuple((id(m),getattr(m,"training",None)) for m in owners),
                 tuple((id(p),p._version) for p in tensors),
                 _key((step(),state_token()),torch,0))
 

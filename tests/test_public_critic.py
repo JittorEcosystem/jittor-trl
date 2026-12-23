@@ -40,3 +40,24 @@ def test_reject_different_backbones(monkeypatch):
     with pytest.raises(ValueError):
         with critic_cache(Core(),Core(),step=lambda:0,state_token=lambda:0):
             pass
+
+
+def test_recorder_guard(monkeypatch):
+    from types import ModuleType
+    from contextvars import ContextVar
+    from jittor_trl_cuda.critic import _inactive_recorders
+    owner=ModuleType("transformers.utils.output_capturing")
+    monkeypatch.setitem(sys.modules,owner.__name__,owner)
+    owner._active_collector=ContextVar('active',default=None)
+    exec("""def install_output_capuring_hook(key):
+    def output_capturing_hook():
+        return key
+    return output_capturing_hook
+""",vars(owner))
+    hook=owner.install_output_capuring_hook("hidden_states")
+    records=[]
+    assert _inactive_recorders(owner,{0:hook},records)
+    assert records==[(id(owner),hook,("hidden_states",))]
+    assert not _inactive_recorders(owner,{0:hook,1:lambda:None},[])
+    owner._active_collector.set({})
+    assert not _inactive_recorders(owner,{0:hook},[])
