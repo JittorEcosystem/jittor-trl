@@ -117,3 +117,5 @@ KTO also computes KL scores during training. Under the same shared-model and rea
 For single-process CUDA RLOO with zero beta and no reference model, `jittor_trl_cuda.paired.rollout_score_mode(trainer, grad_independent=True)` records and immediately detaches only the old-policy scoring forward during training. Generation and policy backpropagation are unchanged. Verify that model math and any explicitly supplied read-only observers are independent of gradient mode.
 
 For a separate XPO baseline, call `jittor_trl_cuda.enable_score_compatibility(task="xpo")`. Contiguous differentiable FP32 completion slices use bounds-checked flat indices and row-wise logsumexp. The full forward and reward calculation are unchanged. Run separately from `enable()`.
+
+The distillation benchmark uses shared_prefix(..., verify_pair=True). The first matching pair from distinct owners runs independently and compares pre-normalization activations byte for byte on the host. A mismatch disables reuse for the scope. Deterministic mode-independent computation remains required.

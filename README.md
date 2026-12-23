@@ -114,3 +114,5 @@ KTO 在每步训练中还单独计算 KL 分数。满足上述同一模型与只
 对单进程、无参考模型且 beta 为零的 CUDA RLOO，可在训练时使用 `jittor_trl_cuda.paired.rollout_score_mode(trainer, grad_independent=True)`。仅对训练中旧策略的打分前向启用梯度记录并分离输出，生成和当前策略的反向传播保持原路径。调用者须确认前向与显式传入的只读观察钩子不依赖梯度模式。
 
 独立 XPO 兼容基线可使用 `jittor_trl_cuda.enable_score_compatibility(task="xpo")`。对连续可导 FP32 回答切片，检查词元边界后用扁平索引取值，再减去逐行 logsumexp。保留完整前向与原始奖励计算。请与 `enable()` 分进程使用。
+
+蒸馏基准使用 shared_prefix(..., verify_pair=True)。不同所有者首次命中时独立执行，逐字节检查归一化前的隐藏状态。若不一致，本次作用域停止复用。首次验证含主机拷贝，不能替代对确定性与模式无关性的要求。

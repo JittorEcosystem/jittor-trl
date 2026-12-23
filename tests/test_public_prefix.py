@@ -117,3 +117,31 @@ def test_invalid_limit(capacity):
     with pytest.raises(ValueError):
         with shared_prefix(None,None,None,None,step=lambda:0,state_token=lambda m:0,capacity=capacity):
             pass
+
+
+@pytest.mark.parametrize("mismatch", [False, True])
+def test_first_cross_owner_hit_is_verified(monkeypatch, mismatch):
+    monkeypatch.setitem(sys.modules,"torch",Obj(Tensor=Tensor))
+    class Checked(Model):
+        def forward(self, input_ids, **kwargs):
+            if self is b and mismatch:
+                input_ids = Tensor(b"bad")
+            return super().forward(input_ids, **kwargs)
+    shared=Tensor(b"w")
+    a,b=Checked(shared,2),Checked(shared,3)
+    clock=[0]
+    x=Tensor(b"abc")
+    with shared_prefix(a,b,a.body.norm,b.body.norm,step=lambda:clock[0],
+                       state_token=lambda core:0, verify_pair=True) as stats:
+        for i in range(3):
+            clock[0]=i
+            if i==2:
+                shared._version += 1
+            a.forward(x)
+            assert b.forward(x).last_hidden_state == (b"bad" if mismatch else b"abc")*3
+            if i==0:
+                assert b.calls==1 and stats["hits"]==0
+        assert stats["pair_checks"]==(1 if mismatch else 2)
+        assert stats["pair_rejected"]==int(mismatch)
+        assert stats["hits"]==int(not mismatch)
+        assert b.calls==(3 if mismatch else 2)

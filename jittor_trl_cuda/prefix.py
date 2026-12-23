@@ -13,7 +13,7 @@ def _same_objects(a,b):
 
 
 @contextmanager
-def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity):
+def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False):
     """Opt in for copies of one deterministic text backbone sharing frozen state.
 
     Only the final norm may differ. Supply the actual modules and a callback
@@ -44,6 +44,9 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
         owners.append((modules,params,buffers))
     stats=dict(hits=0,misses=0,bypass=0)
     cache=OrderedDict()
+    verified = None
+    if verify_pair:
+        stats.update(pair_checks=0, pair_rejected=0)
 
     def entry(core,norm,owner):
         original=core.forward
@@ -55,10 +58,15 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             if not check():
                 return None
             _count("prefix_single_pass" if check.single_pass else "prefix_public_views")
-            return (_key((step(),state_token(core)),torch,0),tuple(t._version for t in params+buffers))
+            return (_key(step(),torch,0), _key(state_token(core),torch,0),
+                    tuple(t._version for t in params+buffers))
 
         @wraps(original)
         def run(*args,**kw):
+            nonlocal verified
+            if verify_pair and stats["pair_rejected"]:
+                stats["bypass"] += 1
+                return original(*args, **kw)
             if history and (torch.is_grad_enabled() or core.training):
                 stats["bypass"]+=1
                 return original(*args,**kw)
@@ -77,12 +85,21 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 key=before,_key((args,kw),torch,ids.numel())
                 valid=before is not None and key in cache
                 if valid:
-                    hidden,version,cls=cache[key]
+                    hidden,version,cls,origin=cache[key]
                     valid=hidden._version==version and not hidden.requires_grad
             except (ValueError,AttributeError,TypeError,RuntimeError):
                 return bypass()
             if before is None:
                 return bypass()
+            # Cross-owner reuse requires an independent forward under the same
+            # state. The input is part of the cache key, not the attestation.
+            candidate = None
+            if verify_pair:
+                token = before[1:]
+                if valid and verified != token:
+                    if origin is not core:
+                        candidate = (hidden, version, cls)
+                    valid = False
             if valid:
                 stats["hits"]+=1
                 cache.move_to_end(key)
@@ -103,9 +120,20 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                         and set(result.keys())=={"last_hidden_state"}
                         and result.last_hidden_state is seen[0][1] and stamp()==before):
                     hidden=seen[0][0][0].detach()
+                    if candidate is not None:
+                        previous, old_version, old_cls = candidate
+                        stats["pair_checks"] += 1
+                        if (type(result) is not old_cls or previous._version != old_version
+                                or hidden.dtype != previous.dtype or hidden.shape != previous.shape
+                                or hidden.device != previous.device
+                                or hidden.cpu().numpy().tobytes() != previous.cpu().numpy().tobytes()):
+                            stats["pair_rejected"] += 1
+                            cache.clear()
+                            return result
+                        verified = token
                     if len(cache)>=capacity:
                         cache.popitem(last=False)
-                    cache[key]=(hidden,hidden._version,type(result))
+                    cache[key]=(hidden,hidden._version,type(result),core)
             except (ValueError,AttributeError,TypeError,RuntimeError):
                 cache.clear()
             return result
@@ -130,16 +158,20 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             raise RuntimeError("Backbone ownership changed")
 
 
-def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1):
+def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1,verify_pair=False):
     """Share frozen deterministic computation within one step, up to the final norm.
 
     Both owners must have equivalent mode-independent prefixes. Caller supplies
     tokens for external state including precision, randomness and execution options.
+    verify_pair checks the first matching pair of frozen activations byte for
+    byte on the host. It does not establish equivalence for arbitrary inputs.
     """
     if type(capacity) is not int or capacity<=0:
         raise ValueError("capacity must be a positive number of entries")
+    if type(verify_pair) is not bool or (verify_pair and policy is reference):
+        raise ValueError("Pair verification requires distinct owners and a boolean flag")
     return _shared(policy,reference,policy_norm,reference_norm,step=step,
-                   state_token=state_token,history=False,capacity=capacity)
+                   state_token=state_token,history=False,capacity=capacity,verify_pair=verify_pair)
 
 
 def rollout_history(backbone,final_norm,*,state_token,capacity=16):

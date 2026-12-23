@@ -229,7 +229,7 @@ def main():
                 from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
                 right = teacher.model.text_model if hasattr(teacher.model,"text_model") else teacher.model.language_model
                 stats=stack.enter_context(installed_prefix(model.model,teacher.model,text.norm,right.norm,
-                    step=lambda:steps[0],state_token=lambda core:(args.seed,args.bf16,args.fp16)))
+                    verify_pair=True,step=lambda:steps[0],state_token=lambda core:(args.seed,args.bf16,args.fp16)))
             if jt and not opts.nonfla:
                 if opts.share_prefix:
                     from shared_prefix import shared_prefix
