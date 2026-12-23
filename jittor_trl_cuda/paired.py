@@ -102,14 +102,14 @@ CHECK(cudaGetLastError()==0);
 """)
 
 
-def _paired_score(torch, jt):
-    from ._cuda_ops import _selected_backward
+def _paired_score(torch, jt, *, ordered=False):
+    from ._cuda_ops import _selected_backward, selected_rows, sequence_sum
 
     class SequenceScore(torch.autograd.Function):
         @staticmethod
         def forward(ctx, x, ids, norm, scores):
             ctx.save_for_backward(x, ids, norm)
-            return scores.sum(-1)
+            return sequence_sum(scores, torch, jt) if ordered else scores.sum(-1)
 
         @staticmethod
         def backward(ctx, grad):
@@ -120,6 +120,10 @@ def _paired_score(torch, jt):
     def score(x, labels):
         ids = labels[:, 1:].contiguous()
         scores, norm, invalid, rows = _rows(jt, x, ids)
+        if ordered and x.shape[-1] >= 8192 and x.shape[-1] % 4 == 0:
+            # Keep the fused statistics. Recompute just the grouped scores
+            # and save their matching normalizers for the backward pass.
+            scores, norm, invalid = selected_rows(jt, x.detach(), ids)
         if invalid.max().item():
             raise IndexError("Target token outside vocabulary")
         _count("paired_rows")
@@ -138,8 +142,8 @@ def _averages(rows):
     }
 
 
-def _make(owner, original, stats, torch, jt):
-    score = _paired_score(torch, jt)
+def _make(owner, original, stats, torch, jt, *, ordered=False):
+    score = _paired_score(torch, jt, ordered=ordered)
 
     @wraps(original)
     def run(model, inputs, return_outputs=False):
@@ -190,7 +194,7 @@ def _make(owner, original, stats, torch, jt):
 
 
 @contextmanager
-def paired_statistics(trainer):
+def paired_statistics(trainer, *, ordered=False):
     """Opt in for finite FP32 scores, binary masks and valid vocabulary ids."""
     import torch
     import jittor as jt
@@ -207,7 +211,7 @@ def paired_statistics(trainer):
             or Path(trainer._truncate_inputs.__code__.co_filename).resolve() != src):
         raise ValueError("Expected an unmodified CUDA DPO trainer")
     stats = dict(calls=0,fallback=0)
-    with _override(trainer,"_compute_loss",_make(trainer,original,stats,torch,jt)):
+    with _override(trainer,"_compute_loss",_make(trainer,original,stats,torch,jt,ordered=ordered)):
         yield stats
 
 
@@ -233,7 +237,47 @@ class _ReferenceView:
         return SimpleNamespace(logits=logits)
 
 
-def _reference_call(owner, original, torch, stats):
+def _simple_reference(owner, inputs, torch):
+    if owner.ld_alpha is not None or "_truncate_inputs" in vars(owner):
+        return False
+    ids = inputs.get("input_ids")
+    if (ids is None or ids.ndim != 2 or ids.shape[0] % 2 or ids.shape[1] < 2
+            or ids.device.type != "cuda" or not 0 < ids.numel() <= 2**24):
+        return False
+    for name in ("input_ids", "attention_mask", "completion_mask"):
+        x = inputs.get(name)
+        if x is None or x.dtype != torch.int64 or x.device != ids.device or x.shape != ids.shape:
+            return False
+    return True
+
+
+def _ordered_reference(view, inputs, torch, jt):
+    from trl.trainer.dpo_trainer import disable_gradient_checkpointing, selective_log_softmax
+    from ._cuda_ops import operation
+    ids, attention, mask = view._truncate_inputs(
+        inputs["input_ids"], inputs["attention_mask"], inputs["completion_mask"])
+    kwargs = dict(input_ids=ids, attention_mask=attention, use_cache=False)
+    for key in ("pixel_values", "pixel_attention_mask", "image_grid_thw", "image_sizes",
+                "token_type_ids", "mm_token_type_ids"):
+        if key in inputs:
+            kwargs[key] = inputs[key]
+    with torch.no_grad(), disable_gradient_checkpointing(view.model, view.args.gradient_checkpointing_kwargs):
+        x = view.ref_model(**kwargs).logits
+    if (x.ndim == 3 and tuple(x.shape[:2]) == tuple(ids.shape) and x.shape[1] >= 2
+            and x.dtype == torch.float32 and x.device == ids.device
+            and 0 < x.numel() <= 2**31 - 512):
+        labels = ids.masked_fill(mask == 0, -100)
+        total = operation(torch, jt, causal=True, ordered=True)(x, labels)
+        _count("ordered_reference")
+    else:
+        scores = selective_log_softmax(x[:, :-1].contiguous(), ids[:, 1:].contiguous())
+        scores[mask[:, 1:] == 0] = 0.
+        total = scores.sum(dim=1)
+        _count("ordered_reference_fallback")
+    return total.chunk(2, dim=0)
+
+
+def _reference_call(owner, original, torch, stats, *, ordered=False, jt=None):
     @wraps(original)
     def compute(inputs):
         ref = owner.ref_model
@@ -244,12 +288,14 @@ def _reference_call(owner, original, torch, stats):
             stats["fallback"] += 1
             return original(inputs)
         view = _ReferenceView(owner, ref, torch, stats)
+        if ordered and _simple_reference(owner, inputs, torch):
+            return _ordered_reference(view, inputs, torch, jt)
         return original.__func__(view, inputs)
     return compute
 
 
 @contextmanager
-def reference_mode(trainer, *, grad_independent=False):
+def reference_mode(trainer, *, grad_independent=False, ordered=False):
     """Opt in for fixed eval references with identical math in both grad modes.
 
     Scope only over explicit compute_ref_log_probs calls before training. The
@@ -272,7 +318,7 @@ def reference_mode(trainer, *, grad_independent=False):
             or Path(original.__code__.co_filename).resolve() != src):
         raise ValueError("Expected an unmodified CUDA DPO trainer")
     stats = dict(calls=0, fallback=0)
-    with _override(trainer, "compute_ref_log_probs", _reference_call(trainer, original, torch, stats)):
+    with _override(trainer, "compute_ref_log_probs", _reference_call(trainer, original, torch, stats, ordered=ordered, jt=jt)):
         yield stats
 
 

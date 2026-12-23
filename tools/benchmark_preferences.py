@@ -41,6 +41,7 @@ def main():
     parser.add_argument("--public-roster", action="store_true")
     parser.add_argument("--public-metrics",action="store_true")
     parser.add_argument("--public-reference-mode", action="store_true")
+    parser.add_argument("--public-pair-order", action="store_true")
     parser.add_argument("--public-paired", action="store_true")
     parser.add_argument("--public-kl-mode", action="store_true")
     opts = parser.parse_args()
@@ -48,6 +49,8 @@ def main():
         parser.error("KL mode requires KTO shared reference mode without replay overrides")
     if opts.public_reference_mode and (not opts.cuda_extension or not opts.nonfla or opts.task not in ("dpo","mpo","bco","kto") or opts.public_blocks):
         parser.error("Reference mode requires an isolated preference candidate without frozen block overrides")
+    if opts.public_pair_order and not (opts.public_paired and opts.public_reference_mode):
+        parser.error("Paired reduction requires paired and reference scopes")
     if opts.public_paired and not (opts.cuda_extension and opts.nonfla and opts.task=="dpo"):
         parser.error("Paired statistics require the non-FLA DPO candidate")
     if opts.public_metrics and not (opts.nonfla and opts.cuda_extension and opts.task in ("bco","kto")):
@@ -379,7 +382,7 @@ def main():
         paired_scope = nullcontext()
         if opts.public_paired:
             from jittor_trl_cuda.paired import paired_statistics
-            paired_scope = paired_statistics(trainer)
+            paired_scope = paired_statistics(trainer, ordered=opts.public_pair_order)
         with (paired_scope as packed, preference_scores(trainer, torch, jt, task=task) if jt and not opts.nonfla and not opts.cuda_extension and not reference_run and not unpaired and not sft else nullcontext(),
               _temporary(entries) if jt and not opts.nonfla else nullcontext(),
               projection_scope as hits,
@@ -390,7 +393,7 @@ def main():
                 context = nullcontext()
                 if opts.public_reference_mode:
                     from jittor_trl_cuda.paired import reference_mode
-                    context = reference_mode(trainer, grad_independent=True)
+                    context = reference_mode(trainer, grad_independent=True, ordered=opts.public_pair_order)
                 sync(torch,jt)
                 torch.cuda.reset_peak_memory_stats()
                 with context as refs_mode:

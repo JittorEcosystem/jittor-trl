@@ -314,3 +314,20 @@ def test_score_window_skips_generation_and_restores_on_error():
     generate(False)
     window.close()
     assert not busy
+
+
+def test_simple_reference_gate():
+    from jittor_trl_cuda.paired import _simple_reference
+    from types import SimpleNamespace as Obj
+    t=Obj(int64="i64")
+    owner=Obj(ld_alpha=None)
+    for shape,eligible in [((2,257),True),((6,19),True),((3,31),False),((2,1),False)]:
+        x=Obj(ndim=2,shape=shape,numel=lambda:shape[0]*shape[1],device=Obj(type="cuda"),dtype="i64")
+        batch=dict(input_ids=x,attention_mask=x,completion_mask=x)
+        assert _simple_reference(owner,batch,t)==eligible
+        assert not _simple_reference(owner,dict(input_ids=x),t)
+        owner.ld_alpha=0.25
+        assert not _simple_reference(owner,batch,t)
+        owner.ld_alpha=None
+        x.dtype="f32"
+        assert not _simple_reference(owner,batch,t)

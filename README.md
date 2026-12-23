@@ -132,3 +132,5 @@ XPO 和 Nash-MD 可用 shared_prefix(..., enabled=lambda: scoring_active(trainer
 jittor_trl_cuda.training.stable_module_walk(model, fixed_topology=True) 在单一所有者且结构固定时缓存标准 modules() 的遍历顺序。每次返回新的列表。动态结构需改传 topology_version 回调，增删、重排或替换模块时必须递增版本，首次变化后恢复原遍历。
 
 逐词选择对数概率在 FP32、词表宽度至少 8192 且可四路分组时使用分组归约。非移位调用按连续行取值，不允许 -100 作为索引。移位的因果标签保留原忽略规则。低精度和 log_softmax 接口保留原路径。
+
+对独立评估参考模型和预计算 DPO，可同时向 paired_statistics 和 reference_mode 传入 ordered=True。此选项要求有效词元、二值掩码、不使用长度折扣，且参考前向与梯度开关无关。分组重算额外扫描词表，需单独计时。
