@@ -474,3 +474,61 @@ def rollout_score_mode(trainer, *, grad_independent=False, observers=()):
         for key, fn in zip(names, wrappers):
             stack.enter_context(_override(trainer, key, fn))
         yield stats
+
+
+class _PairOps:
+    """Local torch binding for the pinned Online DPO step only."""
+    def __init__(self, torch, counts):
+        self._torch = torch
+        self._counts = counts
+
+    def __getattr__(self, name):
+        return getattr(self._torch, name)
+
+    def split(self, x, size, dim=0):
+        if (type(size) is int and size > 0 and dim == 0 and x.ndim == 1
+                and x.shape[0] == 2 * size and x.device.type == "cuda"
+                and x.dtype == self._torch.float32):
+            self._counts["slices"] += 1
+            return x[:size], x[size:]
+        self._counts["fallback"] += 1
+        return self._torch.split(x, size, dim)
+
+
+def _pair_step(original, torch, counts):
+    from types import FunctionType
+    fn = original.__func__
+
+    @wraps(original)
+    def call(*args, **kwargs):
+        # Preserve live global bindings and the upstream method body. Never
+        # replace torch.split or change the trainer module's shared namespace.
+        scope = dict(fn.__globals__, torch=_PairOps(torch, counts))
+        step = FunctionType(fn.__code__, scope, fn.__name__, fn.__defaults__, fn.__closure__)
+        step.__kwdefaults__ = fn.__kwdefaults__
+        return step(original.__self__, *args, **kwargs)
+    return call
+
+
+@contextmanager
+def online_pair_slices(trainer):
+    """Avoid split backward for two equal CUDA FP32 Online DPO score groups."""
+    import torch
+    import jittor as jt
+    from jittor.compat.torch.publication import namespace_owner
+    from trl.experimental.online_dpo import online_dpo_trainer as module
+    from ._cuda import TARGETS
+
+    source = Path(module.__file__).resolve()
+    original = trainer.training_step
+    if (namespace_owner(torch) is not jt or type(trainer) is not module.OnlineDPOTrainer
+            or trainer.accelerator.device.type != "cuda" or module.torch is not torch
+            or "training_step" in vars(trainer) or original.__self__ is not trainer
+            or original.__func__ is not module.OnlineDPOTrainer.training_step
+            or original.__func__.__globals__ is not vars(module)
+            or Path(original.__code__.co_filename).resolve() != source
+            or sha256(source.read_bytes()).hexdigest() != TARGETS[module.__name__]):
+        raise ValueError("Expected the unmodified CUDA Online DPO training step")
+    counts = dict(slices=0, fallback=0)
+    with _override(trainer, "training_step", _pair_step(original, torch, counts)):
+        yield counts

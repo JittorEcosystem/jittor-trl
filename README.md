@@ -118,3 +118,5 @@ KTO 在每步训练中还单独计算 KL 分数。满足上述同一模型与只
 蒸馏基准使用 shared_prefix(..., verify_pair=True)。不同所有者首次命中时独立执行，逐字节检查归一化前的隐藏状态。若不一致，本次作用域停止复用。首次验证含主机拷贝，不能替代对确定性与模式无关性的要求。
 
 Nash-MD 可在独立兼容进程使用 enable_score_compatibility(task="nash_md")，与 XPO 共用回答切片评分。每轮只对策略回答分别用当前模型与参考模型打分，保留原混合生成与损失。
+
+在独立基线和加速进程中均可用 jittor_trl_cuda.paired.online_pair_slices(trainer) 包裹 Online DPO 训练。仅对锁定版本的训练步骤中两组等长 CUDA FP32 一维得分使用等价切片。其余输入沿用 split，不改全局 torch。
