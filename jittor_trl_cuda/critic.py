@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from functools import wraps
 from . import _count
+from ._state import unchanged
 
 
 def _key(x, torch, limit):
@@ -28,25 +29,17 @@ def _wrapper(core, torch, step, state_token, counts):
     original=core.forward
     # Hold original objects so replacing a parameter cannot reuse an old id.
     owners=tuple(core.modules())
-    tensors=tuple(core.parameters())+tuple(core.buffers())
+    params,buffers=tuple(core.parameters()),tuple(core.buffers())
+    tensors=params+buffers
+    check=unchanged(core,owners,params,buffers)
     previous=result=versions=None
 
     def state():
-        modules=tuple(core.modules())
-        if getattr(core.config,"use_cache",True):
+        if not check():
             return None
-        if any(getattr(m,"_forward_hooks",None) or getattr(m,"_forward_pre_hooks",None)
-               or getattr(m,"_backward_hooks",None) or getattr(m,"p",0)
-               or getattr(getattr(m,"config",None),"attention_dropout",0) for m in modules):
-            return None
-        params=tuple(core.parameters())+tuple(core.buffers())
-        if (len(modules) != len(owners) or len(params) != len(tensors)
-                or any(a is not b for a,b in zip(modules,owners))
-                or any(a is not b for a,b in zip(params,tensors))
-                or any(p.requires_grad for p in params)):
-            return None
-        return (tuple((id(m),getattr(m,"training",None)) for m in modules),
-                tuple((id(p),p._version) for p in params),
+        _count("critic_single_pass" if check.single_pass else "critic_public_views")
+        return (tuple((id(m),getattr(m,"training",None)) for m in owners),
+                tuple((id(p),p._version) for p in tensors),
                 _key((step(),state_token()),torch,0))
 
     @wraps(original)

@@ -4,6 +4,7 @@ from functools import wraps
 
 from . import _count
 from .critic import _key
+from ._state import unchanged
 
 
 def _same_objects(a,b):
@@ -47,17 +48,12 @@ def shared_prefix(policy, reference, policy_norm, reference_norm, *, step, state
         original=core.forward
         modules,params,buffers=owner
 
+        check=unchanged(core,modules,params,buffers,norm)
+
         def stamp():
-            if (not _same_objects(tuple(core.modules()),modules)
-                    or not _same_objects(tuple(p for p in core.parameters() if p is not norm.weight),params)
-                    or not _same_objects(tuple(core.buffers()),buffers)
-                    or any(t.requires_grad for t in params+buffers)):
+            if not check():
                 return None
-            for m in modules:
-                if (getattr(m,"_forward_hooks",None) or getattr(m,"_forward_pre_hooks",None)
-                        or getattr(m,"_backward_hooks",None) or getattr(m,"p",0)
-                        or getattr(getattr(m,"config",None),"attention_dropout",0)):
-                    return None
+            _count("prefix_single_pass" if check.single_pass else "prefix_public_views")
             return (_key((step(),state_token(core)),torch,0),tuple(t._version for t in params+buffers))
 
         @wraps(original)
