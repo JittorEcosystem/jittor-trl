@@ -19,7 +19,11 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument("--cuda-extension", action="store_true")
     parser.add_argument("--nonfla", action="store_true")
+    parser.add_argument("--public-blocks", action="store_true")
+    parser.add_argument("--public-norms", action="store_true")
     opts=parser.parse_args()
+    if (opts.public_blocks or opts.public_norms) and not (opts.cuda_extension and opts.nonfla):
+        parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.cuda_extension and opts.backend != "jittor":
         parser.error("--cuda-extension requires Jittor")
     checkpoint=opts.checkpoint.resolve(strict=True)
@@ -137,7 +141,7 @@ def main():
             delta = None
             if opts.nonfla:
                 from nonfla_guard import original_delta
-                delta = scopes.enter_context(original_delta(model))
+                delta = scopes.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms))
                 if jt:
                     from trl.trainer import grpo_trainer
                     assert bool(getattr(grpo_trainer.selective_log_softmax, "_jittor_trl_vector", False)) == (not opts.cuda_extension)

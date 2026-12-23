@@ -29,7 +29,7 @@ def _reference(m, fn, attr):
 
 
 @contextmanager
-def original_delta(model, *, count_public=True):
+def original_delta(model, *, count_public=True, blocks=False, norms=False):
     from transformers.models.qwen3_5 import modeling_qwen3_5 as m
     stats = dict(used=0, original=0, recurrent=0)
     layers = [x for x in model.modules() if isinstance(x, m.Qwen3_5GatedDeltaNet)]
@@ -55,12 +55,17 @@ def original_delta(model, *, count_public=True):
                 wrapper = counted(refs[attr], key)
                 installed.append((layer, attr, fn, wrapper))
                 setattr(layer, attr, wrapper)
-        if count_public and "jittor_trl_cuda" in sys.modules:
-            from jittor_trl_cuda import count_calls
-            with count_calls() as calls:
-                stats["public_calls"] = calls
-                yield stats
-        else:
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            if blocks or norms:
+                import jittor_transformers_cuda as transformers_cuda
+                if blocks:
+                    stats["blocks"] = stack.enter_context(transformers_cuda.frozen_blocks(model))
+                if norms:
+                    stats["norms"] = stack.enter_context(transformers_cuda.frozen_norms(model))
+            if count_public and "jittor_trl_cuda" in sys.modules:
+                from jittor_trl_cuda import count_calls
+                stats["public_calls"] = stack.enter_context(count_calls())
             yield stats
         if layers and not stats["original"]:
             raise RuntimeError("Reference path never executed")

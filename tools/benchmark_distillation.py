@@ -29,7 +29,11 @@ def main():
         parser.add_argument("--"+flag, action="store_true")
     parser.add_argument("--nonfla", action="store_true")
     parser.add_argument("--cuda-extension", action="store_true")
+    parser.add_argument("--public-blocks", action="store_true")
+    parser.add_argument("--public-norms", action="store_true")
     opts = parser.parse_args()
+    if (opts.public_blocks or opts.public_norms) and not (opts.cuda_extension and opts.nonfla):
+        parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.cuda_extension and opts.backend != "jittor":
         parser.error("CUDA adapter requires Jittor")
     if opts.nonfla and any(getattr(opts, key, False) for key in (
@@ -206,8 +210,8 @@ def main():
         with ExitStack() as stack:
             if opts.nonfla:
                 from nonfla_guard import original_delta
-                coverage = stack.enter_context(original_delta(model))
-                coverage["auxiliary"] = stack.enter_context(original_delta(teacher, count_public=False))
+                coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms))
+                coverage["auxiliary"] = stack.enter_context(original_delta(teacher, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms))
             if jt and not opts.nonfla:
                 if opts.share_prefix:
                     from shared_prefix import shared_prefix

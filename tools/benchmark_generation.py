@@ -17,7 +17,11 @@ def main(recurrence=None):
     parser.add_argument("--short-delta", action="store_true")
     parser.add_argument("--nonfla", action="store_true")
     parser.add_argument("--cuda-extension", action="store_true")
+    parser.add_argument("--public-blocks", action="store_true")
+    parser.add_argument("--public-norms", action="store_true")
     opts = parser.parse_args()
+    if (opts.public_blocks or opts.public_norms) and not (opts.cuda_extension and opts.nonfla):
+        parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.nonfla and any((opts.grouped_decode,opts.decode_norm,opts.static_generation,opts.short_delta,recurrence)):
         parser.error("Private options disabled for isolated comparison")
     if opts.cuda_extension and opts.backend != "jittor":
@@ -111,7 +115,7 @@ def main(recurrence=None):
         with torch.no_grad(), ExitStack() as stack:
             if opts.nonfla:
                 from nonfla_guard import original_delta
-                coverage=stack.enter_context(original_delta(model))
+                coverage=stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms))
             if jt and opts.grouped_decode:
                 from grouped_decode import grouped_decode
                 grouped_hits = stack.enter_context(grouped_decode(model, torch))

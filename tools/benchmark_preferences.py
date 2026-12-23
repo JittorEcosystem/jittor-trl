@@ -31,7 +31,11 @@ def main():
                         help="Skip whole-model replay discovery only for KTO's no-grad KL call")
     parser.add_argument("--ordered-scale", action="store_true")
     parser.add_argument("--nonfla", action="store_true")
+    parser.add_argument("--public-blocks", action="store_true")
+    parser.add_argument("--public-norms", action="store_true")
     opts = parser.parse_args()
+    if (opts.public_blocks or opts.public_norms) and not (opts.cuda_extension and opts.nonfla):
+        parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.nonfla and any((opts.ordered_scale, opts.batch_readout, opts.ordered_frozen,
                             opts.trajectory_delta, opts.flat_expansions, opts.packed_kto,
                             opts.packed_bco, opts.kl_eager)):
@@ -346,7 +350,7 @@ def main():
               _temporary(entries) if jt and not opts.nonfla else nullcontext(),
               projection_scope as hits,
               fixed_training(trainer, model, optimizer, selected) if jt and not opts.nonfla else nullcontext(),
-              original_delta(model) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage):
+              original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage):
             reference_seconds = None
             if reference_run:
                 masks, reference_seconds = precompute(trainer, collate, fingerprint, out, jt)
