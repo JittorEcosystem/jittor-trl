@@ -127,7 +127,7 @@ def test_reject_mixed_modes_and_hidden_delta(tmp_path,bad):
         compare(tmp_path)
 
 
-@pytest.mark.parametrize("task",["dpo","mpo"])
+@pytest.mark.parametrize("task",["dpo","mpo","rloo"])
 def test_plain_preference_scoring_is_only_a_baseline(task):
     from tools.check_nonfla import check_roles
     baseline=dict(vector_logp=12)

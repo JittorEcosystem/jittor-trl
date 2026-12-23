@@ -12,6 +12,7 @@ def test_opt_in():
     jittor_trl.register(callbacks.__setitem__)
     assert set(callbacks) == {_TARGET}
     assert set(_cuda.TARGETS) == {
+        "trl.trainer.rloo_trainer",
         "trl.experimental.online_dpo.online_dpo_trainer",
         "trl.experimental.xpo.xpo_trainer",
         "trl.experimental.nash_md.nash_md_trainer",

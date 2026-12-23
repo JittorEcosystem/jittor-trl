@@ -34,7 +34,7 @@ def check_inventory(native,files,logs):
 
 
 def check_roles(idx,task,counts):
-    plain_tasks=("grpo","gspo","openenv","nemo_gym","dpo","mpo")
+    plain_tasks=("rloo","grpo","gspo","openenv","nemo_gym","dpo","mpo")
     allowed={"vector_logp"} if idx==1 and task in plain_tasks else set()
     require(idx==2 or set(counts)<=allowed,"public operation outside C")
     require(idx!=2 or "vector_logp" not in counts,"baseline operation inside C")

@@ -64,6 +64,9 @@ def main():
         if opts.cuda_extension:
             from jittor_trl_cuda import enable
             enable()
+        elif opts.nonfla:
+            from jittor_trl_cuda import enable_score_compatibility
+            enable_score_compatibility(task="rloo")
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
         assert issubclass(torch.Tensor,jt.Var)
     else:
@@ -271,6 +274,9 @@ def main():
             result = trainer.train()
         if jt and opts.static_rollout and tuple(map(id, modules)) != tuple(map(id, model.modules())):
             raise RuntimeError("Module graph changed during fixed rollout")
+        if jt and opts.nonfla:
+            calls=coverage.get("public_calls",{})
+            assert calls.get("logp_backward" if opts.cuda_extension else "vector_logp",0)>0,calls
         if coverage is not None and not opts.nonfla:
             assert coverage["used"] > 0
         assert len(generation_calls)==15

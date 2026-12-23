@@ -8,6 +8,7 @@ from . import _count as _count_compat
 from jittor_trl._gfpo import _GRPO_SHA
 
 TARGETS = {
+    "trl.trainer.rloo_trainer": "33e15019891e65d59fae8d61e405af0c9e062a3332208f6651c3888707219cc1",
     "trl.experimental.online_dpo.online_dpo_trainer": "f47b6e32d6ccf644922d7f54333221c8fc179aac746993ef1310d716817444d3",
     "trl.experimental.xpo.xpo_trainer": "51932054e7c4f3777f54db038bd499903b3e621c7d5f153c62d054d2ac5df29a",
     "trl.experimental.nash_md.nash_md_trainer": "278a098d51adb25e624d2c5f353ec77d0558103a1aedddcc1c7839eaec291b9d",
@@ -75,7 +76,7 @@ def _vector_score(original, torch):
 
 
 def compatibility_patch(module, *, _replace=None):
-    if module.__name__ not in ("trl.trainer.grpo_trainer","trl.trainer.dpo_trainer"):
+    if module.__name__ not in ("trl.trainer.grpo_trainer","trl.trainer.dpo_trainer","trl.trainer.rloo_trainer"):
         raise RuntimeError("Unexpected compatibility target")
     return patch(module, _replace=_replace, _compat=True)
 
