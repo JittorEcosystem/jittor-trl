@@ -211,3 +211,40 @@ def test_completion_scope(monkeypatch):
 def test_bad_gate():
     with pytest.raises(TypeError):
         shared_prefix(None,None,None,None,step=lambda:0,state_token=lambda core:0,enabled=True)
+
+
+@pytest.mark.parametrize("change", ["weights","mode","grad","input","state","unfreeze","hook","random"])
+def test_frozen_features_keeps_scale_live(monkeypatch,change):
+    from jittor_trl_cuda.prefix import frozen_features
+    enabled=[True]
+    monkeypatch.setitem(sys.modules,"torch",Obj(Tensor=Tensor,is_grad_enabled=lambda:enabled[0]))
+    shared=Tensor(b"w")
+    m=Model(shared,2)
+    m.training=True
+    n=m.body.norm
+    n.weight.requires_grad=True
+    x=Tensor(b"abc")
+    epoch=[0]
+    with pytest.raises(ValueError):
+        frozen_features(m,n,state_token=lambda core:0)
+    with frozen_features(m,n,deterministic=True,state_token=lambda core:epoch[0]) as s:
+        assert m.forward(x).last_hidden_state==b"abcabc"
+        n.scale=3
+        n.weight._version+=1
+        assert m.forward(x).last_hidden_state==b"abcabcabc"
+        assert m.calls==1
+        if change=="weights":shared._version+=1
+        if change=="mode":m.training=False
+        if change=="grad":enabled[0]=False
+        if change=="input":x.data=b"def"
+        if change=="state":epoch[0]+=1
+        if change=="unfreeze":shared.requires_grad=True
+        if change=="hook":m._forward_hooks={0:object()}
+        if change=="random":m.p=0.2
+        m.forward(x)
+        assert m.calls==2 and s["hits"]==1
+        if change in ("mode","grad"):
+            m.training=enabled[0]=True
+            m.forward(x)
+            assert m.calls==3
+    assert "forward" not in vars(m)

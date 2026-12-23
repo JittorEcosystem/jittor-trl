@@ -220,3 +220,28 @@ def rollout_history(backbone,final_norm,*,state_token,capacity=16):
         raise ValueError("capacity must be a positive number of entries")
     return _shared(backbone,backbone,final_norm,final_norm,step=lambda:0,
                    state_token=state_token,history=True,capacity=capacity)
+
+
+def frozen_features(backbone, final_norm, *, state_token, deterministic=False,
+                    capacity=1, owner_metadata=False):
+    """Bounded cross-step reuse for a single frozen text feature extractor.
+
+    Explicit opt-in after adapter installation. The caller guarantees a pure
+    prefix, no untracked mutation, no randomness and no use of the live scale
+    elsewhere in this prefix. state_token must cover any external changes,
+    including autocast, precision, adapters and configuration. Only the
+    detached input to the last norm is reused. Its scale stays differentiable.
+    Evaluation and no-grad calls flush entries and run the original forward.
+    """
+    import torch
+    if deterministic is not True or not callable(state_token):
+        raise ValueError("Declare a deterministic prefix and its external state")
+    if not any(p is final_norm.weight for p in backbone.parameters()):
+        raise ValueError("Expected an owned final normalization weight")
+    def active():
+        return bool(backbone.training and torch.is_grad_enabled())
+    def state(core):
+        return (bool(core.training), bool(torch.is_grad_enabled()), state_token(core))
+    return shared_prefix(backbone, backbone, final_norm, final_norm, step=lambda: 0,
+                         state_token=state, capacity=capacity, owner_metadata=owner_metadata,
+                         enabled=active)

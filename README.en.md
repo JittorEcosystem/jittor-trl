@@ -139,3 +139,6 @@ FP32 token selection uses grouped reduction for vocabulary widths of at least 81
 For DPO with precomputed scores and a separate evaluation reference, pass ordered=True to both paired_statistics and reference_mode. Requires valid tokens, binary masks, no length discount and a grad-independent reference. Measure the extra vocabulary pass separately.
 
 KTO packed_metrics slices contiguous label groups on the stock decoder-only trainer, preserving KL call order. Interleaved labels or a replaced forward keep the trainer forward.
+
+
+jittor_trl_cuda.prefix.frozen_features requires explicit deterministic=True and a state_token covering external state. The frozen prefix must be pure, with no use of the live final scale, external trainable captures or untracked mutations. Each hit reruns normalization, projection and scoring. Report repeated-input speed separately from changing-input training.

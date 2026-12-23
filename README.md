@@ -136,3 +136,6 @@ jittor_trl_cuda.training.stable_module_walk(model, fixed_topology=True) 在单�
 对独立评估参考模型和预计算 DPO，可同时向 paired_statistics 和 reference_mode 传入 ordered=True。此选项要求有效词元、二值掩码、不使用长度折扣，且参考前向与梯度开关无关。分组重算额外扫描词表，需单独计时。
 
 KTO 的 packed_metrics 在原版解码器训练器中按连续标签切片，保留 KL 调用顺序。标签交错或 forward 已被替换时沿用训练器前向。
+
+
+jittor_trl_cuda.prefix.frozen_features 仅在调用方显式声明确定性且提供外部状态标记后跨步复用冻结文本特征。要求末层缩放不在前缀中共享，无随机操作、未跟踪的修改或外部可训练参数。每次均重新计算末层归一化、输出和梯度。固定输入的高命中结果必须与不同输入的常规训练分开报告。
