@@ -31,3 +31,47 @@ def test_scope_eligibility():
         setattr(owner,key,value)
         assert not _eligible(o,m,args,torch)
         setattr(owner,key,old)
+
+
+@pytest.mark.parametrize("batch,length", [(2, 2), (6, 31), (10, 257)])
+def test_predictor_alignment_and_score_backward(monkeypatch, batch, length):
+    from jittor_trl_cuda import paired, _cuda_ops
+    calls = []
+    class Array(np.ndarray):
+        def contiguous(self):
+            return self.copy()
+        def detach(self):
+            return self
+    class Function:
+        @classmethod
+        def apply(cls, *args):
+            ctx = NS()
+            ctx.save_for_backward = lambda *vals: setattr(ctx, 'saved_tensors', vals)
+            calls.append((cls, ctx))
+            return cls.forward(ctx, *args)
+    torch = NS(autograd=NS(Function=Function))
+    labels = np.arange(batch*length).reshape(batch, length).view(Array)
+    labels[::2, -1] = -100
+    x = object()
+    invalid = np.zeros((batch, length-1), dtype=np.int32)
+    def fake_rows(jt, logits, ids):
+        assert logits is x
+        np.testing.assert_array_equal(ids, labels[:, 1:])
+        return np.maximum(ids, 0), ids+7, invalid, ids
+    monkeypatch.setattr(paired, "_rows", fake_rows)
+    def backward(t, jt, logits, ids, norm, maxima, grad, causal, log_softmax):
+        assert logits is x and causal and not log_softmax and norm is maxima
+        np.testing.assert_array_equal(norm, labels[:, 1:] + 7)
+        np.testing.assert_array_equal(ids, labels[:, 1:])
+        return grad
+    monkeypatch.setattr(_cuda_ops, "_selected_backward", backward)
+    score = paired._paired_score(torch, None)
+    values, rows = score(x, labels)
+    np.testing.assert_array_equal(values, np.maximum(labels[:, 1:], 0).sum(-1))
+    np.testing.assert_array_equal(rows, labels[:, 1:])
+    cls, ctx = calls[0]
+    assert cls.backward(ctx, "gradient") == ("gradient", None, None, None)
+    invalid[-1,-1] = 1
+    with pytest.raises(IndexError, match="outside vocabulary"):
+        score(x, labels)
+    assert len(calls) == 1

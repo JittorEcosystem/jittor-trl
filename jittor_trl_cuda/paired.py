@@ -34,20 +34,26 @@ def _eligible(owner, model, inputs, torch):
     return True
 
 
-def _rows(jt, x, labels):
-    # Each CUDA block reads one full vocabulary row. Invalid or ignored
-    # destinations are never used as offsets. No dense shifted logits copy.
-    return jt.code([labels.numel(), 4], "float32",
-                   [x.detach(), labels.contiguous()], backend="cuda", cuda_src=r"""
+def _rows(jt, x, ids):
+    # One block per predictor. The final position in each sequence is unused.
+    # Both statistics and scores share the max and exponential reduction.
+    return jt.code([ids.shape, ids.shape, ids.shape, [ids.numel(), 4]],
+                   ["float32", "float32", "int32", "float32"],
+                   [x.detach(), ids], backend="cuda", cuda_src=r"""
 __global__ void paired_rows(const float* x, const long long* labels,
-                            float* out, int length, int width) {
+                            float* scores, float* norm, int* invalid, float* out,
+                            int predictors, int width) {
     int r=blockIdx.x, t=threadIdx.x;
-    long long target=(r%length==length-1) ? -100 : labels[r+1];
-    if(target==-100){
-        if(!t) for(int j=0;j<4;j++) out[4*r+j]=0.f;
+    long long target=labels[r];
+    if(target<0 || target>=width){
+        if(!t){
+            invalid[r]=(target!=-100);
+            scores[r]=norm[r]=0.f;
+            for(int j=0;j<4;j++) out[4*r+j]=0.f;
+        }
         return;
     }
-    const float *row=x+r*width;
+    const float *row=x+(r+r/predictors)*width;
     __shared__ float maxval[256], z[256], h[256], sum[256];
     __shared__ int idx[256];
     float best=-INFINITY;
@@ -81,15 +87,44 @@ __global__ void paired_rows(const float* x, const long long* labels,
         __syncthreads();
     }
     if(!t){
-        out[4*r]=logf(z[0])+h[0]/z[0];
+        invalid[r]=0;
+        float l=logf(z[0]);
+        norm[r]=maxval[0]+l;
+        scores[r]=row[target]-norm[r];
+        out[4*r]=l+h[0]/z[0];
         out[4*r+1]=sum[0]/width;
         out[4*r+2]=(target==idx[0]);
         out[4*r+3]=1.f;
     }
 }
-paired_rows<<<in1->num,256>>>(in0_p,in1_p,out0_p,in0->shape[1],in0->shape[2]);
+paired_rows<<<in1->num,256>>>(in0_p,in1_p,out0_p,out1_p,out2_p,out3_p,in1->shape[1],in0->shape[2]);
 CHECK(cudaGetLastError()==0);
 """)
+
+
+def _paired_score(torch, jt):
+    from ._cuda_ops import _selected_backward
+
+    class SequenceScore(torch.autograd.Function):
+        @staticmethod
+        def forward(ctx, x, ids, norm, scores):
+            ctx.save_for_backward(x, ids, norm)
+            return scores.sum(-1)
+
+        @staticmethod
+        def backward(ctx, grad):
+            x, ids, norm = ctx.saved_tensors
+            dx = _selected_backward(torch, jt, x, ids, norm, norm, grad, True, False)
+            return dx, None, None, None
+
+    def score(x, labels):
+        ids = labels[:, 1:].contiguous()
+        scores, norm, invalid, rows = _rows(jt, x, ids)
+        if invalid.max().item():
+            raise IndexError("Target token outside vocabulary")
+        _count("paired_rows")
+        return SequenceScore.apply(x, ids, norm.detach(), scores.detach()), rows.detach()
+    return score
 
 
 def _averages(rows):
@@ -104,8 +139,7 @@ def _averages(rows):
 
 
 def _make(owner, original, stats, torch, jt):
-    from ._cuda_ops import operation
-    score = operation(torch,jt,causal=True)
+    score = _paired_score(torch, jt)
 
     @wraps(original)
     def run(model, inputs, return_outputs=False):
@@ -131,7 +165,8 @@ def _make(owner, original, stats, torch, jt):
             stats["fallback"] += 1
             return original.__func__(_View(owner,parts),lambda **kw:outputs,inputs,return_outputs)
         labels = ids.masked_fill(mask == 0,-100)
-        chosen,rejected = score(x,labels).chunk(2,dim=0)
+        sequences, rows = score(x, labels)
+        chosen,rejected = sequences.chunk(2,dim=0)
         a = chosen - inputs["ref_chosen_logps"]
         b = rejected - inputs["ref_rejected_logps"]
         loss = -torch.nn.functional.logsigmoid(owner.beta * (a-b)).mean() * owner.loss_weights[0]
@@ -141,7 +176,7 @@ def _make(owner, original, stats, torch, jt):
                       "rewards/accuracies":(ca>cb).float().mean(), "rewards/margins":(ca-cb).mean(),
                       "logps/chosen":chosen.detach().mean(), "logps/rejected":rejected.detach().mean()}
             totals = torch.stack([v.reshape(()) for v in values.values()]).cpu().numpy().reshape(-1)
-            numbers = _averages(_rows(jt,x,labels).cpu().numpy())
+            numbers = _averages(rows.cpu().numpy())
             numbers.update(zip(values,map(float,totals),strict=True))
             metrics = owner._metrics["train"]
             for k,v in numbers.items():

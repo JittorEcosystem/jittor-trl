@@ -71,9 +71,16 @@ CHECK(cudaGetLastError()==0);
         @staticmethod
         def backward(ctx, grad):
             x, ids, norm, maxima = ctx.saved_tensors
-            _count("logp_backward")
-            dx = jt.code(x.shape, x.dtype, [x, ids, norm, grad.contiguous(), maxima],
-                         backend="cuda", cuda_src=r"""
+            dx = _selected_backward(torch, jt, x, ids, norm, maxima, grad, causal, log_softmax)
+            return dx, None
+    return Selected.apply
+
+
+
+def _selected_backward(torch, jt, x, ids, norm, maxima, grad, causal, log_softmax):
+    _count("logp_backward")
+    dx = jt.code(x.shape, x.dtype, [x, ids, norm, grad.contiguous(), maxima],
+                 backend="cuda", cuda_src=r"""
 __global__ void trl_dx(const in0_type *x,const long long *ids,const float *n,
                        const in3_type *g,const float *mx,out0_type *dx,int width,int count,int length){
     int i=blockIdx.x*blockDim.x+threadIdx.x;
@@ -92,10 +99,8 @@ __global__ void trl_dx(const in0_type *x,const long long *ids,const float *n,
 trl_dx<<<(in0->num+255)/256,256>>>(in0_p,in1_p,in2_p,in3_p,in4_p,out0_p,in0->shape[2],in0->num,in0->shape[1]);
 CHECK(cudaGetLastError()==0);
 """.replace("SHIFTED", str(causal).lower()).replace(
-                "FP32_MODE", str(x.dtype == torch.float32 and not log_softmax).lower()))
-            return dx, None
-    return Selected.apply
-
+        "FP32_MODE", str(x.dtype == torch.float32 and not log_softmax).lower()))
+    return dx
 
 
 def entropy(torch, jt, original):
