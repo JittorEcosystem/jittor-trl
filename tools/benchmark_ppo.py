@@ -13,7 +13,15 @@ def main():
     parser.add_argument("--task", choices=("ppo",), required=True)
     for flag in ("reuse-critic", "static-rollout", "trajectory-delta", "flat-expansions", "ordered-frozen", "batch-readout"):
         parser.add_argument("--"+flag, action="store_true")
+    parser.add_argument("--nonfla", action="store_true")
+    parser.add_argument("--cuda-extension", action="store_true")
     opts = parser.parse_args()
+    if opts.cuda_extension and opts.backend != "jittor":
+        parser.error("CUDA adapter requires Jittor")
+    if opts.nonfla and any(getattr(opts, key, False) for key in (
+            "share_prefix", "static_rollout", "reuse_critic", "ordered_frozen",
+            "trajectory_delta", "flat_expansions", "batch_readout", "tiled_readout", "rollout_readout")):
+        parser.error("Private optimization requested during isolated comparison")
     if (opts.reuse_critic or opts.static_rollout) and opts.backend != "jittor":
         parser.error("Rollout optimizations require the Jittor benchmark")
     if opts.flat_expansions and opts.ordered_frozen:
@@ -44,6 +52,9 @@ def main():
         import jittor as jt,jittor_trl
         from jittor.compat.module_patcher import install_module_patches
         jittor_trl.arm()
+        if opts.cuda_extension:
+            from jittor_trl_cuda import enable
+            enable()
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
         assert issubclass(torch.Tensor,jt.Var)
     else:
@@ -261,9 +272,13 @@ def main():
         reuse = dict(hits=0, misses=0)
         snapshots = []
         with ExitStack() as stack:
-            if jt:
+            if opts.nonfla:
+                from nonfla_guard import original_delta
+                coverage = stack.enter_context(original_delta(actor))
+                coverage["auxiliary"] = stack.enter_context(original_delta(reference))
+            if jt and not opts.nonfla:
                 stack.enter_context(jt.flag_scope(auto_graph_replay=0))
-            if jt:
+            if jt and not opts.nonfla:
                 if opts.reuse_critic:
                     from frozen_critic import critic_entry
                     if (value.model is not reference.model or actor.model is reference.model
@@ -297,7 +312,7 @@ def main():
         for net, modules in snapshots:
             if tuple(map(id, modules)) != tuple(map(id, net.modules())):
                 raise RuntimeError("Module graph changed during fixed PPO rollout")
-        if coverage is not None:
+        if coverage is not None and not opts.nonfla:
             assert coverage["used"] > 0
         sync(torch,jt)
         assert trainer.state.global_step==len(losses)==len(generated)==15
@@ -318,7 +333,7 @@ def main():
         assert np.isfinite(trace).all()
         after=jt.core.backend_fallback_count() if jt else None
         assert before==after and (jt is None or after==0)
-        info=dict(status='screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
+        info=dict(nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,status='screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
             checkpoint=str(checkpoint),scope='PRM800K PPO with label reward, constrained Yes/No then EOS, from prepared batch through on_step_end, final norm and value head, no LoRA',dtype='float32',
             hardware=torch.cuda.get_device_name(0),training_loss=float(np.mean(trace)),losses=trace,lr=.001,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],

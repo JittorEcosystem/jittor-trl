@@ -1,8 +1,31 @@
 """Verify the original Torch reference paths and count calls in benchmark processes."""
 from contextlib import contextmanager
 from functools import wraps
+import ast
+import hashlib
+from pathlib import Path
 import inspect
 import sys
+
+
+def _reference(m, fn, attr):
+    name = "torch_" + attr
+    digest = {"torch_chunk_gated_delta_rule": "1066875a52cdd601582d9b3b8ebb31aa6a3d563de5dc34eb500ae860febbc7d0",
+              "torch_recurrent_gated_delta_rule": "deb51ab402b0127b55e20faf565c33f06ff6b85735d729e4ec33d26751a5cea4"}[name]
+    if fn.__module__ == m.__name__ and inspect.getsourcefile(fn) == m.__file__:
+        if hashlib.sha256(inspect.getsource(fn).encode()).hexdigest() == digest:
+            return fn
+    if attr != "recurrent_gated_delta_rule" or not getattr(fn, "_jittor_transformers_qwen35_functional", False):
+        raise RuntimeError("Unrecognized DeltaNet override")
+    # Rebind only the verified upstream function for the duration of the run.
+    source = Path(m.__file__).read_text()
+    node, = [n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == name]
+    body = ast.get_source_segment(source, node) + "\n"
+    if hashlib.sha256(body.encode()).hexdigest() != digest:
+        raise RuntimeError("Reference source changed")
+    namespace = dict(vars(m))
+    exec(compile(body, m.__file__, "exec"), namespace)
+    return namespace[name]
 
 
 @contextmanager
@@ -19,15 +42,17 @@ def original_delta(model):
             return fn(*args, **kwargs)
         return call
     installed = []
+    refs = {}
     try:
         for layer in layers:
             for attr, key in (("chunk_gated_delta_rule", "original"),
                               ("recurrent_gated_delta_rule", "recurrent")):
                 fn = getattr(m, "torch_" + attr)
-                if (getattr(layer, attr) is not fn or fn.__module__ != m.__name__
-                        or inspect.getsourcefile(fn) != m.__file__):
-                    raise RuntimeError("Unexpected DeltaNet implementation " + attr)
-                wrapper = counted(fn, key)
+                if getattr(layer, attr) is not fn:
+                    raise RuntimeError("Unexpected layer DeltaNet implementation")
+                if attr not in refs:
+                    refs[attr] = _reference(m, fn, attr)
+                wrapper = counted(refs[attr], key)
                 installed.append((layer, attr, fn, wrapper))
                 setattr(layer, attr, wrapper)
         yield stats

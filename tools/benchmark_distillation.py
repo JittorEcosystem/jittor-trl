@@ -27,7 +27,15 @@ def main():
     parser.add_argument("--task", choices=("gkd",), required=True)
     for flag in ("share-prefix", "trajectory-delta", "flat-expansions", "ordered-frozen", "batch-readout"):
         parser.add_argument("--"+flag, action="store_true")
+    parser.add_argument("--nonfla", action="store_true")
+    parser.add_argument("--cuda-extension", action="store_true")
     opts = parser.parse_args()
+    if opts.cuda_extension and opts.backend != "jittor":
+        parser.error("CUDA adapter requires Jittor")
+    if opts.nonfla and any(getattr(opts, key, False) for key in (
+            "share_prefix", "static_rollout", "reuse_critic", "ordered_frozen",
+            "trajectory_delta", "flat_expansions", "batch_readout", "tiled_readout", "rollout_readout")):
+        parser.error("Private optimization requested during isolated comparison")
     if opts.flat_expansions and opts.ordered_frozen:
         parser.error("Choose one projection strategy")
     if not __debug__:
@@ -56,6 +64,9 @@ def main():
         import jittor as jt,jittor_trl
         from jittor.compat.module_patcher import install_module_patches
         jittor_trl.arm()
+        if opts.cuda_extension:
+            from jittor_trl_cuda import enable
+            enable()
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
         assert issubclass(torch.Tensor,jt.Var)
     else:
@@ -193,7 +204,11 @@ def main():
         coverage = None
         hits = []
         with ExitStack() as stack:
-            if jt:
+            if opts.nonfla:
+                from nonfla_guard import original_delta
+                coverage = stack.enter_context(original_delta(model))
+                coverage["auxiliary"] = stack.enter_context(original_delta(teacher))
+            if jt and not opts.nonfla:
                 if opts.share_prefix:
                     from shared_prefix import shared_prefix
                     body = "text_model" if hasattr(model.model, "text_model") else "language_model"
@@ -216,7 +231,7 @@ def main():
                     from qwen_trajectory_delta import short_delta
                     coverage = stack.enter_context(short_delta(model, teacher))
             result = trainer.train()
-        if coverage is not None:
+        if coverage is not None and not opts.nonfla:
             assert coverage["used"] > 0
         assert np.array_equal(teacher_state,teacher_norm.detach().cpu().numpy())
         assert len(history)==3 and all('input_ids' in h for h in history)
@@ -237,7 +252,7 @@ def main():
         (out/'placement.json').write_text(json.dumps(dict(checked=checked,changed=changed,
                     job=os.environ['SLURM_JOB_ID'],node=os.environ['SLURMD_NODENAME'],
                     visible=os.environ['CUDA_VISIBLE_DEVICES'],workers=0)))
-        info=dict(status='screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
+        info=dict(nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,status='screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
             checkpoint=str(checkpoint),scope='UltraFeedback 15 chosen pairs 128+128 offline self-teacher (+0.05 student norm) distillation, final text norm, no LoRA',dtype='float32',
             hardware=torch.cuda.get_device_name(0),training_loss=float(result.training_loss),lr=.05,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],
