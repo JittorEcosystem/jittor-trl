@@ -77,3 +77,5 @@ PPO 可显式调用 `jittor_trl_cuda.critic.critic_cache(reference, critic, step
 `jittor_trl_cuda.prefix.rollout_history(backbone, final_norm, state_token=..., capacity=16)` 只在确定性推理且关闭求导时复用最终归一化之前的文本特征。状态标识需包含分词、精度和外部随机状态。训练及开启求导的调用保持原路径。每次仍执行最终归一化和输出层。
 
 `jittor_trl_cuda.overlap.FixedRolloutOverlap` 仅适用于独立冻结策略、预先固定的周期请求、单一所有者的请求字典和可在工作线程执行的异步函数。须提供实时状态标识并在每步追加记录后调用 after_record。状态或请求改变时拒绝消费预取结果，退出等待线程并恢复绑定。
+
+对明确支持整数 `logits_to_keep` 并保持相同因果序列语义的模型，可显式使用 `with jittor_trl_cuda.suffix.preference_suffix(trainer) as stats`。适用于单卡、预计算参考分数的 DPO 训练，包括 sigmoid、bco_pair 和 sft 的组合。整个提示词仍参与注意力，输出层从首个有效标签的前一个位置开始投影。返回完整输出、缺少明确参数、没有可跳过位置或不支持的损失时沿用原路径。使用期间应独占该训练器。

@@ -33,10 +33,13 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--batch',type=Path,required=True,help="Offline NPZ from --backend native")
     parser.add_argument('--nonfla',action='store_true')
+    parser.add_argument('--public-suffix',action='store_true')
     parser.add_argument('--grid-compat',action='store_true')
     parser.add_argument('--cuda-extension',action='store_true')
     parser.add_argument('--image-shape',type=int,nargs=2,default=[64,64],metavar=('HEIGHT','WIDTH'))
     opts=parser.parse_args()
+    if opts.public_suffix and not opts.cuda_extension:
+        parser.error("Suffix requires the public CUDA extension")
     if opts.grid_compat and not opts.nonfla:
         parser.error("Grid compatibility requires --nonfla")
     if opts.cuda_extension and (not opts.nonfla or opts.backend!='jittor'):
@@ -164,6 +167,9 @@ def main():
                     data_collator=collate,callbacks=[timer],optimizers=(torch.optim.SGD([selected],lr=lr,momentum=.9),None),**extras)
             references=[float(trainer.train_dataset[0][k]) for k in ('ref_chosen_logps','ref_rejected_logps')]
             assert np.isfinite(references).all()
+            if opts.public_suffix:
+                from jittor_trl_cuda.suffix import preference_suffix
+                delta["preference_suffix"]=stack.enter_context(preference_suffix(trainer))
             if jt and not opts.nonfla:
                 from paired_dpo import paired_dpo
                 from vision_preference import vision_preference
