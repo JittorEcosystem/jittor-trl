@@ -18,6 +18,7 @@ def main():
     parser.add_argument('--backend',choices=('native','jittor'),required=True)
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument("--cuda-extension", action="store_true")
+    parser.add_argument("--nonfla", action="store_true")
     opts=parser.parse_args()
     if opts.cuda_extension and opts.backend != "jittor":
         parser.error("--cuda-extension requires Jittor")
@@ -124,12 +125,21 @@ def main():
 
         trainer._prepare_inputs=canonical_batch
         from fixed_training import fixed_training
-        from qwen_short_delta import short_delta
+        if not opts.nonfla:
+            from qwen_short_delta import short_delta
         from contextlib import ExitStack
         score_calls = None
         attention_calls = None
         with ExitStack() as scopes:
-            if jt:
+            delta = None
+            if opts.nonfla:
+                from nonfla_guard import original_delta
+                delta = scopes.enter_context(original_delta(model))
+                if jt:
+                    from trl.trainer import grpo_trainer
+                    for op in (grpo_trainer.selective_log_softmax, grpo_trainer.entropy_from_logits):
+                        assert bool(getattr(op, "_jittor_trl_cuda", False)) == opts.cuda_extension
+            elif jt:
                 if opts.cuda_extension:
                     from trl.trainer import grpo_trainer
                     for op in (grpo_trainer.selective_log_softmax, grpo_trainer.entropy_from_logits):
@@ -157,7 +167,7 @@ def main():
         after=jt.core.backend_fallback_count() if jt else None
         assert before==after and (jt is None or after==0)
         timing=timer.result()
-        info=dict(status='screening_completed',backend=backend,task=task,model=checkpoint.name,iterations=10,warmup=5,
+        info=dict(nonfla=opts.nonfla,delta=delta,status='screening_completed',backend=backend,task=task,model=checkpoint.name,iterations=10,warmup=5,
             checkpoint=str(checkpoint),scope='fixed completions, final text norm, no LoRA',dtype='float32',
             hardware=torch.cuda.get_device_name(0),training_loss=float(result.training_loss),lr=.01,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],
