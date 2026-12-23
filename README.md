@@ -49,3 +49,15 @@ docs/           使用者与维护者文档
 每个下游项目独立维护一个仓库；通用计算修回 Jittor，Torch 公共语义修回 compat。
 
 [许可证](LICENSE.txt) · [官方 TRL](https://github.com/huggingface/trl)
+
+### 可选的批处理接口
+
+安装包提供两个显式调用的辅助函数。它们不会自动接管训练器。普通 Dataset 的三列为 prompt、chosen、rejected 时，unpair_batch 返回按 TRL 默认分批顺序展开的列表。pad_tokens 支持一维连续 CUDA int64 词元序列，默认右补齐到 8 的倍数。其他布局调用 TRL 原实现。
+
+```python
+from jittor_trl_cuda.data import unpair_batch
+from jittor_trl_cuda.padding import pad_tokens
+
+rows = unpair_batch(dataset)
+padded = pad_tokens(batch, torch=torch, padding_side="left", pad_to_multiple_of=8)
+```

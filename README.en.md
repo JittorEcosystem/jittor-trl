@@ -49,3 +49,15 @@ docs/           User and maintainer documentation
 One repository per downstream project. General computation belongs in Jittor; public Torch semantics belong in compat.
 
 [License](LICENSE.txt) · [Official TRL](https://github.com/huggingface/trl)
+
+### Optional batch helpers
+
+These installed functions require explicit calls. They do not override trainers. For an ordinary Dataset with prompt, chosen and rejected columns, unpair_batch returns a list in TRL's default batch order. For contiguous one-dimensional CUDA int64 token sequences, pad_tokens defaults to right padding to a multiple of eight. Other layouts use the original TRL implementation.
+
+```python
+from jittor_trl_cuda.data import unpair_batch
+from jittor_trl_cuda.padding import pad_tokens
+
+rows = unpair_batch(dataset)
+padded = pad_tokens(batch, torch=torch, padding_side="left", pad_to_multiple_of=8)
+```

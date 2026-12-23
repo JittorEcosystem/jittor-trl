@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import Mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from pad_tokens import pad_tokens
+from jittor_trl_cuda.padding import pad_tokens
 
 def test_pad_passthrough(monkeypatch):
     pad = Mock()
@@ -17,7 +17,7 @@ def test_pad_passthrough(monkeypatch):
 
 
 def test_large_batch_uses_one_width(monkeypatch):
-    import pad_tokens as module
+    import jittor_trl_cuda.padding as module
     class Var:
         device = SimpleNamespace(type="cuda")
         ndim = 1
