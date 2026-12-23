@@ -134,3 +134,5 @@ jittor_trl_cuda.training.stable_module_walk(model, fixed_topology=True) 在单�
 逐词选择对数概率在 FP32、词表宽度至少 8192 且可四路分组时使用分组归约。非移位调用按连续行取值，不允许 -100 作为索引。移位的因果标签保留原忽略规则。低精度和 log_softmax 接口保留原路径。
 
 对独立评估参考模型和预计算 DPO，可同时向 paired_statistics 和 reference_mode 传入 ordered=True。此选项要求有效词元、二值掩码、不使用长度折扣，且参考前向与梯度开关无关。分组重算额外扫描词表，需单独计时。
+
+jittor_trl_cuda.prefix.frozen_features 仅在调用方显式声明确定性且提供外部状态标记后跨步复用冻结文本特征。要求末层缩放不在前缀中共享，无随机操作、未跟踪的修改或外部可训练参数。每次均重新计算末层归一化、输出和梯度。固定输入的高命中结果必须与不同输入的常规训练分开报告。
