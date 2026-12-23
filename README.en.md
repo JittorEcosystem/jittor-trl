@@ -101,3 +101,5 @@ clearing, reuses the parameter roster for gradient norms and caches the non-embe
 parameter count. Gradients and token counts remain live. Precomputed clipping results,
 trainable-only counts and custom methods retain their original paths.
 Exit the scope before replacing parameters, changing topology or resizing embeddings.
+
+The DPO compatibility baseline evaluates upstream entropy in bounded tiles for large detached FP32 logits.

@@ -99,6 +99,27 @@ def _vector_score(original, torch):
     return selected
 
 
+def _bounded_entropy(original, torch):
+    """Keep upstream row entropy, materializing one reduced tile at a time."""
+    @wraps(original)
+    def compute(logits, chunk_size=128):
+        if (type(chunk_size) is not int or chunk_size <= 0 or logits.ndim < 2
+                or logits.dtype != torch.float32 or logits.device.type != "cuda"
+                or logits.requires_grad or not logits.is_contiguous()
+                or logits.numel() <= _REFERENCE_ELEMENTS):
+            return original(logits, chunk_size=chunk_size)
+        width = logits.shape[-1]
+        rows = logits.reshape(-1,width)
+        tile = min(chunk_size,max(1, _REFERENCE_ELEMENTS // (4 * width)))
+        parts = []
+        for start in range(0, rows.shape[0], tile):
+            value = original(rows[start:start+tile], chunk_size=tile)
+            value.sync()
+            parts.append(value)
+        return torch.cat(parts,dim=0).reshape(logits.shape[:-1])
+    return compute
+
+
 def compatibility_patch(module, *, _replace=None):
     if module.__name__ not in ("trl.trainer.grpo_trainer","trl.trainer.dpo_trainer","trl.trainer.rloo_trainer"):
         raise RuntimeError("Unexpected compatibility target")
@@ -167,6 +188,11 @@ def patch(module, *, _replace=None, _compat=False):
         if (fn is not utils.selective_log_softmax or fn.__module__ != utils.__name__
                 or Path(fn.__code__.co_filename).resolve() != Path(utils.__file__).resolve()):
             raise RuntimeError("Unexpected scoring owner")
+        if module.__name__ == "trl.trainer.dpo_trainer":
+            base_entropy = module.entropy_from_logits
+            if base_entropy is not utils.entropy_from_logits:
+                raise RuntimeError("Unexpected entropy owner")
+            _replace(module, "entropy_from_logits", _bounded_entropy(base_entropy, torch), expected=base_entropy)
         _replace(module, "selective_log_softmax", _vector_score(fn, torch), expected=fn)
         return True
     plan = []

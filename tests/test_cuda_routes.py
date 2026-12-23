@@ -225,3 +225,28 @@ def test_reference_score_bounds(monkeypatch):
     assert not calls
     fn(x[:,::2],i[:,::2])
     assert not calls
+
+
+def test_compat_entropy_keeps_formula_and_bounds(monkeypatch):
+    import numpy as np
+    sizes, materialized = [], []
+    class Tensor(np.ndarray):
+        device = NS(type="cuda")
+        requires_grad = False
+        def numel(self): return self.size
+        def is_contiguous(self): return self.flags.c_contiguous
+        def sync(self): materialized.append(self.size)
+    def entropy(x,chunk_size):
+        sizes.append(chunk_size)
+        y=x-np.logaddexp.reduce(x,axis=-1,keepdims=True)
+        return -(np.exp(y)*y).sum(-1)
+    torch=NS(float32=np.float32,cat=lambda xs,dim:np.concatenate(xs,axis=dim))
+    monkeypatch.setattr(_cuda,"_REFERENCE_ELEMENTS",4*2*7)
+    x=np.arange(105,dtype="f").reshape(3,5,7).view(Tensor)
+    fn=_cuda._bounded_entropy(entropy,torch)
+    result=fn(x,chunk_size=8)
+    assert sizes==[2]*8 and materialized==[2]*7+[1]
+    np.testing.assert_array_equal(result,entropy(x,8))
+    x.requires_grad=True
+    fn(x)
+    assert sizes[-1]==128
