@@ -102,3 +102,5 @@ RLOO 可在独立进程用 `jittor_trl_cuda.enable_score_compatibility(task="rlo
 DPO 兼容基线逐块执行上游的熵统计，按词表大小限制无梯度 FP32 中间张量的大小。
 
 兼容基线对需要梯度的大型连续 FP32 分数使用逐行偏移索引，先核对每个词元均在本行词表范围内。
+
+单进程 CUDA DPO 可显式使用 `jittor_trl_cuda.paired.paired_statistics(trainer)`。仅支持有限 FP32 输出、合法词元、二值掩码、预计算参考分数及单一反向 KL sigmoid 损失的一阶训练。成对数据前半为选择项，后半为拒绝项。其他损失沿用原路径。

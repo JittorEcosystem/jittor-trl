@@ -40,7 +40,10 @@ def main():
     parser.add_argument("--public-clear", action="store_true")
     parser.add_argument("--public-roster", action="store_true")
     parser.add_argument("--public-metrics",action="store_true")
+    parser.add_argument("--public-paired", action="store_true")
     opts = parser.parse_args()
+    if opts.public_paired and not (opts.cuda_extension and opts.nonfla and opts.task=="dpo"):
+        parser.error("Paired statistics require the non-FLA DPO candidate")
     if opts.public_metrics and not (opts.nonfla and opts.cuda_extension and opts.task in ("bco","kto")):
         parser.error("Public metrics require a non-FLA BCO/KTO candidate")
     if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear or opts.public_roster) and not (opts.cuda_extension and opts.nonfla):
@@ -271,11 +274,17 @@ def main():
                 history.append(fingerprint({k:physical(v) for k,v in kw.items()
                     if k in ('input_ids','attention_mask','labels')}))
         stats=[]
+        pairs_log=[]
         import functools
         orig_loss=trainer.compute_loss
         @functools.wraps(orig_loss)
         def recorded(*a,**kw):
             output=orig_loss(*a,**kw)
+            if task=="dpo":
+                pairs_log.append([float(trainer._metrics['train'][key][-1]) for key in (
+                    'entropy','num_tokens','logits/chosen','logits/rejected','mean_token_accuracy',
+                    'rewards/chosen','rewards/rejected','rewards/accuracies','rewards/margins',
+                    'logps/chosen','logps/rejected')])
             if reference_run or sft:
                 stats.append([float(trainer._metrics['train'][k][-1])
                               for k in ('entropy', 'mean_token_accuracy')])
@@ -361,7 +370,11 @@ def main():
             projection_scope = flat_expansions(text, torch, jt)
         elif jt and not opts.nonfla and not opts.ordered_frozen:
             projection_scope = frozen_norms(text, torch, jt)
-        with (preference_scores(trainer, torch, jt, task=task) if jt and not opts.nonfla and not opts.cuda_extension and not reference_run and not unpaired and not sft else nullcontext(),
+        paired_scope = nullcontext()
+        if opts.public_paired:
+            from jittor_trl_cuda.paired import paired_statistics
+            paired_scope = paired_statistics(trainer)
+        with (paired_scope as packed, preference_scores(trainer, torch, jt, task=task) if jt and not opts.nonfla and not opts.cuda_extension and not reference_run and not unpaired and not sft else nullcontext(),
               _temporary(entries) if jt and not opts.nonfla else nullcontext(),
               projection_scope as hits,
               fixed_training(trainer, model, optimizer, selected) if jt and not opts.nonfla else nullcontext(),
@@ -383,6 +396,12 @@ def main():
                 assert refs.shape == (30, len(keys)) and np.isfinite(refs).all()
                 np.save(out/"refs.npy", refs)
             result=trainer.train()
+            if task=="dpo":
+                assert np.shape(pairs_log)==(30,11) and np.isfinite(pairs_log).all()
+                np.save(out/"pair_metrics.npy", np.asarray(pairs_log))
+            if opts.public_paired:
+                coverage["paired"]=packed
+                assert packed==dict(calls=30,fallback=0),packed
             if unpaired:
                 assert len(measurements) == 15
                 (out / "unpaired.json").write_text(json.dumps(measurements, allow_nan=False))

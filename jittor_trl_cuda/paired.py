@@ -1,0 +1,176 @@
+"""Single-device, first-order sigmoid DPO with precomputed references."""
+from contextlib import contextmanager
+from functools import wraps
+from hashlib import sha256
+from pathlib import Path
+
+from . import _count
+from .suffix import _View
+from .training import _override
+
+
+def _eligible(owner, model, inputs, torch):
+    if (model is not owner.model or not model.training or not owner.precompute_ref_logps
+            or owner.use_liger_kernel or owner.use_weighting or owner.ld_alpha is not None
+            or owner.accelerator.num_processes != 1 or owner.f_divergence_type != "reverse_kl"
+            or tuple(owner.loss_types) != ("sigmoid",) or len(owner.loss_weights) != 1):
+        return False
+    keys = ("input_ids", "attention_mask", "completion_mask", "ref_chosen_logps", "ref_rejected_logps")
+    if not all(k in inputs for k in keys):
+        return False
+    x = inputs["input_ids"]
+    if (x.ndim != 2 or x.shape[0] == 0 or x.shape[0] % 2 or x.shape[1] < 2
+            or x.device.type != "cuda" or x.numel() > 2**24):
+        return False
+    for key in keys[:3]:
+        v = inputs[key]
+        if v.device != x.device or v.dtype != torch.int64 or tuple(v.shape) != tuple(x.shape):
+            return False
+    for key in keys[3:]:
+        v = inputs[key]
+        if (v.device != x.device or v.dtype != torch.float32 or v.requires_grad
+                or tuple(v.shape) != (x.shape[0]//2,)):
+            return False
+    return True
+
+
+def _rows(jt, x, labels):
+    # Each CUDA block reads one full vocabulary row. Invalid or ignored
+    # destinations are never used as offsets. No dense shifted logits copy.
+    return jt.code([labels.numel(), 4], "float32",
+                   [x.detach(), labels.contiguous()], backend="cuda", cuda_src=r"""
+__global__ void paired_rows(const float* x, const long long* labels,
+                            float* out, int length, int width) {
+    int r=blockIdx.x, t=threadIdx.x;
+    long long target=(r%length==length-1) ? -100 : labels[r+1];
+    if(target==-100){
+        if(!t) for(int j=0;j<4;j++) out[4*r+j]=0.f;
+        return;
+    }
+    const float *row=x+r*width;
+    __shared__ float maxval[256], z[256], h[256], sum[256];
+    __shared__ int idx[256];
+    float best=-INFINITY;
+    int id=0;
+    double total=0.;
+    for(int i=t;i<width;i+=256){
+        float v=row[i];
+        total+=v;
+        if(v>best){best=v;id=i;}
+    }
+    maxval[t]=best; idx[t]=id; sum[t]=total;
+    __syncthreads();
+    for(int d=128;d;d/=2){
+        if(t<d){
+            if(maxval[t+d]>maxval[t] || (maxval[t+d]==maxval[t] && idx[t+d]<idx[t])){
+                maxval[t]=maxval[t+d];idx[t]=idx[t+d];
+            }
+            sum[t]+=sum[t+d];
+        }
+        __syncthreads();
+    }
+    double mass=0., weighted=0.;
+    for(int i=t;i<width;i+=256){
+        float delta=maxval[0]-row[i], p=expf(-delta);
+        mass+=p; weighted+=delta*p;
+    }
+    z[t]=mass; h[t]=weighted;
+    __syncthreads();
+    for(int d=128;d;d/=2){
+        if(t<d){z[t]+=z[t+d];h[t]+=h[t+d];}
+        __syncthreads();
+    }
+    if(!t){
+        out[4*r]=logf(z[0])+h[0]/z[0];
+        out[4*r+1]=sum[0]/width;
+        out[4*r+2]=(target==idx[0]);
+        out[4*r+3]=1.f;
+    }
+}
+paired_rows<<<in1->num,256>>>(in0_p,in1_p,out0_p,in0->shape[1],in0->shape[2]);
+CHECK(cudaGetLastError()==0);
+""")
+
+
+def _averages(rows):
+    chosen, rejected = rows.reshape(2,-1,4).sum(1,dtype="float64")
+    total = chosen[3] + rejected[3]
+    return {
+        "entropy": float((chosen[0]+rejected[0])/total) if total else float("nan"),
+        "logits/chosen": float(chosen[1]/chosen[3]) if chosen[3] else 0.,
+        "logits/rejected": float(rejected[1]/rejected[3]) if rejected[3] else 0.,
+        "mean_token_accuracy": float(chosen[2]/chosen[3]) if chosen[3] else 0.,
+    }
+
+
+def _make(owner, original, stats, torch, jt):
+    from ._cuda_ops import operation
+    score = operation(torch,jt,causal=True)
+
+    @wraps(original)
+    def run(model, inputs, return_outputs=False):
+        if not _eligible(owner, model, inputs, torch):
+            stats["fallback"] += 1
+            return original(model, inputs, return_outputs)
+        parts = owner._truncate_inputs(inputs["input_ids"],inputs["attention_mask"],inputs["completion_mask"])
+        ids, attention, mask = parts
+        if ids.shape[1] < 2:
+            stats["fallback"] += 1
+            return original(model, inputs, return_outputs)
+        kwargs = dict(input_ids=ids,attention_mask=attention,use_cache=False)
+        for key in ("pixel_values","pixel_attention_mask","image_grid_thw","image_sizes",
+                    "token_type_ids","mm_token_type_ids"):
+            if key in inputs:
+                kwargs[key]=inputs[key]
+        outputs = model(**kwargs)
+        x = outputs.logits
+        if (x.dtype != torch.float32 or x.device != ids.device or x.ndim != 3
+                or tuple(x.shape[:2]) != tuple(ids.shape) or not x.is_contiguous()
+                or x.shape[-1] <= 0 or x.numel() > 2**31-512):
+            # Reuse this forward even for a fallback, preserving RNG and hooks.
+            stats["fallback"] += 1
+            return original.__func__(_View(owner,parts),lambda **kw:outputs,inputs,return_outputs)
+        labels = ids.masked_fill(mask == 0,-100)
+        chosen,rejected = score(x,labels).chunk(2,dim=0)
+        a = chosen - inputs["ref_chosen_logps"]
+        b = rejected - inputs["ref_rejected_logps"]
+        loss = -torch.nn.functional.logsigmoid(owner.beta * (a-b)).mean() * owner.loss_weights[0]
+        with torch.no_grad():
+            ca,cb = owner.beta*a.detach(),owner.beta*b.detach()
+            values = {"rewards/chosen":ca.mean(), "rewards/rejected":cb.mean(),
+                      "rewards/accuracies":(ca>cb).float().mean(), "rewards/margins":(ca-cb).mean(),
+                      "logps/chosen":chosen.detach().mean(), "logps/rejected":rejected.detach().mean()}
+            totals = torch.stack([v.reshape(()) for v in values.values()]).cpu().numpy().reshape(-1)
+            numbers = _averages(_rows(jt,x,labels).cpu().numpy())
+            numbers.update(zip(values,map(float,totals),strict=True))
+            metrics = owner._metrics["train"]
+            for k,v in numbers.items():
+                metrics[k].append(v)
+            owner._total_train_tokens += inputs["attention_mask"].sum().item()
+            metrics["num_tokens"] = [owner._total_train_tokens]
+        stats["calls"] += 1
+        _count("paired_statistics")
+        return (loss,outputs) if return_outputs else loss
+    return run
+
+
+@contextmanager
+def paired_statistics(trainer):
+    """Opt in for finite FP32 scores, binary masks and valid vocabulary ids."""
+    import torch
+    import jittor as jt
+    from jittor.compat.torch.publication import namespace_owner
+    from trl.trainer import dpo_trainer
+    from ._cuda import TARGETS
+    original = trainer._compute_loss
+    src = Path(dpo_trainer.__file__).resolve()
+    if (namespace_owner(torch) is not jt or type(trainer) is not dpo_trainer.DPOTrainer
+            or trainer.accelerator.device.type != "cuda"
+            or sha256(src.read_bytes()).hexdigest() != TARGETS[dpo_trainer.__name__]
+            or "_truncate_inputs" in vars(trainer)
+            or Path(original.__code__.co_filename).resolve() != src
+            or Path(trainer._truncate_inputs.__code__.co_filename).resolve() != src):
+        raise ValueError("Expected an unmodified CUDA DPO trainer")
+    stats = dict(calls=0,fallback=0)
+    with _override(trainer,"_compute_loss",_make(trainer,original,stats,torch,jt)):
+        yield stats

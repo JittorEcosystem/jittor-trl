@@ -105,3 +105,5 @@ Exit the scope before replacing parameters, changing topology or resizing embedd
 The DPO compatibility baseline evaluates upstream entropy in bounded tiles for large detached FP32 logits.
 
 The compatibility baseline selects large contiguous differentiable FP32 scores using row offsets after validating token indices against the vocabulary.
+
+The optional `jittor_trl_cuda.paired.paired_statistics(trainer)` context targets single-process CUDA DPO with finite FP32 logits, valid token ids, binary masks, precomputed references and a single reverse-KL sigmoid loss. Use first-order training and chosen-first paired batches. Other loss types retain the original path.
