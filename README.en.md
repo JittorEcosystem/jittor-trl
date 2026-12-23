@@ -124,4 +124,4 @@ In an independent baseline process, enable_score_compatibility(task="nash_md") s
 
 Wrap Online DPO training in jittor_trl_cuda.paired.online_pair_slices(trainer) in either process. Only the pinned training step uses slices for two equal groups of one-dimensional CUDA FP32 scores. Other inputs retain split. Global torch functions are unchanged.
 
-jittor_trl_cuda.online_memory exposes two optional scopes for pinned trainers. ppo_response_views isolates the answer slice before in-place temperature scaling. independent_reference disables automatic replay only while scoring a separate Online DPO reference without gradients and restores the previous setting.
+jittor_trl_cuda.online_memory exposes two optional scopes for pinned trainers. ppo_response_views uses out-of-place temperature scaling on the answer slice. independent_reference disables automatic replay only while scoring a separate Online DPO reference without gradients and restores the previous setting.

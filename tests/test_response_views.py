@@ -6,7 +6,7 @@ from jittor_trl_cuda.online_memory import _compact_forward
 
 class Values(np.ndarray):
     def clone(self):
-        return self.copy()
+        raise AssertionError("Do not clone before in-place scaling")
 
 
 @pytest.mark.parametrize("shape", [(1, 7, 13), (3, 9, 5), (5, 17, 23)])
@@ -16,7 +16,7 @@ def test_temperature_is_local(shape, paired):
     initial = x.copy()
     v = object()
     policy = SimpleNamespace(logits=x)
-    counts = dict(copies=0)
+    counts = dict(scaled=0)
     def forward():
         return (policy, v) if paired else policy
     out = _compact_forward(forward, counts)()
@@ -27,4 +27,4 @@ def test_temperature_is_local(shape, paired):
     answer /= 1.25
     np.testing.assert_array_equal(x, initial)
     np.testing.assert_array_equal(answer, initial[:, 2:-1]/1.25)
-    assert counts == dict(copies=1)
+    assert counts == dict(scaled=1)

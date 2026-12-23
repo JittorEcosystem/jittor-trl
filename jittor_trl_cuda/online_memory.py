@@ -24,6 +24,17 @@ def _verify(owner, module, expected, name, digest):
     return method
 
 
+class _TemperatureSlice:
+    """Only used by the two slice-then-divide expressions in pinned PPO."""
+    def __init__(self, piece, counts):
+        self.piece = piece
+        self.counts = counts
+
+    def __itruediv__(self, temperature):
+        self.counts["scaled"] += 1
+        return self.piece / temperature
+
+
 class _Response:
     def __init__(self, logits, counts):
         self.logits = logits
@@ -31,8 +42,7 @@ class _Response:
 
     def __getitem__(self, index):
         piece = self.logits[index]
-        self.counts["copies"] += 1
-        return piece.clone()
+        return _TemperatureSlice(piece, self.counts)
 
 
 def _compact_forward(forward, counts):
@@ -51,7 +61,7 @@ def _compact_forward(forward, counts):
 
 @contextmanager
 def ppo_response_views(trainer):
-    """Keep PPO in-place temperature scaling local to a fresh answer slice."""
+    """Evaluate PPO temperature scaling out of place on the answer slice."""
     from trl.experimental.ppo import ppo_trainer as module
     train = _verify(trainer, module, module.PPOTrainer, "train",
                     "6564892eb4422586ece3a000d83177f5ae39309e950d6258a70386174f269738")
@@ -60,7 +70,7 @@ def ppo_response_views(trainer):
     if (forward.__globals__ is not vars(module)
             or Path(forward.__code__.co_filename).resolve() != Path(module.__file__).resolve()):
         raise ValueError("Unexpected PPO forward")
-    counts = {"copies": 0}
+    counts = {"scaled": 0}
 
     @wraps(train)
     def call():

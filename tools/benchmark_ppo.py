@@ -251,7 +251,12 @@ def main():
             if i<observed:
                 assert all(p.grad is None for p in actor.parameters() if p is not selected)
                 assert all(p.grad is None for p in reference.parameters())
-                save(f'{i}_gradient',flat(v.grad for v in parameters.values()))
+                gradient=flat(v.grad for v in parameters.values())
+                save(f'{i}_gradient',gradient)
+                if jt and opts.nonfla and i==0:
+                    baseline=out.parent/"native"/"0_gradient.npy"
+                    if baseline.is_file():
+                        np.testing.assert_allclose(gradient,np.load(baseline),atol=1e-5,rtol=1e-4,equal_nan=False)
             if len(losses)==1:
                 grad=np.concatenate([v.grad.detach().cpu().numpy().ravel() for v in parameters.values()])
                 assert np.isfinite(grad).all() and np.any(grad)
@@ -339,7 +344,7 @@ def main():
                 coverage["response_views"]=stack.enter_context(ppo_response_views(trainer))
             trainer.train()
             if jt and opts.nonfla:
-                assert coverage["response_views"]["copies"]==30
+                assert coverage["response_views"]["scaled"]==30
         for net, modules in snapshots:
             if tuple(map(id, modules)) != tuple(map(id, net.modules())):
                 raise RuntimeError("Module graph changed during fixed PPO rollout")
