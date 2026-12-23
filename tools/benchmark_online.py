@@ -356,6 +356,9 @@ def main():
                     coverage["reference_memory"] = stack.enter_context(independent_reference(trainer))
                     from jittor_trl_cuda.paired import online_pair_slices
                     coverage["pair_slices"] = stack.enter_context(online_pair_slices(trainer))
+                if jt and opts.nonfla and task in ("nash_md", "xpo"):
+                    from jittor_trl_cuda.online_memory import compact_completion_scores
+                    coverage["compact_scores"] = stack.enter_context(compact_completion_scores(trainer))
                 if opts.public_prefix:
                     from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
                     stats=stack.enter_context(installed_prefix(
@@ -416,6 +419,8 @@ def main():
                 if added_expert_setter:
                     del mixture.set_experts_implementation
 
+        if jt and opts.nonfla and task in ("xpo","nash_md"):
+            assert coverage["compact_scores"] == dict(compact=trainer.state.global_step * (4 if task=="xpo" else 2), fallback=0)
         if jt and opts.nonfla and task in ("xpo","nash_md") and not opts.cuda_extension:
             counts = coverage["public_calls"]
             assert counts.get("vector_logp") == trainer.state.global_step * (4 if task == "xpo" else 2), counts

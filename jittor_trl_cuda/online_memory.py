@@ -108,3 +108,50 @@ def independent_reference(trainer):
 
     with _override(trainer, "_forward", forward):
         yield counts
+
+
+def _compact_score(score, torch, counts):
+    @wraps(score)
+    def call(logits, index):
+        if (logits.ndim != 3 or logits.device.type != "cuda" or logits.dtype != torch.float32
+                or index.shape != logits.shape[:-1] or not logits.numel()):
+            counts["fallback"] += 1
+            return score(logits, index)
+        result = score(logits.clone(), index)
+        result.sync()
+        counts["compact"] += 1
+        return result
+    return call
+
+
+@contextmanager
+def compact_completion_scores(trainer):
+    """Materialize completion scores before the next full forward in XPO or Nash-MD."""
+    import torch
+    import jittor as jt
+    from ._cuda import TARGETS
+    if type(trainer).__module__ == "trl.experimental.xpo.xpo_trainer":
+        from trl.experimental.xpo import xpo_trainer as module
+        cls = module.XPOTrainer
+    else:
+        from trl.experimental.nash_md import nash_md_trainer as module
+        cls = module.NashMDTrainer
+    original = _verify(trainer, module, cls, "_compute_logprobs", TARGETS[module.__name__])
+    fn = original.__func__
+    score = module.selective_log_softmax
+    if not (getattr(score, "_jittor_trl_vector", False) or getattr(score, "_jittor_trl_cuda", False)):
+        raise ValueError("Expected registered online scoring")
+    counts = dict(compact=0, fallback=0)
+
+    @wraps(original)
+    def run(*a, **kw):
+        if module.selective_log_softmax is not score:
+            raise RuntimeError("Online scoring changed during scope")
+        scope = dict(fn.__globals__, selective_log_softmax=_compact_score(score, torch, counts))
+        pair = FunctionType(fn.__code__, scope, fn.__name__, fn.__defaults__, fn.__closure__)
+        pair.__kwdefaults__ = fn.__kwdefaults__
+        with jt.flag_scope(auto_graph_replay=0):
+            return pair(trainer, *a, **kw)
+
+    with _override(trainer, "_compute_logprobs", run):
+        yield counts
