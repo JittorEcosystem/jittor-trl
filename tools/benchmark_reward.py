@@ -55,7 +55,11 @@ def main():
                    help="Keep the original projections and normalization for a control run")
     p.add_argument("--flat-expansions", action="store_true")
     p.add_argument("--trajectory-delta", action="store_true")
+    p.add_argument("--nonfla", action="store_true")
+    p.add_argument("--cuda-extension", action="store_true")
     a = p.parse_args()
+    if a.nonfla and (a.trajectory_delta or a.flat_expansions):
+        p.error("Private options disabled for isolated comparison")
     if a.flat_expansions and (a.backend != "jittor" or a.plain_projections):
         p.error("Select only one Jittor projection strategy")
     if a.plain_projections and a.backend != "jittor":
@@ -66,6 +70,8 @@ def main():
     a.repo = Path(__file__).resolve().parents[1]
     a.warmup, a.iterations = 5, 10
     observed = 15 if a.trajectory else 3
+    if a.cuda_extension and a.backend != "jittor":
+        raise ValueError("CUDA adapter requires Jittor")
     if not __debug__:
         raise RuntimeError("Validation requires assertions")
     import torch
@@ -87,6 +93,9 @@ def main():
         import jittor_trl
         from jittor.compat.module_patcher import install_module_patches
         jittor_trl.arm()
+        if a.cuda_extension:
+            from jittor_trl_cuda import enable
+            enable()
         assert install_module_patches(expected_entry_points=('jittor_trl', 'jittor_transformers')).ok
         assert issubclass(torch.Tensor, jt.Var)
     from transformers import AutoConfig, AutoTokenizer, TrainerCallback
@@ -283,7 +292,9 @@ def main():
             if i<observed:save(f'{i}_loss',physical(output[0] if isinstance(output,tuple) else output).reshape(()))
             return output
         trainer.compute_loss=record
-        if a.trajectory_delta:
+        if a.nonfla:
+            from nonfla_guard import original_delta
+        elif a.trajectory_delta:
             if not jt or config.model_type != "qwen3_5":
                 raise ValueError("Expected Jittor and a supported DeltaNet operator")
             from qwen_trajectory_delta import short_delta
@@ -295,14 +306,14 @@ def main():
             from flat_expansions import flat_expansions
             body = flat_expansions(backbone.language_model if hasattr(backbone, "language_model")
                                    else backbone.text_model, torch, jt)
-        elif jt and not a.plain_projections:
+        elif jt and not a.nonfla and not a.plain_projections:
             from frozen_norms import frozen_norms
             body = frozen_norms(backbone, torch, jt)
         assert set(head) == ({"weight", "bias"} if prm else {"weight"})
         with (
-            fixed_training(trainer, model, trainer.optimizer, tuple(head.values())) if jt else nullcontext(),
+            fixed_training(trainer, model, trainer.optimizer, tuple(head.values())) if jt and not a.nonfla else nullcontext(),
             body if jt else nullcontext() as projection_hits,
-            short_delta(model) if jt and config.model_type == 'qwen3_5' else nullcontext() as coverage,
+            original_delta(model) if a.nonfla else short_delta(model) if jt and config.model_type == 'qwen3_5' else nullcontext() as coverage,
         ):
             outcome = trainer.train()
         sync()
@@ -315,7 +326,7 @@ def main():
         assert len(times) == a.iterations
         after = jt.core.backend_fallback_count() if jt else None
         assert fallback == after and (jt is None or after == 0)
-        result = dict(trajectory_delta=a.trajectory_delta, flat_expansions=a.flat_expansions, projection_hits=projection_hits, plain_projections=a.plain_projections, status='trajectory_only' if a.trajectory else 'screening_completed', backend=a.backend, task=a.task,
+        result = dict(nonfla=a.nonfla,cuda_extension=a.cuda_extension,lr=.00002,trajectory_delta=a.trajectory_delta, flat_expansions=a.flat_expansions, projection_hits=projection_hits, plain_projections=a.plain_projections, status='trajectory_only' if a.trajectory else 'screening_completed', backend=a.backend, task=a.task,
             checkpoint=a.checkpoint, model_type=config.model_type, inputs=dict(row=row,batches=history),delta=coverage, dtype='float32',
             scope='PRM800K train, 30 solutions, 15 steps, SGD lr=2e-5, batch 2 x 256, frozen backbone no_grad, only classification head trainable, no LoRA' if prm else 'UltraFeedback train_prefs, 30 preferences, 15 steps, SGD lr=2e-5, batch 2 x 2 x 256, frozen backbone no_grad, only classification head trainable, no LoRA',
             warmup=a.warmup, iterations=a.iterations, step_seconds=times,

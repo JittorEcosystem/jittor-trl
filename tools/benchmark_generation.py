@@ -15,7 +15,13 @@ def main(recurrence=None):
     parser.add_argument("--decode-norm", action="store_true")
     parser.add_argument("--static-generation", action="store_true")
     parser.add_argument("--short-delta", action="store_true")
+    parser.add_argument("--nonfla", action="store_true")
+    parser.add_argument("--cuda-extension", action="store_true")
     opts = parser.parse_args()
+    if opts.nonfla and any((opts.grouped_decode,opts.decode_norm,opts.static_generation,opts.short_delta,recurrence)):
+        parser.error("Private options disabled for isolated comparison")
+    if opts.cuda_extension and opts.backend != "jittor":
+        raise ValueError("CUDA adapter requires Jittor")
     if not __debug__:
         raise RuntimeError("Validation requires assertions")
     out, task, backend = opts.output, opts.task, opts.backend
@@ -39,6 +45,9 @@ def main(recurrence=None):
         import jittor as jt,jittor_trl
         from jittor.compat.module_patcher import install_module_patches
         jittor_trl.arm()
+        if opts.cuda_extension:
+            from jittor_trl_cuda import enable
+            enable()
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
         assert issubclass(torch.Tensor,jt.Var)
     else:
@@ -100,6 +109,9 @@ def main(recurrence=None):
         answers=[]
         coverage = normcalls = grouped_hits = None
         with torch.no_grad(), ExitStack() as stack:
+            if opts.nonfla:
+                from nonfla_guard import original_delta
+                coverage=stack.enter_context(original_delta(model))
             if jt and opts.grouped_decode:
                 from grouped_decode import grouped_decode
                 grouped_hits = stack.enter_context(grouped_decode(model, torch))
@@ -151,7 +163,7 @@ def main(recurrence=None):
                 del output,encoded,batch
         if jt and opts.static_generation:
             assert tuple(map(id,modules))==tuple(map(id,model.modules()))
-        if coverage is not None:
+        if coverage is not None and not opts.nonfla:
             assert coverage["used"]>0
         assert len(answers)==len(tokens)==15
         assert all(len(c)>1 for c in profile[1:4])
@@ -167,7 +179,7 @@ def main(recurrence=None):
             median_step_seconds=statistics.median(measured),step_seconds=measured,
             stages_s=times[5:],profile_forward_ms=profile[1:4],
             peak_allocated_bytes=int(torch.cuda.max_memory_allocated()),fallback_before=before,fallback_after=after,
-            grouped_hits=grouped_hits,delta=coverage,norm_calls=normcalls,static_generation=opts.static_generation,l4_accepted=False)
+            nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,grouped_hits=grouped_hits,delta=coverage,norm_calls=normcalls,static_generation=opts.static_generation,l4_accepted=False)
         (out/'result.json').write_text(json.dumps(info,indent=2))
 
 

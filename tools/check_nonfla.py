@@ -42,7 +42,10 @@ def compare(folder):
             require(a.shape == b.shape and a.dtype == b.dtype, name)
             failures[name] = int(np.count_nonzero(~np.isclose(b,a,atol=1e-5,rtol=1e-4) | ~np.isfinite(a)))
         summaries = sorted(dirs[0].glob("*_logits.json"))
-        require(len(summaries) >= 3 or row["task"] in ("grpo", "gspo"), "missing logits")
+        if row["task"] in ("reward","prm"):
+            require(all(f"{i}_logits.npy" in files for i in range(3)), "missing scores")
+        elif row["task"] not in ("grpo","gspo"):
+            require(len(summaries) >= 3, "missing logits")
         for path in summaries:
             ref = json.loads(path.read_text())
             result = json.loads((d/path.name).read_text())
