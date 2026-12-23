@@ -14,11 +14,14 @@ def sample(root):
                    fallback_before=0, fallback_after=0, warmup=5, step_seconds=[3-i]*10,
                    peak_allocated_bytes=10, training_loss=.5)
         (d/"result.json").write_text(json.dumps(row))
-        for key in ("initial", "final"):
+        (d/"state.json").write_text('{"weight":"abc"}')
+        for key in ("initial", "final", "first_grad"):
             np.save(d/(key+".npy"), np.ones(2))
         for step in range(3):
+            for key in ("gradient","momentum","updated","pre","lr","loss"):
+                np.save(d/f"{step}_{key}.npy", np.ones(2))
             (d/f"{step}_logits.json").write_text(json.dumps(
-                dict(shape=[1,1,2],sha256="x", reference="x",outside=0)))
+                dict(shape=[1,1,2],sha256="x", reference="x",outside=0,atol=1e-5,rtol=1e-4,max_abs=0)))
 
 
 @pytest.mark.parametrize("field,value", [
@@ -55,3 +58,36 @@ def test_public_counters_scoped():
     _count("ignored")
     assert outer == {"logp": 2}
     assert inner == {"entropy": 1}
+
+
+@pytest.mark.parametrize("name", ["first_grad.npy","1_gradient.npy","0_momentum.npy","2_updated.npy"])
+def test_missing_everywhere(tmp_path, name):
+    sample(tmp_path)
+    for arm in tmp_path.iterdir():
+        (arm/name).unlink()
+    with pytest.raises(ValueError):
+        compare(tmp_path)
+
+
+def test_unattributed_and_contaminated(tmp_path):
+    sample(tmp_path)
+    assert not compare(tmp_path)["attribution_ready"]
+    for arm in ("jittor","base"):
+        p = tmp_path/arm/"result.json"
+        row = json.loads(p.read_text())
+        row["delta"]["public_calls"] = {"selected": 8}
+        p.write_text(json.dumps(row))
+        if arm == "jittor":
+            assert compare(tmp_path)["attribution_ready"]
+    with pytest.raises(ValueError):
+        compare(tmp_path)
+
+
+def test_no_relaxed_tolerance(tmp_path):
+    sample(tmp_path)
+    p = tmp_path/"jittor"/"0_logits.json"
+    row = json.loads(p.read_text())
+    row["atol"] = .1
+    p.write_text(json.dumps(row))
+    with pytest.raises(ValueError):
+        compare(tmp_path)

@@ -15,6 +15,16 @@ def compare(folder):
     rows = [json.loads((d / "result.json").read_text()) for d in dirs]
     native = rows[0]
     times = []
+    hits = []
+    files = {p.name for p in dirs[0].glob("*.npy")}
+    require({"initial.npy", "final.npy", "first_grad.npy"} <= files, "missing checkpoints")
+    summary_names = {p.name for p in dirs[0].glob("*_logits.json")}
+    if native["task"] in ("sft", "dpo", "mpo", "cpo", "orpo", "kto", "bco"):
+        require((dirs[0]/"state.json").is_file(), "missing model fingerprint")
+        for step in range(3):
+            require(all(f"{step}_{key}.npy" in files for key in
+                        ("gradient","momentum","updated","pre","lr","loss")), "missing trajectory")
+
     diffs = {}
     for idx, (d, row) in enumerate(zip(dirs, rows)):
         require(row["nonfla"] and row["cuda_extension"] == (idx == 2), "invalid arm")
@@ -22,6 +32,17 @@ def compare(folder):
         for key in ("task", "checkpoint", "inputs", "dtype", "hardware", "lr"):
             require(row[key] == native[key], key)
         require(row["delta"]["used"] == 0, "forbidden path")
+        counts = row["delta"].get("public_calls")
+        if counts is not None:
+            require(isinstance(counts, dict) and all(type(v) is int and v > 0 for v in counts.values()), "call counts")
+            require(idx == 2 or not counts, "public operation outside C")
+        hits.append(counts)
+        require(row["dtype"] == "float32", "unexpected precision")
+        require(row.get("scope") == native.get("scope"), "scope mismatch")
+        require({p.name for p in d.glob("*_logits.json")} == summary_names, "logits inventory")
+        if (dirs[0]/"state.json").exists():
+            require((d/"state.json").is_file() and (d/"state.json").read_bytes() == (dirs[0]/"state.json").read_bytes(),
+                    "model fingerprint")
         if "qwen" in row["checkpoint"].lower():
             require(row["delta"]["original"] > 0, "no original call")
         if idx:
@@ -32,8 +53,6 @@ def compare(folder):
         require(row["peak_allocated_bytes"] > 0, "peak")
         if not idx:
             continue
-        files = {p.name for p in dirs[0].glob("*.npy")}
-        require({"initial.npy", "final.npy"} <= files, "missing checkpoints")
         require(files == {p.name for p in d.glob("*.npy")}, "array inventory")
         failures = {}
         for name in sorted(files | {"training_loss"}):
@@ -50,11 +69,17 @@ def compare(folder):
             ref = json.loads(path.read_text())
             result = json.loads((d/path.name).read_text())
             require(result["reference"] == ref["sha256"] and result["shape"] == ref["shape"], "reference")
+            require((result["atol"], result["rtol"]) == (1e-5, 1e-4), "changed tolerances")
+            require(np.isfinite(result["max_abs"]) and result["max_abs"] >= 0, "invalid error")
+            require(type(result["outside"]) is int and 0 <= result["outside"] <= np.prod(ref["shape"]), "invalid count")
             failures[path.name] = result["outside"]
         diffs[d.name] = {k:v for k,v in failures.items() if v}
     return dict(task=native["task"], median_ms=[v*1000 for v in times], A_over_C=times[0]/times[2],
                 B_over_C=times[1]/times[2], peak_C_over_A=rows[2]["peak_allocated_bytes"]/native["peak_allocated_bytes"],
-                outside=diffs, screen_only=True)
+                outside=diffs, public_calls=hits, screen_only=True,
+                attribution_ready=bool(hits[2]) and not any(diffs.values()),
+                candidate_screen_pass=not diffs["jittor"] and times[0] > times[2] and
+                    rows[2]["peak_allocated_bytes"] <= 1.05*native["peak_allocated_bytes"])
 
 
 if __name__ == "__main__":
