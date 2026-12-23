@@ -209,3 +209,68 @@ def paired_statistics(trainer):
     stats = dict(calls=0,fallback=0)
     with _override(trainer,"_compute_loss",_make(trainer,original,stats,torch,jt)):
         yield stats
+
+
+class _ReferenceView:
+    """Read the live trainer, exposing only detached reference logits to TRL."""
+    def __init__(self, owner, reference, torch, stats):
+        self.owner = owner
+        self.reference = reference
+        self.torch = torch
+        self.stats = stats
+
+    def __getattr__(self, key):
+        return getattr(self.owner, key)
+
+    def ref_model(self, **kwargs):
+        from types import SimpleNamespace
+        if self.reference is not self.owner.ref_model or self.reference.training:
+            raise RuntimeError("Reference model changed during precomputation")
+        with self.torch.enable_grad():
+            logits = self.reference(**kwargs).logits.detach()
+        self.stats["calls"] += 1
+        _count("reference_mode")
+        return SimpleNamespace(logits=logits)
+
+
+def _reference_call(owner, original, torch, stats):
+    @wraps(original)
+    def compute(inputs):
+        ref = owner.ref_model
+        if (ref is None or ref is owner.model or ref.training or owner.accelerator.num_processes != 1
+                or owner.use_liger_kernel or not torch.is_grad_enabled()
+                or any(getattr(m, "_forward_pre_hooks", None) or getattr(m, "_forward_hooks", None)
+                       or getattr(m, "_backward_hooks", None) for m in ref.modules())):
+            stats["fallback"] += 1
+            return original(inputs)
+        view = _ReferenceView(owner, ref, torch, stats)
+        return original.__func__(view, inputs)
+    return compute
+
+
+@contextmanager
+def reference_mode(trainer, *, grad_independent=False):
+    """Opt in for fixed eval references with identical math in both grad modes.
+
+    Scope only over explicit compute_ref_log_probs calls before training. The
+    forward may transiently retain activations. No parameters or modes change.
+    """
+    import torch
+    import jittor as jt
+    from jittor.compat.torch.publication import namespace_owner
+    from trl.trainer import dpo_trainer
+    from ._cuda import TARGETS
+    if grad_independent is not True:
+        raise ValueError("Requires a grad-independent reference forward")
+    src = Path(dpo_trainer.__file__).resolve()
+    original = trainer.compute_ref_log_probs
+    if (namespace_owner(torch) is not jt or type(trainer) is not dpo_trainer.DPOTrainer
+            or trainer.accelerator.device.type != "cuda"
+            or sha256(src.read_bytes()).hexdigest() != TARGETS[dpo_trainer.__name__]
+            or "compute_ref_log_probs" in vars(trainer)
+            or getattr(original, "__self__", None) is not trainer
+            or Path(original.__code__.co_filename).resolve() != src):
+        raise ValueError("Expected an unmodified CUDA DPO trainer")
+    stats = dict(calls=0, fallback=0)
+    with _override(trainer, "compute_ref_log_probs", _reference_call(trainer, original, torch, stats)):
+        yield stats

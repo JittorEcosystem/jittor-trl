@@ -40,8 +40,11 @@ def main():
     parser.add_argument("--public-clear", action="store_true")
     parser.add_argument("--public-roster", action="store_true")
     parser.add_argument("--public-metrics",action="store_true")
+    parser.add_argument("--public-reference-mode", action="store_true")
     parser.add_argument("--public-paired", action="store_true")
     opts = parser.parse_args()
+    if opts.public_reference_mode and (not opts.cuda_extension or not opts.nonfla or opts.task not in ("dpo","mpo") or opts.public_blocks):
+        parser.error("Reference mode requires an isolated DPO/MPO candidate without frozen block overrides")
     if opts.public_paired and not (opts.cuda_extension and opts.nonfla and opts.task=="dpo"):
         parser.error("Paired statistics require the non-FLA DPO candidate")
     if opts.public_metrics and not (opts.nonfla and opts.cuda_extension and opts.task in ("bco","kto")):
@@ -381,7 +384,21 @@ def main():
               original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, roster=trainer if opts.public_roster else None) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage):
             reference_seconds = None
             if reference_run:
-                masks, reference_seconds = precompute(trainer, collate, fingerprint, out, jt)
+                context = nullcontext()
+                if opts.public_reference_mode:
+                    from jittor_trl_cuda.paired import reference_mode
+                    context = reference_mode(trainer, grad_independent=True)
+                sync(torch,jt)
+                torch.cuda.reset_peak_memory_stats()
+                with context as refs_mode:
+                    masks, reference_seconds = precompute(trainer, collate, fingerprint, out, jt)
+                sync(torch,jt)
+                reference_peak = int(torch.cuda.max_memory_allocated())
+                if opts.public_reference_mode:
+                    assert refs_mode == dict(calls=30, fallback=0), refs_mode
+                    coverage["reference_mode"] = refs_mode
+                (out/"reference_stage.json").write_text(json.dumps(dict(
+                    seconds=reference_seconds, peak_bytes=reference_peak, mode=refs_mode)))
             handles.extend([model.register_forward_hook(observe('logits')),
                             model.register_forward_pre_hook(capture,with_kwargs=True)])
             if unpaired:

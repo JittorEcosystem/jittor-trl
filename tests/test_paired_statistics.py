@@ -75,3 +75,66 @@ def test_predictor_alignment_and_score_backward(monkeypatch, batch, length):
     with pytest.raises(IndexError, match="outside vocabulary"):
         score(x, labels)
     assert len(calls) == 1
+
+
+def test_reference_mode_forwards_only_detached_logits():
+    from contextlib import contextmanager
+    from jittor_trl_cuda.paired import _reference_call
+    state = [True]
+    @contextmanager
+    def mode(on):
+        state.append(on)
+        try:
+            yield
+        finally:
+            state.pop()
+    torch = NS(is_grad_enabled=lambda: state[-1], enable_grad=lambda: mode(True))
+
+    class Ref:
+        training = False
+        def modules(self):
+            return (self,)
+        def __call__(self, **kwargs):
+            assert state[-1] and kwargs == {"input_ids": 4}
+            return NS(logits=NS(detach=lambda: "detached"))
+
+    class Owner:
+        model = object()
+        ref_model = Ref()
+        accelerator = NS(num_processes=1)
+        use_liger_kernel = False
+        def compute(self, inputs):
+            if isinstance(self, Owner):
+                return "fallback"
+            with mode(False):
+                result = self.ref_model(**inputs)
+                assert not state[-1]
+                return result.logits
+    owner = Owner()
+    stats = dict(calls=0,fallback=0)
+    run = _reference_call(owner, owner.compute, torch, stats)
+    assert run({"input_ids":4}) == "detached"
+    assert state==[True]
+    for obj, key, value in [(owner.ref_model, "training", True),
+                            (owner.accelerator, "num_processes", 2),
+                            (owner, "use_liger_kernel", True),
+                            (owner, "ref_model", owner.model),
+                            (owner, "ref_model", None)]:
+        old = getattr(obj,key)
+        setattr(obj,key,value)
+        assert run({}) == "fallback"
+        setattr(obj,key,old)
+    with mode(False):
+        assert run({}) == "fallback"
+    owner.ref_model._forward_hooks = {1:object()}
+    assert run({}) == "fallback"
+    assert stats == dict(calls=1,fallback=7)
+
+
+def test_reference_mode_changed_model_fails():
+    from jittor_trl_cuda.paired import _ReferenceView
+    owner = NS(ref_model=object())
+    view = _ReferenceView(owner,owner.ref_model,None,{})
+    owner.ref_model = None
+    with pytest.raises(RuntimeError,match="changed"):
+        view.ref_model(input_ids=1)
