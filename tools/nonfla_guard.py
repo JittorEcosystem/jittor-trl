@@ -68,7 +68,7 @@ def original_delta(model, *, count_public=True, blocks=False, norms=False, expan
                         model, expansions=expansions, readout=readout))
                 if norms or scaled or power:
                     formulas = ("offset",) * norms + ("scaled",) * scaled + ("power",) * power
-                    stats["norms"] = stack.enter_context(transformers_cuda.frozen_norms(model, formulas=formulas))
+                    stats["norms"] = stack.enter_context(transformers_cuda.frozen_norms(model, formulas=formulas, train_scale=bool(power)))
             if roster is not None and count_public:
                 if clear or roster.model is not model:
                     raise ValueError("Expected one stable trainer for this model")
