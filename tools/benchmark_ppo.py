@@ -17,7 +17,10 @@ def main():
     parser.add_argument("--cuda-extension", action="store_true")
     parser.add_argument("--public-blocks", action="store_true")
     parser.add_argument("--public-norms", action="store_true")
+    parser.add_argument("--public-critic",action="store_true")
     opts = parser.parse_args()
+    if opts.public_critic and not (opts.nonfla and opts.cuda_extension):
+        parser.error("Shared critic scoring requires the isolated candidate")
     if (opts.public_blocks or opts.public_norms) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.cuda_extension and opts.backend != "jittor":
@@ -312,6 +315,14 @@ def main():
                 if opts.trajectory_delta:
                     from qwen_trajectory_delta import short_delta
                     coverage = stack.enter_context(short_delta(actor, reference))
+            if opts.public_critic:
+                from jittor_trl_cuda.critic import critic_cache
+                # Both calls use the same deterministic frozen model, fixed FP32
+                # and no sampling inside the backbone. Heads still run separately.
+                if getattr(text.config,"attention_dropout",None) != 0 or actor.model is reference.model:
+                    raise RuntimeError("Unexpected stochastic or shared policy backbone")
+                reuse=stack.enter_context(critic_cache(reference.model,value.model,
+                    step=lambda:len(losses),state_token=lambda:(opts.task,config.seed,config.fp16,config.bf16)))
             trainer.train()
         for net, modules in snapshots:
             if tuple(map(id, modules)) != tuple(map(id, net.modules())):

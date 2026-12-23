@@ -61,3 +61,5 @@ from jittor_trl_cuda.padding import pad_tokens
 rows = unpair_batch(dataset)
 padded = pad_tokens(batch, torch=torch, padding_side="left", pad_to_multiple_of=8)
 ```
+
+PPO 可显式调用 `jittor_trl_cuda.critic.critic_cache(reference, critic, step=..., state_token=...)`。传入同一个确定性冻结主干和两个无参数函数，分别返回当前步骤和外部状态（含随机性及精度）。只允许在同一步内只读复用隐藏状态。两个输出头仍独立执行。无法保证确定性、版本跟踪或只读使用时请勿启用。

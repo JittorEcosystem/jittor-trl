@@ -61,3 +61,5 @@ from jittor_trl_cuda.padding import pad_tokens
 rows = unpair_batch(dataset)
 padded = pad_tokens(batch, torch=torch, padding_side="left", pad_to_multiple_of=8)
 ```
+
+For PPO, `jittor_trl_cuda.critic.critic_cache(reference, critic, step=..., state_token=...)` accepts one shared deterministic frozen backbone and two callables returning the current step and external state including randomness and precision. Only read-only hidden states can be reused within one step. Both heads still execute independently. Leave disabled if determinism, version tracking or read-only use cannot be guaranteed.

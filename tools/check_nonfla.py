@@ -62,6 +62,12 @@ def compare(folder):
                     else [np.load(p/name, allow_pickle=False, mmap_mode="r") for p in (dirs[0],d)])
             require(a.shape == b.shape and a.dtype == b.dtype, name)
             failures[name] = int(np.count_nonzero(~np.isclose(b,a,atol=1e-5,rtol=1e-4) | ~np.isfinite(a)))
+        if native["task"] == "ppo":
+            a,b = [np.asarray(r["losses"]) for r in (native,row)]
+            require(a.shape == b.shape == (15,), "incomplete PPO loss trace")
+            failures["losses"] = int(np.count_nonzero(~np.isclose(b,a,atol=1e-5,rtol=1e-4) | ~np.isfinite(a)))
+            if idx==2 and counts is not None:
+                require(row["critic_reuse"]["hits"] == counts.get("critic_reuse",0), "incorrect reuse count")
         summaries = sorted(dirs[0].glob("*_logits.json"))
         if row["task"] in ("reward","prm"):
             require(all(f"{i}_logits.npy" in files for i in range(3)), "missing scores")
