@@ -138,7 +138,8 @@ def _bounded_entropy(original, torch):
 
 
 def compatibility_patch(module, *, _replace=None):
-    if module.__name__ not in ("trl.trainer.grpo_trainer","trl.trainer.dpo_trainer","trl.trainer.rloo_trainer","trl.experimental.xpo.xpo_trainer"):
+    if module.__name__ not in ("trl.trainer.grpo_trainer","trl.trainer.dpo_trainer","trl.trainer.rloo_trainer","trl.experimental.xpo.xpo_trainer",
+                                "trl.experimental.nash_md.nash_md_trainer"):
         raise RuntimeError("Unexpected compatibility target")
     return patch(module, _replace=_replace, _compat=True)
 
@@ -211,7 +212,8 @@ def patch(module, *, _replace=None, _compat=False):
                 raise RuntimeError("Unexpected entropy owner")
             _replace(module, "entropy_from_logits", _bounded_entropy(base_entropy, torch), expected=base_entropy)
         _replace(module, "selective_log_softmax", _vector_score(
-            fn, torch, index_views=module.__name__ == "trl.experimental.xpo.xpo_trainer"
+            fn, torch, index_views=module.__name__ in (
+                "trl.experimental.xpo.xpo_trainer", "trl.experimental.nash_md.nash_md_trainer")
         ), expected=fn)
         return True
     plan = []

@@ -153,3 +153,13 @@ def test_xpo_scoring_stays_in_compatibility_process():
     ]:
         with pytest.raises(ValueError):
             check_roles(arm, task, counts)
+
+
+def test_nash_md_scores_one_completion_per_owner():
+    from tools.check_nonfla import check_roles
+    valid = dict(vector_logp=30, indexed_completion=15)
+    check_roles(1, "nash_md", valid)
+    for arm, counts in [(1, dict(valid, vector_logp=60)), (1, dict(valid, indexed_completion=16)),
+                        (2, valid), (0, valid), (1, dict(valid, logp=1))]:
+        with pytest.raises(ValueError):
+            check_roles(arm, "nash_md", counts)

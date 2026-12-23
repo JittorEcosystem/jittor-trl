@@ -116,3 +116,5 @@ KTO 在每步训练中还单独计算 KL 分数。满足上述同一模型与只
 独立 XPO 兼容基线可使用 `jittor_trl_cuda.enable_score_compatibility(task="xpo")`。对连续可导 FP32 回答切片，检查词元边界后用扁平索引取值，再减去逐行 logsumexp。保留完整前向与原始奖励计算。请与 `enable()` 分进程使用。
 
 蒸馏基准使用 shared_prefix(..., verify_pair=True)。不同所有者首次命中时独立执行，逐字节检查归一化前的隐藏状态。若不一致，本次作用域停止复用。首次验证含主机拷贝，不能替代对确定性与模式无关性的要求。
+
+Nash-MD 可在独立兼容进程使用 enable_score_compatibility(task="nash_md")，与 XPO 共用回答切片评分。每轮只对策略回答分别用当前模型与参考模型打分，保留原混合生成与损失。

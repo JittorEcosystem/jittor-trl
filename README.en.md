@@ -119,3 +119,5 @@ For single-process CUDA RLOO with zero beta and no reference model, `jittor_trl_
 For a separate XPO baseline, call `jittor_trl_cuda.enable_score_compatibility(task="xpo")`. Contiguous differentiable FP32 completion slices use bounds-checked flat indices and row-wise logsumexp. The full forward and reward calculation are unchanged. Run separately from `enable()`.
 
 The distillation benchmark uses shared_prefix(..., verify_pair=True). The first matching pair from distinct owners runs independently and compares pre-normalization activations byte for byte on the host. A mismatch disables reuse for the scope. Deterministic mode-independent computation remains required.
+
+In an independent baseline process, enable_score_compatibility(task="nash_md") shares XPO completion-view scoring. Nash-MD scores one policy completion under both models and retains mixture generation and the original loss.

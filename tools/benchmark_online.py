@@ -69,9 +69,9 @@ def main():
         if opts.cuda_extension:
             from jittor_trl_cuda import enable
             enable()
-        elif opts.nonfla and task == "xpo":
+        elif opts.nonfla and task in ("xpo","nash_md"):
             from jittor_trl_cuda import enable_score_compatibility
-            enable_score_compatibility(task="xpo")
+            enable_score_compatibility(task=task)
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
         assert issubclass(torch.Tensor,jt.Var)
     else:
@@ -411,9 +411,9 @@ def main():
                 if added_expert_setter:
                     del mixture.set_experts_implementation
 
-        if jt and opts.nonfla and task == "xpo" and not opts.cuda_extension:
+        if jt and opts.nonfla and task in ("xpo","nash_md") and not opts.cuda_extension:
             counts = coverage["public_calls"]
-            assert counts.get("vector_logp") == 60, counts
+            assert counts.get("vector_logp") == trainer.state.global_step * (4 if task == "xpo" else 2), counts
         assert trainer.state.global_step==15 and all(f'{step}/judged' in inputs for step in range(15))
         assert np.array_equal(initial,reference_weight.detach().cpu().numpy())
         final=selected.detach().cpu().numpy().copy()

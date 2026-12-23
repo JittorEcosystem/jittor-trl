@@ -36,10 +36,11 @@ def check_inventory(native,files,logs):
 def check_roles(idx,task,counts):
     plain_tasks=("rloo","grpo","gspo","openenv","nemo_gym","dpo","mpo")
     allowed={"vector_logp"} if idx==1 and task in plain_tasks else set()
-    if idx == 1 and task == "xpo" and counts:
+    if idx == 1 and task in ("xpo", "nash_md") and counts:
+        expected = 60 if task == "xpo" else 30
         allowed = {"vector_logp", "indexed_completion"}
-        require(counts.get("vector_logp") == 60 and 0 <= counts.get("indexed_completion", 0) <= 30,
-                "unexpected XPO compatibility calls")
+        require(counts.get("vector_logp") == expected and 0 <= counts.get("indexed_completion", 0) <= expected // 2,
+                "unexpected online compatibility calls")
     require(idx==2 or set(counts)<=allowed,"public operation outside C")
     require(idx!=2 or not {"vector_logp", "indexed_completion"}.intersection(counts),"baseline operation inside C")
 
