@@ -17,7 +17,7 @@ def record_logits(values, scratch, output, step, backend):
     elif backend == "jittor":
         ref = np.load(path, allow_pickle=False, mmap_mode="r")
         if ref.shape != values.shape or ref.dtype != values.dtype or not ref.flags.c_contiguous:
-            raise ValueError("Incompatible reference logits")
+            raise ValueError(f"Incompatible reference logits at {step}: {ref.shape}/{ref.dtype} vs {values.shape}/{values.dtype}")
         high, bad = 0., 0
         for index in range(0, values.size, 1048576):
             part = slice(index, index+1048576)
