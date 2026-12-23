@@ -68,7 +68,7 @@ For deterministic, mode-independent text backbones differing only in the last no
 
 For non-FLA comparisons run `--trajectory` separately for all three arms to record 15 steps. Group training also requires `--logit-scratch`. This mode only evaluates numerical agreement. Never use its timings for throughput.
 
-After enabling CUDA scores, assign the callable from `jittor_trl_cuda.metrics.packed_metrics(trainer)` to the individual BCO or KTO trainer’s `get_batch_loss_metrics`. It batches metric transfers by device and type for single-device decoder training with precomputed FP32 references, retaining trainer forward and loss methods. Other supported modes use the original method.
+After enabling CUDA scores, assign the callable from `jittor_trl_cuda.metrics.packed_metrics(trainer)` to the individual BCO or KTO trainer’s `get_batch_loss_metrics`. It batches metric transfers by device and type for single-device decoder training with precomputed FP32 references, retaining trainer losses. The original BCO decoder path slices outputs when each label group is contiguous. Interleaved groups, custom forwards and KTO use the trainer forward. Other supported modes use the original method.
 
 Shared prefix and critic scopes compare the local tensor registry with public parameter and buffer views before selecting single-pass validation. A missing or inconsistent registry retains recursive validation. Call counters distinguish both paths.
 

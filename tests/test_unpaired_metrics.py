@@ -54,3 +54,19 @@ def test_collect_once_with_nan_and_empty_class():
                     (tensor([]),tensor([]),tensor([])))
     assert result=={"kl":.25,"count/chosen":2.,"rewards/chosen_sum":3.,"logps/chosen_sum":3.,"logits/chosen_sum":9.}
     assert transfers==[4]
+
+
+@pytest.mark.parametrize("labels",[[True],[False],[True,True,False],[False,True,True,True]])
+def test_bco_slice_matches_indexing(labels):
+    from jittor_trl_cuda.metrics import _sliced_bco
+    x=np.arange(len(labels)*12).reshape(len(labels),3,4)
+    data=dict(label=labels,completion_input_ids=x,completion_attention_mask=1,completion_labels=x)
+    def score(logits,targets,average_log_prob,is_encoder_decoder):
+        assert not average_log_prob and not is_encoder_decoder and targets is x
+        return logits.sum((1,2))
+    model=lambda ids,attention_mask:NS(logits=ids*attention_mask)
+    parts=_indices(labels)
+    a,b,c,d=_sliced_bco(NS(get_batch_logps=score),model,data,parts)
+    for lp,y,mask in [(a,c,np.array(labels)),(b,d,~np.array(labels))]:
+        np.testing.assert_array_equal(y,x[mask])
+        np.testing.assert_array_equal(lp,x[mask].sum((1,2)))

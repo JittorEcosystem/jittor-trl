@@ -59,7 +59,20 @@ def _collect(torch,first,stat,chosen,rejected):
     return metrics
 
 
-def _make(trainer,torch,kto):
+def _sliced_bco(trainer,model,data,parts):
+    # Mirrors the pinned decoder-only forward. No change to the loss or scoring.
+    a,b=parts
+    logits=model(data["completion_input_ids"],
+                 attention_mask=data["completion_attention_mask"]).logits
+    logps=trainer.get_batch_logps(logits,data["completion_labels"],
+                                  average_log_prob=False,is_encoder_decoder=False)
+    if logps.shape[0]!=len(data["label"]):
+        raise ValueError("Expected one log probability per BCO example")
+    _count("bco_contiguous")
+    return logps[a],logps[b],logits[a],logits[b]
+
+
+def _make(trainer,torch,kto,forward=None):
     original=trainer.get_batch_loss_metrics
     name="kto_metrics" if kto else "bco_metrics"
 
@@ -70,7 +83,12 @@ def _make(trainer,torch,kto):
             return original(model,batch) if kto else original(model,batch,do_train=train)
         data={k:v.to(trainer.accelerator.device) if isinstance(v,torch.Tensor) else v
               for k,v in batch.items()}
-        output=trainer.forward(model,data)
+        if (not kto and forward is not None and "forward" not in vars(trainer)
+                and getattr(trainer.forward,"__func__",None) is forward
+                and all(isinstance(part,slice) for part in parts)):
+            output=_sliced_bco(trainer,model,data,parts)
+        else:
+            output=trainer.forward(model,data)
         pos,neg,pos_logits,neg_logits=output[:4]
         a,b=parts
         refs=data["reference_logps"]
@@ -112,4 +130,9 @@ def packed_metrics(trainer):
             or trainer.accelerator.device.type!="cuda"
             or not getattr(cls.get_batch_logps,"_jittor_trl_cuda",False)):
         raise ValueError("Expected a supported Jittor CUDA preference trainer")
-    return _make(trainer,torch,task==["kto"])
+    forward=getattr(cls,"forward",None)
+    if (not hasattr(forward,"__code__") or forward.__module__!=module.__name__
+            or Path(forward.__code__.co_filename).resolve()!=Path(module.__file__).resolve()
+            or forward.__qualname__!="BCOTrainer.forward"):
+        forward=None
+    return _make(trainer,torch,task==["kto"],forward)
