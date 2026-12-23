@@ -138,3 +138,58 @@ def test_reference_mode_changed_model_fails():
     owner.ref_model = None
     with pytest.raises(RuntimeError,match="changed"):
         view.ref_model(input_ids=1)
+
+
+@pytest.mark.parametrize("kl", [True, False])
+def test_shared_precompute(kl):
+    from contextlib import contextmanager
+    from jittor_trl_cuda.paired import _unpaired_call
+    state = [True]
+    @contextmanager
+    def mode(on):
+        state.append(on)
+        try:
+            yield
+        finally:
+            state.pop()
+    torch = NS(is_grad_enabled=lambda: state[-1], enable_grad=lambda: mode(True))
+
+    def observer():
+        pass
+
+    class Model:
+        _forward_hooks = {1: observer}
+        def modules(self):
+            return (self,)
+        def __call__(self, x, attention_mask):
+            assert state[-1] and attention_mask == 4
+            return NS(logits=NS(detach=lambda: x))
+
+    class Trainer:
+        model, ref_model = Model(), None
+        is_peft_model, ref_adapter_name = False, None
+        accelerator = NS(num_processes=1)
+        precompute_ref_log_probs = True
+        def compute(self, padded_batch):
+            if isinstance(self, Trainer):
+                return "fallback"
+            with mode(False):
+                out = [self.model(x, attention_mask=4).logits for x in padded_batch]
+                assert not state[-1]
+            return out
+    owner = Trainer()
+    stats = dict(calls=0, fallback=0)
+    run = _unpaired_call(owner, owner.compute, torch, stats, (observer,))
+    batch = [1, 2] if kl else [1]
+    assert run(padded_batch=batch) == batch and state == [True]
+    for key, value in (("ref_model", object()), ("ref_adapter_name", "ref"), ("is_peft_model", True),
+                       ("precompute_ref_log_probs", False), ("model", Model())):
+        old = getattr(owner, key)
+        setattr(owner, key, value)
+        assert run(batch) == "fallback"
+        setattr(owner, key, old)
+    with mode(False):
+        assert run(batch) == "fallback"
+    owner.model._forward_hooks = {2: object()}
+    assert run(batch) == "fallback"
+    assert stats == dict(calls=len(batch), fallback=7)

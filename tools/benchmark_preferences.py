@@ -43,8 +43,8 @@ def main():
     parser.add_argument("--public-reference-mode", action="store_true")
     parser.add_argument("--public-paired", action="store_true")
     opts = parser.parse_args()
-    if opts.public_reference_mode and (not opts.cuda_extension or not opts.nonfla or opts.task not in ("dpo","mpo") or opts.public_blocks):
-        parser.error("Reference mode requires an isolated DPO/MPO candidate without frozen block overrides")
+    if opts.public_reference_mode and (not opts.cuda_extension or not opts.nonfla or opts.task not in ("dpo","mpo","bco","kto") or opts.public_blocks):
+        parser.error("Reference mode requires an isolated preference candidate without frozen block overrides")
     if opts.public_paired and not (opts.cuda_extension and opts.nonfla and opts.task=="dpo"):
         parser.error("Paired statistics require the non-FLA DPO candidate")
     if opts.public_metrics and not (opts.nonfla and opts.cuda_extension and opts.task in ("bco","kto")):
@@ -399,13 +399,22 @@ def main():
                     coverage["reference_mode"] = refs_mode
                 (out/"reference_stage.json").write_text(json.dumps(dict(
                     seconds=reference_seconds, peak_bytes=reference_peak, mode=refs_mode)))
-            handles.extend([model.register_forward_hook(observe('logits')),
+            observer = observe('logits')
+            handles.extend([model.register_forward_hook(observer),
                             model.register_forward_pre_hook(capture,with_kwargs=True)])
             if unpaired:
                 import time
+                context = nullcontext()
+                if opts.public_reference_mode:
+                    from jittor_trl_cuda.paired import unpaired_reference_mode
+                    context = unpaired_reference_mode(trainer, grad_independent=True, observers=(capture, observer))
                 start = time.monotonic()
-                trainer.get_train_dataloader()
+                with context as refs_mode:
+                    trainer.get_train_dataloader()
                 reference_seconds = time.monotonic() - start
+                if opts.public_reference_mode:
+                    assert refs_mode == dict(calls=15*(2 if task=="kto" else 1), fallback=0), refs_mode
+                    coverage["unpaired_reference_mode"] = refs_mode
                 keys = ["reference_logps"]
                 if task == "kto":
                     keys.append("reference_KL_logps")

@@ -274,3 +274,84 @@ def reference_mode(trainer, *, grad_independent=False):
     stats = dict(calls=0, fallback=0)
     with _override(trainer, "compute_ref_log_probs", _reference_call(trainer, original, torch, stats)):
         yield stats
+
+
+class _UnpairedView:
+    """Keep the trainer's scoring and adapter context, changing only its model call."""
+    def __init__(self, owner, torch, stats):
+        self.owner = owner
+        self.network = owner.model
+        self.torch = torch
+        self.stats = stats
+
+    def __getattr__(self, key):
+        return getattr(self.owner, key)
+
+    def model(self, *args, **kwargs):
+        from types import SimpleNamespace
+        if self.network is not self.owner.model or self.owner.ref_model is not None:
+            raise RuntimeError("Reference model changed during precomputation")
+        with self.torch.enable_grad():
+            logits = self.network(*args, **kwargs).logits.detach()
+        self.stats["calls"] += 1
+        _count("unpaired_reference_mode")
+        return SimpleNamespace(logits=logits)
+
+
+def _unpaired_call(owner, original, torch, stats, observers):
+    model = owner.model
+
+    @wraps(original)
+    def compute(padded_batch):
+        if (owner.model is not model or owner.ref_model is not None
+                or owner.is_peft_model or owner.ref_adapter_name
+                or getattr(owner, "is_encoder_decoder", False)
+                or not owner.precompute_ref_log_probs or owner.accelerator.num_processes != 1
+                or getattr(owner, "is_deepspeed_enabled", False)
+                or getattr(owner, "is_fsdp_enabled", False)
+                or not torch.is_grad_enabled()
+                or any(any(getattr(m, name, None) for name in ("_backward_hooks", "_backward_pre_hooks",
+                                                                  "_input_backward_hooks", "_output_backward_hooks"))
+                       or any(not any(fn is allowed for allowed in observers)
+                              for attr in ("_forward_pre_hooks", "_forward_hooks")
+                              for fn in (getattr(m, attr, None) or {}).values())
+                       for m in model.modules())):
+            stats["fallback"] += 1
+            return original(padded_batch)
+        return original.__func__(_UnpairedView(owner, torch, stats), padded_batch)
+    return compute
+
+
+@contextmanager
+def unpaired_reference_mode(trainer, *, grad_independent=False, observers=()):
+    """Scope only the initial shared-model BCO/KTO reference precomputation.
+
+    The caller must verify grad-independent math including any explicitly
+    supplied, read-only observers. No optimizer or adapter changes in scope.
+    """
+    import torch
+    import jittor as jt
+    from jittor.compat.torch.publication import namespace_owner
+    from ._cuda import TARGETS
+    observers = tuple(observers)
+    if grad_independent is not True or not all(callable(f) for f in observers):
+        raise ValueError("Requires a grad-independent model and observers")
+    cls = type(trainer)
+    expected = {"trl.experimental.bco.bco_trainer": "BCOTrainer",
+                "trl.experimental.kto.kto_trainer": "KTOTrainer"}
+    if cls.__module__ not in expected:
+        raise ValueError("Expected a BCO or KTO trainer")
+    from importlib import import_module
+    module = import_module(cls.__module__)
+    source = Path(module.__file__).resolve()
+    method = "compute_reference_log_probs"
+    original = getattr(trainer, method)
+    if (namespace_owner(torch) is not jt or trainer.accelerator.device.type != "cuda"
+            or cls is not getattr(module, expected[cls.__module__])
+            or sha256(source.read_bytes()).hexdigest() != TARGETS[module.__name__]
+            or method in vars(trainer) or getattr(original, "__self__", None) is not trainer
+            or Path(original.__code__.co_filename).resolve() != source):
+        raise ValueError("Expected an unmodified CUDA reference method")
+    stats = dict(calls=0, fallback=0)
+    with _override(trainer, method, _unpaired_call(trainer, original, torch, stats, tuple(observers))):
+        yield stats

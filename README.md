@@ -106,3 +106,5 @@ DPO 兼容基线逐块执行上游的熵统计，按词表大小限制无梯度 
 单进程 CUDA DPO 可显式使用 `jittor_trl_cuda.paired.paired_statistics(trainer)`。仅支持有限 FP32 输出、合法词元、二值掩码、预计算参考分数及单一反向 KL sigmoid 损失的一阶训练。成对数据前半为选择项，后半为拒绝项。其他损失沿用原路径。
 
 实验选项 `jittor_trl_cuda.paired.reference_mode(trainer, grad_independent=True)` 仅用于单进程 CUDA DPO 训练前显式调用 `compute_ref_log_probs` 的作用域。调用者须确认独立的固定评估模型在两种梯度模式下数学语义一致，且允许临时保留前向激活。参考输出会立即分离。不可与冻结块模式覆盖同时使用。
+
+仅在单进程 CUDA BCO/KTO 首次用同一模型预计算参考分数时，可用 `jittor_trl_cuda.paired.unpaired_reference_mode(trainer, grad_independent=True)` 包住首次 `get_train_dataloader()`。须确认前向数学语义与梯度记录开关无关。可用 `observers` 显式声明同样满足该条件的只读前向钩子。逐次分离输出，可能暂时增加显存。独立参考模型、PEFT、分片及其他钩子走原路径。
