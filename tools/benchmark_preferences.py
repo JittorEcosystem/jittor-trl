@@ -30,7 +30,12 @@ def main():
     parser.add_argument("--kl-eager", action="store_true",
                         help="Skip whole-model replay discovery only for KTO's no-grad KL call")
     parser.add_argument("--ordered-scale", action="store_true")
+    parser.add_argument("--nonfla", action="store_true")
     opts = parser.parse_args()
+    if opts.nonfla and any((opts.ordered_scale, opts.batch_readout, opts.ordered_frozen,
+                            opts.trajectory_delta, opts.flat_expansions, opts.packed_kto,
+                            opts.packed_bco, opts.kl_eager)):
+        parser.error("Non-FLA comparison disallows private benchmark options")
     if opts.ordered_scale and (opts.backend!="jittor" or opts.ordered_frozen):
         parser.error("--ordered-scale requires Jittor without --ordered-frozen")
     if opts.kl_eager and not opts.packed_kto:
@@ -280,7 +285,9 @@ def main():
                 return loss, metrics
 
             trainer.get_batch_loss_metrics = track_metrics
-        if opts.trajectory_delta:
+        if opts.nonfla:
+            from nonfla_guard import original_delta
+        elif opts.trajectory_delta:
             if not jt or name != "qwen":
                 raise ValueError("Expected Jittor and a supported DeltaNet operator")
             from qwen_trajectory_delta import short_delta
@@ -303,7 +310,7 @@ def main():
             return run
 
         block_replay = jt.flags.auto_graph_replay if jt else None
-        entries = [(m, 'forward', block_forward(m)) for m in text.layers]
+        entries = [] if opts.nonfla else [(m, 'forward', block_forward(m)) for m in text.layers]
         if opts.kl_eager:
             kl = trainer._compute_kl_logps
 
@@ -333,13 +340,13 @@ def main():
         if opts.flat_expansions:
             from flat_expansions import flat_expansions
             projection_scope = flat_expansions(text, torch, jt)
-        elif jt and not opts.ordered_frozen:
+        elif jt and not opts.nonfla and not opts.ordered_frozen:
             projection_scope = frozen_norms(text, torch, jt)
-        with (preference_scores(trainer, torch, jt, task=task) if jt and not opts.cuda_extension and not reference_run and not unpaired and not sft else nullcontext(),
-              _temporary(entries) if jt else nullcontext(),
+        with (preference_scores(trainer, torch, jt, task=task) if jt and not opts.nonfla and not opts.cuda_extension and not reference_run and not unpaired and not sft else nullcontext(),
+              _temporary(entries) if jt and not opts.nonfla else nullcontext(),
               projection_scope as hits,
-              fixed_training(trainer, model, optimizer, selected) if jt else nullcontext(),
-              short_delta(model) if jt and name == "qwen" else nullcontext() as coverage):
+              fixed_training(trainer, model, optimizer, selected) if jt and not opts.nonfla else nullcontext(),
+              original_delta(model) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage):
             reference_seconds = None
             if reference_run:
                 masks, reference_seconds = precompute(trainer, collate, fingerprint, out, jt)
@@ -367,7 +374,7 @@ def main():
                 np.save(out/'metrics.npy', np.asarray(stats))
         if jt and name == "qwen":
             print("COVERAGE",coverage,flush=True)
-            assert coverage['used']>0
+            assert coverage['original' if opts.nonfla else 'used']>0
         assert len(history)==calls and all('input_ids' in h for h in history)
         final=selected.detach().cpu().numpy().copy()
         assert np.isfinite(final).all() and np.any(initial!=final)
@@ -385,7 +392,7 @@ def main():
         assert trainer.state.global_step==15
         (out/'placement.json').write_text(json.dumps(dict(checked=checked,changed=changed,job=os.environ['SLURM_JOB_ID'],workers=0)))
         timing=timer.result()
-        info=dict(status='trajectory_only' if opts.trajectory else 'screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
+        info=dict(nonfla=opts.nonfla,status='trajectory_only' if opts.trajectory else 'screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
             checkpoint=str(checkpoint),reference_seconds=reference_seconds,pair_batch=batch_size,scope='UltraFeedback 30 chosen responses 2x256 with prompt masked, final text norm, no LoRA' if sft else 'UltraFeedback 30 unpaired labeled completions 2x256 with precomputed reference, final text norm, no LoRA' if unpaired else 'UltraFeedback 30 pairs 2x256 accumulation 2 precomputed reference, final text norm, no LoRA' if reference_run else 'UltraFeedback train_prefs 30 pairs, two 2x256 microbatches per update, sequential, SGD momentum 0.9, final text norm, no LoRA' if accumulation == 2 else 'UltraFeedback train_prefs 30 pairs, 4x256, sequential, SGD momentum 0.9, final text norm, no LoRA',dtype='float32',
             hardware=torch.cuda.get_device_name(0),training_loss=float(result.training_loss),lr=.001,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],
