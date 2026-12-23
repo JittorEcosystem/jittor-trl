@@ -352,6 +352,8 @@ def main():
                     coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, roster=trainer if opts.public_roster else None))
                     coverage["auxiliary"] = stack.enter_context(original_delta(reference, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, roster=trainer if opts.public_roster else None))
                 if jt and opts.nonfla and task == "online_dpo":
+                    from jittor_trl_cuda.online_memory import independent_reference
+                    coverage["reference_memory"] = stack.enter_context(independent_reference(trainer))
                     from jittor_trl_cuda.paired import online_pair_slices
                     coverage["pair_slices"] = stack.enter_context(online_pair_slices(trainer))
                 if opts.public_prefix:
@@ -419,6 +421,7 @@ def main():
             assert counts.get("vector_logp") == trainer.state.global_step * (4 if task == "xpo" else 2), counts
         assert trainer.state.global_step==15 and all(f'{step}/judged' in inputs for step in range(15))
         if jt and opts.nonfla and task == "online_dpo":
+            assert coverage["reference_memory"]["no_replay"] == trainer.state.global_step
             assert coverage["pair_slices"] == dict(slices=2*trainer.state.global_step, fallback=0)
         assert np.array_equal(initial,reference_weight.detach().cpu().numpy())
         final=selected.detach().cpu().numpy().copy()

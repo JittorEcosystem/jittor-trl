@@ -123,3 +123,5 @@ The distillation benchmark uses shared_prefix(..., verify_pair=True). The first 
 In an independent baseline process, enable_score_compatibility(task="nash_md") shares XPO completion-view scoring. Nash-MD scores one policy completion under both models and retains mixture generation and the original loss.
 
 Wrap Online DPO training in jittor_trl_cuda.paired.online_pair_slices(trainer) in either process. Only the pinned training step uses slices for two equal groups of one-dimensional CUDA FP32 scores. Other inputs retain split. Global torch functions are unchanged.
+
+jittor_trl_cuda.online_memory exposes two optional scopes for pinned trainers. ppo_response_views isolates the answer slice before in-place temperature scaling. independent_reference disables automatic replay only while scoring a separate Online DPO reference without gradients and restores the previous setting.

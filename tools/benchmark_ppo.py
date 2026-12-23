@@ -334,7 +334,12 @@ def main():
                     raise RuntimeError("Unexpected stochastic or shared policy backbone")
                 reuse=stack.enter_context(critic_cache(reference.model,value.model,
                     step=lambda:len(losses),state_token=lambda:(opts.task,config.seed,config.fp16,config.bf16)))
+            if jt and opts.nonfla:
+                from jittor_trl_cuda.online_memory import ppo_response_views
+                coverage["response_views"]=stack.enter_context(ppo_response_views(trainer))
             trainer.train()
+            if jt and opts.nonfla:
+                assert coverage["response_views"]["copies"]==30
         for net, modules in snapshots:
             if tuple(map(id, modules)) != tuple(map(id, net.modules())):
                 raise RuntimeError("Module graph changed during fixed PPO rollout")
