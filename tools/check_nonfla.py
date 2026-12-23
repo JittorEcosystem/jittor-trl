@@ -96,6 +96,16 @@ def compare(folder):
                     else [np.load(p/name, allow_pickle=False, mmap_mode="r") for p in (dirs[0],d)])
             require(a.shape == b.shape and a.dtype == b.dtype, name)
             failures[name] = int(np.count_nonzero(~np.isclose(b,a,atol=1e-5,rtol=1e-4) | ~np.isfinite(a)))
+        if native["task"] in ("bco","kto"):
+            ref_metrics,got_metrics=[json.loads((p/"unpaired.json").read_text()) for p in (dirs[0],d)]
+            require(len(ref_metrics)==len(got_metrics)==15,"incomplete batch metrics")
+            for i,(ref,actual) in enumerate(zip(ref_metrics,got_metrics)):
+                require(set(ref)==set(actual) and bool(ref),"batch metric names")
+                for key,x in ref.items():
+                    y=actual[key]
+                    require(np.isfinite(x) and np.isfinite(y),"non-finite metric")
+                    if not np.isclose(y,x,atol=1e-5,rtol=1e-4):
+                        failures[f"{i}_metric_{key}"]=1
         if native["task"] == "ppo":
             a,b = [np.asarray(r["losses"]) for r in (native,row)]
             require(a.shape == b.shape == (15,), "incomplete PPO loss trace")

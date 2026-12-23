@@ -1,0 +1,56 @@
+from types import SimpleNamespace as NS
+import numpy as np
+import pytest
+from jittor_trl_cuda.metrics import _indices,_eligible,_collect
+
+
+@pytest.mark.parametrize("labels",[[True],[False],[True,False,False],[False,True,False,True,False]])
+def test_split(labels):
+    x=np.arange(len(labels))
+    a,b=_indices(labels)
+    np.testing.assert_array_equal(x[a],x[np.asarray(labels)])
+    np.testing.assert_array_equal(x[b],x[~np.asarray(labels)])
+
+
+@pytest.mark.parametrize("labels",[[],None,[True,1],["true"],[0,1],np.ones(2)])
+def test_reject_ambiguous_labels(labels):
+    assert _indices(labels) is None
+
+
+@pytest.mark.parametrize("kto",[False,True])
+def test_single_device_precomputed_only(kto):
+    model=object()
+    t=NS(model=model,accelerator=NS(num_processes=1),is_encoder_decoder=False,
+         aux_loss_enabled=False,args=NS(),calculate_KL=True)
+    ref=NS(shape=(3,),dtype="fp32",requires_grad=False)
+    batch=dict(label=[True,False,True],reference_logps=ref,reference_KL_logps=ref)
+    def allowed():
+        return _eligible(t,model,batch,kto,NS(Tensor=NS,float32="fp32"))
+    assert allowed() is not None
+    for obj,key,changed in [(t,"aux_loss_enabled",True),(t,"is_encoder_decoder",True),
+                            (t.accelerator,"num_processes",2),(ref,"shape",(2,)),
+                            (ref,"requires_grad",True),(ref,"dtype","half")]:
+        old=getattr(obj,key)
+        setattr(obj,key,changed)
+        assert allowed() is None
+        setattr(obj,key,old)
+    batch.pop("reference_logps")
+    assert allowed() is None
+
+
+def test_collect_once_with_nan_and_empty_class():
+    transfers=[]
+    class Value(np.ndarray):
+        device="cuda"
+        def detach(self):return self
+        def nansum(self):return np.asarray(np.nansum(np.asarray(self))).view(Value)
+        def cpu(self):
+            transfers.append(self.size)
+            return self
+        def numpy(self):return np.asarray(self)
+    def tensor(x):return np.asarray(x,dtype="f").view(Value)
+    api=NS(bfloat16="bf16",stack=lambda values:tensor(values))
+    result=_collect(api,"kl",tensor(.25),(tensor([1.,2.]),tensor([3.,np.nan]),tensor([[4.],[5.]])),
+                    (tensor([]),tensor([]),tensor([])))
+    assert result=={"kl":.25,"count/chosen":2.,"rewards/chosen_sum":3.,"logps/chosen_sum":3.,"logits/chosen_sum":9.}
+    assert transfers==[4]

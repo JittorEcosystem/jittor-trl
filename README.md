@@ -67,3 +67,5 @@ PPO 可显式调用 `jittor_trl_cuda.critic.critic_cache(reference, critic, step
 学生和教师仅在最后的归一化不同、主干共享同一组冻结参数和缓冲区时，可显式使用 `jittor_trl_cuda.prefix.shared_prefix`。传入两个主干、各自的末层归一化、步骤函数和外部状态函数。仅用于前缀计算确定且与训练模式无关的文本场景，每次命中重新执行末层归一化。启用生成缓存、图像输入或额外输出时不复用。
 
 非 FLA 对照使用独立的 `--trajectory` 记录 15 步。对照三组使用同一记录模式，分组训练还需指定 `--logit-scratch`。完整记录仅判数值，禁止用其耗时报告提速。
+
+在启用 CUDA 评分后，可将 `jittor_trl_cuda.metrics.packed_metrics(trainer)` 返回的函数赋给单个 BCO 或 KTO 训练器的 `get_batch_loss_metrics`。适用于单设备、已预计算 FP32 参考分数的解码器训练。保留训练器的前向和损失，按设备和类型合并统计值读取。其他受支持模式使用原方法。

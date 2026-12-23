@@ -36,7 +36,10 @@ def main():
     parser.add_argument("--public-expansions", action="store_true")
     parser.add_argument("--public-readout", action="store_true")
     parser.add_argument("--public-scaled", action="store_true")
+    parser.add_argument("--public-metrics",action="store_true")
     opts = parser.parse_args()
+    if opts.public_metrics and not (opts.nonfla and opts.cuda_extension and opts.task in ("bco","kto")):
+        parser.error("Public metrics require a non-FLA BCO/KTO candidate")
     if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.nonfla and any((opts.ordered_scale, opts.batch_readout, opts.ordered_frozen,
@@ -276,7 +279,10 @@ def main():
         trainer.compute_loss=recorded
         if unpaired:
             measurements = []
-            if opts.packed_kto:
+            if opts.public_metrics:
+                from jittor_trl_cuda.metrics import packed_metrics
+                get_metrics=packed_metrics(trainer)
+            elif opts.packed_kto:
                 from kto_metrics import checked_entry
                 get_metrics = checked_entry(trainer, torch, jt)[2]
             elif opts.packed_bco:

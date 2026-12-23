@@ -67,3 +67,5 @@ For PPO, `jittor_trl_cuda.critic.critic_cache(reference, critic, step=..., state
 For deterministic, mode-independent text backbones differing only in the last normalization, use `jittor_trl_cuda.prefix.shared_prefix` with two backbones, their final norms, a step reader and an external-state reader. Parameters and buffers before that norm must be shared and frozen. Each hit runs the appropriate final norm again. Generation caches, image inputs and extra outputs are excluded.
 
 For non-FLA comparisons run `--trajectory` separately for all three arms to record 15 steps. Group training also requires `--logit-scratch`. This mode only evaluates numerical agreement. Never use its timings for throughput.
+
+After enabling CUDA scores, assign the callable from `jittor_trl_cuda.metrics.packed_metrics(trainer)` to the individual BCO or KTO trainer’s `get_batch_loss_metrics`. It batches metric transfers by device and type for single-device decoder training with precomputed FP32 references, retaining trainer forward and loss methods. Other supported modes use the original method.
