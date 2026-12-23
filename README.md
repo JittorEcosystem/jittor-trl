@@ -112,3 +112,5 @@ DPO 兼容基线逐块执行上游的熵统计，按词表大小限制无梯度 
 KTO 在每步训练中还单独计算 KL 分数。满足上述同一模型与只读钩子约束时，可另用 `jittor_trl_cuda.paired.kto_kl_mode(trainer, grad_independent=True)` 包住训练。只在 KL 前向开启记录并立即分离输出，正常策略梯度路径保持不变。
 
 对单进程、无参考模型且 beta 为零的 CUDA RLOO，可在训练时使用 `jittor_trl_cuda.paired.rollout_score_mode(trainer, grad_independent=True)`。仅对训练中旧策略的打分前向启用梯度记录并分离输出，生成和当前策略的反向传播保持原路径。调用者须确认前向与显式传入的只读观察钩子不依赖梯度模式。
+
+独立 XPO 兼容基线可使用 `jittor_trl_cuda.enable_score_compatibility(task="xpo")`。对连续可导 FP32 回答切片，检查词元边界后用扁平索引取值，再减去逐行 logsumexp。保留完整前向与原始奖励计算。请与 `enable()` 分进程使用。

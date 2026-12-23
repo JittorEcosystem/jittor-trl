@@ -230,6 +230,17 @@ def test_reference_score_bounds(monkeypatch):
         invalid[0,1]=bad
         with pytest.raises(IndexError):
             fn(x,invalid)
+    short = x[:1, 2:4]
+    short.requires_grad = True
+    target = i[:1, 2:4]
+    indexed = _cuda._vector_score(lambda *_:None, torch, index_views=True)
+    np.testing.assert_array_equal(indexed(short, target), expected[:1, 2:4])
+    for bad in (-1,7):
+        invalid = target.copy()
+        invalid[0,0] = bad
+        with pytest.raises(IndexError):
+            indexed(short, invalid)
+    np.testing.assert_array_equal(indexed(x[:,::2],i[:,::2]),expected[:,::2])
     fn(x[:,::2],i[:,::2])
     assert not calls
 

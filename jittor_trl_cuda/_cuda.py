@@ -96,12 +96,16 @@ def _reference_score(logits, index, torch):
     return torch.cat(scores, dim=0).reshape(b,n)
 
 
-def _vector_score(original, torch):
+def _vector_score(original, torch, *, index_views=False):
     @wraps(original)
     def selected(logits, index):
         if logits.dtype != torch.float32 or not _eligible(logits, index, torch):
             return original(logits, index)
         _count_compat("vector_logp")
+        # A short completion may be a view of a full prompt-sized logits tensor.
+        if index_views and logits.requires_grad and logits.is_contiguous():
+            _count_compat("indexed_completion")
+            return _indexed_score(logits, index, torch)
         if logits.numel() > _REFERENCE_ELEMENTS and logits.is_contiguous():
             if logits.requires_grad:
                 return _indexed_score(logits, index, torch)
@@ -134,7 +138,7 @@ def _bounded_entropy(original, torch):
 
 
 def compatibility_patch(module, *, _replace=None):
-    if module.__name__ not in ("trl.trainer.grpo_trainer","trl.trainer.dpo_trainer","trl.trainer.rloo_trainer"):
+    if module.__name__ not in ("trl.trainer.grpo_trainer","trl.trainer.dpo_trainer","trl.trainer.rloo_trainer","trl.experimental.xpo.xpo_trainer"):
         raise RuntimeError("Unexpected compatibility target")
     return patch(module, _replace=_replace, _compat=True)
 
@@ -206,7 +210,9 @@ def patch(module, *, _replace=None, _compat=False):
             if base_entropy is not utils.entropy_from_logits:
                 raise RuntimeError("Unexpected entropy owner")
             _replace(module, "entropy_from_logits", _bounded_entropy(base_entropy, torch), expected=base_entropy)
-        _replace(module, "selective_log_softmax", _vector_score(fn, torch), expected=fn)
+        _replace(module, "selective_log_softmax", _vector_score(
+            fn, torch, index_views=module.__name__ == "trl.experimental.xpo.xpo_trainer"
+        ), expected=fn)
         return True
     plan = []
     for name in ("selective_log_softmax", "entropy_from_logits"):

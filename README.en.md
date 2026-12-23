@@ -115,3 +115,5 @@ For the initial shared-model CUDA BCO/KTO precomputation on one process, wrap th
 KTO also computes KL scores during training. Under the same shared-model and read-only observer constraints, wrap training separately in `jittor_trl_cuda.paired.kto_kl_mode(trainer, grad_independent=True)`. Only the KL forward enables recording and immediately detaches its output. The ordinary policy gradient path is unchanged.
 
 For single-process CUDA RLOO with zero beta and no reference model, `jittor_trl_cuda.paired.rollout_score_mode(trainer, grad_independent=True)` records and immediately detaches only the old-policy scoring forward during training. Generation and policy backpropagation are unchanged. Verify that model math and any explicitly supplied read-only observers are independent of gradient mode.
+
+For a separate XPO baseline, call `jittor_trl_cuda.enable_score_compatibility(task="xpo")`. Contiguous differentiable FP32 completion slices use bounds-checked flat indices and row-wise logsumexp. The full forward and reward calculation are unchanged. Run separately from `enable()`.
