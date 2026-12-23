@@ -68,3 +68,43 @@ def test_unsupported_and_exit(model):
     with pytest.raises(ValueError):
         with stable_gradient_clear(model,fixed_topology=True):
             pass
+
+
+def test_trainer_reuses_only_static_metadata(monkeypatch, model):
+    import hashlib
+    from jittor_trl_cuda.training import stable_trainer
+    class Mix:
+        def num_parameters(self, only_trainable=False, exclude_embeddings=False):
+            return sum(1 for p in self.items if not only_trainable or p.requires_grad)
+    class Trainer:
+        def _get_grad_norm(self, model, grad_norm=None):
+            return grad_norm
+    for p in model.items:
+        p.shape=(1,)
+    monkeypatch.setattr(Module,"num_parameters",Mix.num_parameters,raising=False)
+    t=Trainer()
+    t.model=model
+    t.accelerator=NS(num_processes=1,distributed_type=0,
+                     clip_grad_norm_=lambda ps,n:sum(p.grad or 0 for p in ps))
+    monkeypatch.setitem(sys.modules,"transformers",NS(trainer=NS(Trainer=Trainer,__file__=__file__)))
+    monkeypatch.setitem(sys.modules,"transformers.modeling_utils",NS(ModuleUtilsMixin=Mix))
+    monkeypatch.setitem(sys.modules,"accelerate.utils",NS(DistributedType=NS(NO=0)))
+    monkeypatch.setattr(hashlib,"sha256",lambda _:NS(hexdigest=lambda:"b757bdd2f1bc7cb91ea3200111057e30c3731d0ed1ec64266f1f2f078d8fca92"))
+    with stable_trainer(t,fixed_topology=True) as stats:
+        assert t._get_grad_norm(model)==9
+        assert t._get_grad_norm(model,17)==17
+        model.zero_grad()
+        assert t._get_grad_norm(model)==0
+        assert model.num_parameters(exclude_embeddings=True)==3
+        assert model.num_parameters(True,True)==2
+        model.items[0].requires_grad=True
+        assert model.num_parameters(True,True)==3
+        assert stats["grad_norm"]==2 and stats["parameter_count"]==1
+    assert "_get_grad_norm" not in vars(t) and "num_parameters" not in vars(model)
+    with pytest.raises(RuntimeError, match="shapes"):
+        with stable_trainer(t,fixed_topology=True):
+            model.items[0].shape=(2,)
+    t.accelerator.num_processes=2
+    with pytest.raises(ValueError):
+        with stable_trainer(t,fixed_topology=True):
+            pass

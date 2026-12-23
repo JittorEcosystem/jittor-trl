@@ -69,3 +69,75 @@ def stable_gradient_clear(model, *, fixed_topology=False, topology_version=None)
         if vars(model).get("zero_grad") is not clear:
             raise RuntimeError("Gradient method ownership changed")
         delattr(model, "zero_grad")
+
+
+@contextmanager
+def _override(owner, key, implementation):
+    if key in vars(owner):
+        raise ValueError("Instance method already owned")
+    setattr(owner, key, implementation)
+    try:
+        yield
+    finally:
+        if vars(owner).get(key) is not implementation:
+            raise RuntimeError("Method ownership changed")
+        delattr(owner, key)
+
+
+@contextmanager
+def stable_trainer(trainer, *, fixed_topology=False):
+    """Single-owner, unsharded TRL training with fixed parameter identities and shapes.
+
+    Call only after all adapters are attached. Gradient values, requires_grad,
+    token counts and learning rates remain live. Use the ordinary Trainer for
+    dynamic module trees, resizing or parameter replacement.
+    """
+    from contextlib import ExitStack
+    from hashlib import sha256
+    from pathlib import Path
+    from transformers import trainer as hf
+    from transformers.modeling_utils import ModuleUtilsMixin
+    from accelerate.utils import DistributedType
+
+    model = trainer.model
+    if (fixed_topology is not True or trainer.accelerator.num_processes != 1
+            or trainer.accelerator.distributed_type != DistributedType.NO
+            or getattr(trainer, "is_deepspeed_enabled", False)
+            or getattr(trainer, "is_fsdp_enabled", False)
+            or sha256(Path(hf.__file__).read_bytes()).hexdigest() !=
+               "b757bdd2f1bc7cb91ea3200111057e30c3731d0ed1ec64266f1f2f078d8fca92"):
+        raise ValueError("Expected a fixed, single-process Transformers 5.9.0 trainer")
+
+    with ExitStack() as stack:
+        stats = stack.enter_context(stable_gradient_clear(model, fixed_topology=True))
+        stats.update(grad_norm=0, parameter_count=0)
+        params = tuple(model.parameters())
+        shapes = tuple(tuple(p.shape) for p in params)
+        norm = trainer._get_grad_norm
+        if (getattr(norm, "__func__", None) is hf.Trainer._get_grad_norm
+                and "_get_grad_norm" not in vars(trainer)):
+            @wraps(norm)
+            def get_norm(model, grad_norm=None):
+                if (grad_norm is None and model is trainer.model and model is owner
+                        and trainer.accelerator.distributed_type == DistributedType.NO):
+                    grad_norm = trainer.accelerator.clip_grad_norm_(list(params),float("inf"))
+                    stats["grad_norm"] += 1
+                    _count("roster_grad_norm")
+                return norm(model, grad_norm)
+            owner = model
+            stack.enter_context(_override(trainer, "_get_grad_norm", get_norm))
+        count = getattr(model, "num_parameters", None)
+        if (getattr(count, "__func__", None) is ModuleUtilsMixin.num_parameters
+                and "num_parameters" not in vars(model) and not getattr(model,"is_loaded_in_4bit",False)):
+            size = count(exclude_embeddings=True)
+            @wraps(count)
+            def num_parameters(only_trainable=False, exclude_embeddings=False):
+                if only_trainable is False and exclude_embeddings is True:
+                    stats["parameter_count"] += 1
+                    _count("roster_parameter_count")
+                    return size
+                return count(only_trainable, exclude_embeddings)
+            stack.enter_context(_override(model, "num_parameters", num_parameters))
+        yield stats
+        if shapes != tuple(tuple(p.shape) for p in params):
+            raise RuntimeError("Parameter shapes changed in a fixed training scope")

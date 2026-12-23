@@ -26,6 +26,7 @@ def main():
     parser.add_argument("--public-scaled", action="store_true")
     parser.add_argument("--public-power", action="store_true")
     parser.add_argument("--public-clear", action="store_true")
+    parser.add_argument("--public-roster", action="store_true")
     parser.add_argument("--trajectory", action="store_true")
     parser.add_argument("--logit-scratch", type=Path)
     parser.add_argument("--public-short",action="store_true")
@@ -33,7 +34,7 @@ def main():
     if opts.trajectory and not opts.nonfla:
         parser.error("Full trajectories require isolated arms")
     observed = 15 if opts.trajectory else 3
-    if (opts.public_short or opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear) and not (opts.cuda_extension and opts.nonfla):
+    if (opts.public_short or opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear or opts.public_roster) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.cuda_extension and opts.backend != "jittor":
         parser.error("--cuda-extension requires Jittor")
@@ -173,7 +174,7 @@ def main():
             delta = None
             if opts.nonfla:
                 from nonfla_guard import original_delta
-                delta = scopes.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, short=opts.public_short))
+                delta = scopes.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, roster=trainer if opts.public_roster else None, short=opts.public_short))
                 if jt:
                     from trl.trainer import grpo_trainer
                     assert bool(getattr(grpo_trainer.selective_log_softmax, "_jittor_trl_vector", False)) == (not opts.cuda_extension)

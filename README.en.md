@@ -94,3 +94,10 @@ callback instead. A changed version disables reuse. Leave this off if neither
 contract holds. The exit audit detects violations and cannot undo training.
 
 The independent compatibility baseline bounds contiguous FP32 reference reductions without gradients to roughly 64 MiB of input per chunk, with at least one complete row. Differentiable scoring is unchanged.
+
+For an unsharded single-process TRL trainer with fixed parameter identities and shapes,
+`jittor_trl_cuda.training.stable_trainer(trainer, fixed_topology=True)` includes gradient
+clearing, reuses the parameter roster for gradient norms and caches the non-embedding
+parameter count. Gradients and token counts remain live. Precomputed clipping results,
+trainable-only counts and custom methods retain their original paths.
+Exit the scope before replacing parameters, changing topology or resizing embeddings.
