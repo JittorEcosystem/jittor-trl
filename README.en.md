@@ -137,3 +137,5 @@ jittor_trl_cuda.training.stable_module_walk(model, fixed_topology=True) caches t
 FP32 token selection uses grouped reduction for vocabulary widths of at least 8192 divisible by four. Direct indices address contiguous rows and reject -100. Shifted labels keep their ignore semantics. Low precision and log_softmax keep their previous implementation.
 
 For DPO with precomputed scores and a separate evaluation reference, pass ordered=True to both paired_statistics and reference_mode. Requires valid tokens, binary masks, no length discount and a grad-independent reference. Measure the extra vocabulary pass separately.
+
+KTO packed_metrics slices contiguous label groups on the stock decoder-only trainer, preserving KL call order. Interleaved labels or a replaced forward keep the trainer forward.

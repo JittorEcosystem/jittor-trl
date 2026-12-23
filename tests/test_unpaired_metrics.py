@@ -70,3 +70,45 @@ def test_bco_slice_matches_indexing(labels):
     for lp,y,mask in [(a,c,np.array(labels)),(b,d,~np.array(labels))]:
         np.testing.assert_array_equal(y,x[mask])
         np.testing.assert_array_equal(lp,x[mask].sum((1,2)))
+
+
+@pytest.mark.parametrize("labels",[[True],[False],[True,True,False],[False,True,True,True]])
+def test_kto_contiguous_order_and_views(labels):
+    from jittor_trl_cuda.metrics import _sliced_kto
+    x=np.arange(len(labels)*12).reshape(len(labels),3,4)
+    data=dict(label=labels,completion_input_ids=x,completion_attention_mask=1,completion_labels=x)
+    kl=np.arange(len(labels))
+    events=[]
+    def compute(m,d):
+        assert m is model and d is data
+        events.append("kl")
+        return kl
+    def model(ids,attention_mask):
+        assert attention_mask==1
+        events.append("model")
+        return NS(logits=ids)
+    def score(logits,targets,average_log_prob):
+        assert not average_log_prob and targets is x
+        events.append("score")
+        return logits.sum((1,2))
+    trainer=NS(get_batch_logps=score,_compute_kl_logps=compute)
+    a,b,c,d,result=_sliced_kto(trainer,model,data,_indices(labels))
+    assert result is kl and events==["kl","model","score"]
+    for lp,y,mask in [(a,c,np.array(labels)),(b,d,~np.array(labels))]:
+        np.testing.assert_array_equal(y,x[mask])
+        np.testing.assert_array_equal(lp,x[mask].sum((1,2)))
+        if y.size:
+            assert np.shares_memory(y,x)
+
+
+def test_kto_interleaved_uses_trainer_forward(monkeypatch):
+    from jittor_trl_cuda import metrics
+    class Trainer:
+        accelerator=NS(device="cuda")
+        get_batch_loss_metrics=None
+        def forward(self,model,batch):
+            raise RuntimeError("original forward")
+    trainer=Trainer()
+    monkeypatch.setattr(metrics,"_eligible",lambda *a:_indices([False,True,False]))
+    with pytest.raises(RuntimeError,match="original forward"):
+        metrics._make(trainer,NS(Tensor=np.ndarray),True,Trainer.forward)(None,{})

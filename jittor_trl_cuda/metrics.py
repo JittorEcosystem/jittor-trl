@@ -72,6 +72,19 @@ def _sliced_bco(trainer,model,data,parts):
     return logps[a],logps[b],logits[a],logits[b]
 
 
+def _sliced_kto(trainer,model,data,parts):
+    # Keep the trainer's KL call first, including its configured grad mode.
+    kl=trainer._compute_kl_logps(model,data)
+    logits=model(data["completion_input_ids"],
+                 attention_mask=data["completion_attention_mask"]).logits
+    logps=trainer.get_batch_logps(logits,data["completion_labels"],average_log_prob=False)
+    if logps.shape[0]!=len(data["label"]):
+        raise ValueError("Expected one log probability per KTO example")
+    a,b=parts
+    _count("kto_contiguous")
+    return logps[a],logps[b],logits[a],logits[b],kl
+
+
 def _make(trainer,torch,kto,forward=None):
     original=trainer.get_batch_loss_metrics
     name="kto_metrics" if kto else "bco_metrics"
@@ -83,10 +96,10 @@ def _make(trainer,torch,kto,forward=None):
             return original(model,batch) if kto else original(model,batch,do_train=train)
         data={k:v.to(trainer.accelerator.device) if isinstance(v,torch.Tensor) else v
               for k,v in batch.items()}
-        if (not kto and forward is not None and "forward" not in vars(trainer)
+        if (forward is not None and "forward" not in vars(trainer)
                 and getattr(trainer.forward,"__func__",None) is forward
                 and all(isinstance(part,slice) for part in parts)):
-            output=_sliced_bco(trainer,model,data,parts)
+            output=(_sliced_kto if kto else _sliced_bco)(trainer,model,data,parts)
         else:
             output=trainer.forward(model,data)
         pos,neg,pos_logits,neg_logits=output[:4]
@@ -133,6 +146,6 @@ def packed_metrics(trainer):
     forward=getattr(cls,"forward",None)
     if (not hasattr(forward,"__code__") or forward.__module__!=module.__name__
             or Path(forward.__code__.co_filename).resolve()!=Path(module.__file__).resolve()
-            or forward.__qualname__!="BCOTrainer.forward"):
+            or forward.__qualname__!=cls.__name__+".forward"):
         forward=None
     return _make(trainer,torch,task==["kto"],forward)
