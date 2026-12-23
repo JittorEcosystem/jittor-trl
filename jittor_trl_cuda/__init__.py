@@ -36,3 +36,19 @@ def _count(name):
     counts = _active_counts.get()
     if counts is not None:
         counts[name] = counts.get(name, 0) + 1
+
+
+def enable_score_compatibility():
+    """Use ordinary torch primitives for FP32 GRPO scoring without row iteration.
+
+    For an independent baseline process only. Do not combine with enable().
+    """
+    from jittor.compat.module_patcher import install_module_patches, register_module_patch
+    from jittor_trl import arm
+    from ._cuda import compatibility_patch
+    arm()
+    register_module_patch("trl.trainer.grpo_trainer", compatibility_patch)
+    report = install_module_patches(load_entry_points=False)
+    if not report.ok:
+        raise RuntimeError("Could not enable the GRPO scoring compatibility path")
+    return report

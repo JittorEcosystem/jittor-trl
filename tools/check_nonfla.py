@@ -35,7 +35,9 @@ def compare(folder):
         counts = row["delta"].get("public_calls")
         if counts is not None:
             require(isinstance(counts, dict) and all(type(v) is int and v > 0 for v in counts.values()), "call counts")
-            require(idx == 2 or not counts, "public operation outside C")
+            allowed = {"vector_logp"} if idx == 1 and row["task"] in ("grpo","gspo") else set()
+            require(idx == 2 or set(counts) <= allowed, "public operation outside C")
+            require(idx != 2 or "vector_logp" not in counts, "baseline operation inside C")
         hits.append(counts)
         require(row["dtype"] == "float32", "unexpected precision")
         require(row.get("scope") == native.get("scope"), "scope mismatch")

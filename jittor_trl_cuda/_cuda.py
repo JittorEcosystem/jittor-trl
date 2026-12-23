@@ -4,6 +4,7 @@ from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
 
+from . import _count as _count_compat
 from jittor_trl._gfpo import _GRPO_SHA
 
 TARGETS = {
@@ -58,7 +59,28 @@ def _causal_scores(fn, apply, torch, *, kto):
     return scores
 
 
-def patch(module, *, _replace=None):
+def _vector_score(original, torch):
+    @wraps(original)
+    def selected(logits, index):
+        if logits.dtype != torch.float32 or not _eligible(logits, index, torch):
+            return original(logits, index)
+        _count_compat("vector_logp")
+        picked = torch.gather(logits, -1, index.unsqueeze(-1)).squeeze(-1)
+        return picked - torch.logsumexp(logits, -1)
+    selected._jittor_trl_vector = True
+    return selected
+
+
+def compatibility_patch(module, *, _replace=None):
+    if module.__name__ != "trl.trainer.grpo_trainer":
+        raise RuntimeError("Unexpected GRPO compatibility target")
+    return patch(module, _replace=_replace, _compat=True)
+
+
+compatibility_patch._jittor_required_patch = True
+
+
+def patch(module, *, _replace=None, _compat=False):
     import torch
     import jittor as jt
     from jittor.compat.torch.publication import namespace_owner
@@ -89,6 +111,15 @@ def patch(module, *, _replace=None):
         scores = _causal_scores(fn, apply, torch, kto=module.__name__ == "trl.experimental.kto.kto_trainer")
         scores._jittor_trl_cuda = True
         _replace(cls, "get_batch_logps", staticmethod(scores), expected=fn)
+        return True
+    if _compat:
+        fn = module.selective_log_softmax
+        if getattr(fn, "_jittor_trl_vector", False):
+            return False
+        if (fn is not utils.selective_log_softmax or fn.__module__ != utils.__name__
+                or Path(fn.__code__.co_filename).resolve() != Path(utils.__file__).resolve()):
+            raise RuntimeError("Unexpected GRPO scoring owner")
+        _replace(module, "selective_log_softmax", _vector_score(fn, torch), expected=fn)
         return True
     plan = []
     for name in ("selective_log_softmax", "entropy_from_logits"):

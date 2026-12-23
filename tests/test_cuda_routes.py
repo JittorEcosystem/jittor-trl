@@ -128,3 +128,21 @@ def test_causal_calling_convention(monkeypatch, kto):
     assert fn(x[:, :1], y[:, :1]) == (3 if kto else 4)
     monkeypatch.setattr(_cuda, "_eligible", lambda *args: False)
     assert fn(x, y) == (3 if kto else 4)
+
+
+def test_compatibility_vector_score():
+    import numpy as np
+    class Tensor(np.ndarray):
+        device = NS(type="cuda")
+        def numel(self):
+            return self.size
+        def unsqueeze(self, axis):
+            return np.expand_dims(self, axis)
+    torch = NS(float32=np.float32, float16=np.float16, bfloat16=None, int64=np.int64,
+               gather=lambda x,d,i: np.take_along_axis(x,i,axis=d),
+               logsumexp=lambda x,d: np.logaddexp.reduce(x,axis=d))
+    x = np.arange(60,dtype="f").reshape(3,4,5).view(Tensor)
+    i = np.ones((3,4),dtype="int64").view(Tensor)
+    fn = _cuda._vector_score(lambda *_: None,torch)
+    assert fn(x.astype("d"),i) is None and fn(x,i[:2]) is None
+    np.testing.assert_allclose(fn(x,i),x[:,:,1]-np.log(np.exp(x).sum(-1)),atol=1e-5)

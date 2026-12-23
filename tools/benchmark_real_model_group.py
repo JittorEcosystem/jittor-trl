@@ -42,6 +42,9 @@ def main():
         if opts.cuda_extension:
             from jittor_trl_cuda import enable
             enable()
+        elif opts.nonfla:
+            from jittor_trl_cuda import enable_score_compatibility
+            enable_score_compatibility()
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
         assert issubclass(torch.Tensor,jt.Var)
     else:
@@ -137,6 +140,7 @@ def main():
                 delta = scopes.enter_context(original_delta(model))
                 if jt:
                     from trl.trainer import grpo_trainer
+                    assert bool(getattr(grpo_trainer.selective_log_softmax, "_jittor_trl_vector", False)) == (not opts.cuda_extension)
                     for op in (grpo_trainer.selective_log_softmax, grpo_trainer.entropy_from_logits):
                         assert bool(getattr(op, "_jittor_trl_cuda", False)) == opts.cuda_extension
             elif jt:
