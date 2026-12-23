@@ -407,23 +407,48 @@ def kto_kl_mode(trainer, *, grad_independent=False, observers=()):
         yield stats
 
 
-def _rollout_calls(owner, rollout, score, torch, observers, stats):
+class _ScoreWindow:
+    """One pending old/current pair, owned by a single trainer."""
+    def __init__(self, factory):
+        from contextlib import ExitStack
+        self.stack = ExitStack()
+        self.factory = factory
+
+    def close(self):
+        self.stack.close()
+
+    def begin(self):
+        self.close()
+        self.stack.enter_context(self.factory())
+
+
+def _rollout_calls(owner, rollout, score, torch, observers, stats, window=None):
     from contextvars import ContextVar
     active = ContextVar("rloo_scoring", default=False)
     network = owner.model
 
     @wraps(rollout)
     def generate(*args, **kw):
+        if window is not None:
+            window.close()
         token = active.set(torch.is_grad_enabled() and network.training)
         try:
             return rollout(*args, **kw)
+        except BaseException:
+            if window is not None:
+                window.close()
+            raise
         finally:
             active.reset(token)
 
     @wraps(score)
     def compute(model, *args, **kw):
         if not active.get() or torch.is_grad_enabled():
-            return score(model, *args, **kw)
+            try:
+                return score(model, *args, **kw)
+            finally:
+                if window is not None:
+                    window.close()
         if (model is not network or owner.model is not network or not network.training
                 or owner.beta != 0.0 or owner.ref_model is not None or owner.use_vllm
                 or owner.args.gradient_checkpointing or owner.accelerator.num_processes != 1
@@ -433,14 +458,15 @@ def _rollout_calls(owner, rollout, score, torch, observers, stats):
             return score(model, *args, **kw)
         view = _UnpairedView(owner, torch, stats)
         view.counter = "rloo_old_policy"
-        result = score(view.model, *args, **kw)
-        return result
+        if window is not None:
+            window.begin()
+        return score(view.model, *args, **kw)
 
     return generate, compute
 
 
 @contextmanager
-def rollout_score_mode(trainer, *, grad_independent=False, observers=()):
+def rollout_score_mode(trainer, *, grad_independent=False, observers=(), prefix=None):
     """RLOO only. Keep old-policy logits detached, without changing rollout generation."""
     from contextlib import ExitStack
     import torch
@@ -469,8 +495,11 @@ def rollout_score_mode(trainer, *, grad_independent=False, observers=()):
     if inner is None or Path(inner.__code__.co_filename).resolve() != source or inner.__name__ != names[1]:
         raise ValueError("Unexpected RLOO scoring implementation")
     stats = dict(calls=0, fallback=0)
-    wrappers = _rollout_calls(trainer, *methods, torch, observers, stats)
+    window = _ScoreWindow(prefix) if prefix is not None else None
+    wrappers = _rollout_calls(trainer, *methods, torch, observers, stats, window)
     with ExitStack() as stack:
+        if window is not None:
+            stack.callback(window.close)
         for key, fn in zip(names, wrappers):
             stack.enter_context(_override(trainer, key, fn))
         yield stats

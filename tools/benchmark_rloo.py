@@ -250,16 +250,28 @@ def main():
             if opts.nonfla:
                 from nonfla_guard import original_delta
                 coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, roster=trainer if opts.public_roster else None))
+            if opts.public_prefix:
+                from contextlib import contextmanager
+                from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
+                @contextmanager
+                def score_prefix():
+                    with installed_prefix(
+                            model.model, model.model, text.norm, text.norm, step=lambda: steps[0],
+                            state_token=lambda core:(args.seed,args.fp16,args.bf16,core.training),
+                            capacity=1) as counters:
+                        try:
+                            yield
+                        finally:
+                            for key, value in counters.items():
+                                stats[key] = stats.get(key, 0) + value
+                coverage["shared_prefix"] = stats
+                if not opts.public_old_score:
+                    stack.enter_context(score_prefix())
             if opts.public_old_score:
                 from jittor_trl_cuda.paired import rollout_score_mode
                 coverage["old_score"] = stack.enter_context(rollout_score_mode(
-                    trainer, grad_independent=True, observers=(pre, observe)))
-            if opts.public_prefix:
-                from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
-                stats = stack.enter_context(installed_prefix(
-                    model.model, model.model, text.norm, text.norm, step=lambda: steps[0],
-                    state_token=lambda core:(args.seed,args.fp16,args.bf16,core.training), capacity=1))
-                coverage["shared_prefix"] = stats
+                    trainer, grad_independent=True, observers=(pre, observe),
+                    prefix=score_prefix if opts.public_prefix else None))
             if jt and not opts.nonfla:
                 stack.enter_context(patch.object(upstream,"selective_log_softmax",_adapt(upstream.selective_log_softmax,torch)))
                 if opts.share_prefix:

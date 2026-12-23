@@ -263,3 +263,54 @@ def test_rollout_scope_isolation_and_failure_restore():
     owner.beta = .1
     assert generate(9) == "normal"
     assert stats == dict(calls=1, fallback=1)
+
+
+def test_score_window_skips_generation_and_restores_on_error():
+    from contextlib import contextmanager
+    from jittor_trl_cuda.paired import _rollout_calls, _ScoreWindow
+    busy = []
+    mode = [True]
+
+    @contextmanager
+    def scope():
+        busy.append(True)
+        try:
+            yield
+        finally:
+            busy.pop()
+
+    net = NS(training=True, modules=lambda: ())
+    owner = NS(model=net, ref_model=None, beta=0., use_vllm=False,
+               args=NS(gradient_checkpointing=False), accelerator=NS(num_processes=1))
+
+    def score(model, fail):
+        assert busy
+        if fail:
+            raise ValueError("score")
+        return 3
+
+    def rollout(fail):
+        assert not busy
+        mode[0] = False
+        try:
+            return compute(net, fail)
+        finally:
+            mode[0] = True
+
+    window = _ScoreWindow(scope)
+    generate, compute = _rollout_calls(owner, rollout, score, NS(is_grad_enabled=lambda: mode[0]),
+                                       (), dict(calls=0, fallback=0), window)
+    for _ in range(2):
+        assert generate(False) == 3 and busy
+        assert compute(net, False) == 3 and not busy
+    with pytest.raises(ValueError):
+        generate(True)
+    assert not busy
+    generate(False)
+    with pytest.raises(ValueError):
+        compute(net, True)
+    assert not busy
+    generate(False)
+    generate(False)
+    window.close()
+    assert not busy
