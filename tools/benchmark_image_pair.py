@@ -33,13 +33,14 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--batch',type=Path,required=True,help="Offline NPZ from --backend native")
     parser.add_argument('--nonfla',action='store_true')
+    parser.add_argument('--public-vision',action='store_true')
     parser.add_argument('--public-suffix',action='store_true')
     parser.add_argument('--grid-compat',action='store_true')
     parser.add_argument('--cuda-extension',action='store_true')
     parser.add_argument('--image-shape',type=int,nargs=2,default=[64,64],metavar=('HEIGHT','WIDTH'))
     opts=parser.parse_args()
-    if opts.public_suffix and not opts.cuda_extension:
-        parser.error("Suffix requires the public CUDA extension")
+    if (opts.public_suffix or opts.public_vision) and not opts.cuda_extension:
+        parser.error("Optional training paths require the public CUDA extension")
     if opts.grid_compat and not opts.nonfla:
         parser.error("Grid compatibility requires --nonfla")
     if opts.cuda_extension and (not opts.nonfla or opts.backend!='jittor'):
@@ -156,6 +157,9 @@ def main():
                 if opts.grid_compat and jt:
                     from jittor_transformers_cuda import fractional_grids
                     delta["patch_grid"]=stack.enter_context(fractional_grids(model))
+                if opts.public_vision:
+                    from jittor_transformers_cuda import paired_vision
+                    delta["vision_reuse"]=stack.enter_context(paired_vision(model.model.vision_model))
                 grid=nullcontext()
             elif jt:
                 from vision_preference import reference_grid
