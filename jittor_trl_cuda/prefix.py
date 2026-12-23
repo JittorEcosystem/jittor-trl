@@ -12,8 +12,29 @@ def _same_objects(a,b):
     return len(a)==len(b) and all(x is y for x,y in zip(a,b))
 
 
+def _metadata(result, core, torch, limit):
+    """Read-only integer outputs already owned by this same backbone."""
+    info = {}
+    for name, value in result.items():
+        if name == "last_hidden_state":
+            continue
+        if (not isinstance(name, str) or not name.isidentifier() or name.startswith("_")
+                or vars(core).get(name) is not value or not isinstance(value, torch.Tensor)
+                or value.dtype not in (torch.int32, torch.int64) or value.requires_grad
+                or value.numel() > limit):
+            raise ValueError("Unsupported output metadata")
+        info[name] = (value, value._version, _key(value, torch, limit))
+    return info
+
+
+def _valid_metadata(info, core, torch, limit):
+    return all(vars(core).get(name) is value and value._version == version
+               and not value.requires_grad and _key(value, torch, limit) == fingerprint
+               for name, (value, version, fingerprint) in info.items())
+
+
 @contextmanager
-def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False):
+def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False):
     """Opt in for copies of one deterministic text backbone sharing frozen state.
 
     Only the final norm may differ. Supply the actual modules and a callback
@@ -85,8 +106,10 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 key=before,_key((args,kw),torch,ids.numel())
                 valid=before is not None and key in cache
                 if valid:
-                    hidden,version,cls,origin=cache[key]
+                    hidden,version,cls,origin,metadata=cache[key]
                     valid=hidden._version==version and not hidden.requires_grad
+                    if metadata:
+                        valid = valid and origin is core and _valid_metadata(metadata, core, torch, ids.numel())
             except (ValueError,AttributeError,TypeError,RuntimeError):
                 return bypass()
             if before is None:
@@ -104,7 +127,9 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 stats["hits"]+=1
                 cache.move_to_end(key)
                 _count("rollout_history" if history else "shared_prefix")
-                return cls(last_hidden_state=norm(hidden))
+                if metadata:
+                    _count("prefix_metadata_hit")
+                return cls(last_hidden_state=norm(hidden), **{k: v[0] for k,v in metadata.items()})
             if cache and next(iter(cache))[0]!=before:
                 cache.clear()
             cache.pop(key,None)
@@ -117,8 +142,9 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 hook.remove()
             try:
                 if (len(seen)==1 and len(seen[0][0])==1 and not seen[0][0][0].requires_grad
-                        and set(result.keys())=={"last_hidden_state"}
+                        and (owner_metadata or set(result.keys())=={"last_hidden_state"})
                         and result.last_hidden_state is seen[0][1] and stamp()==before):
+                    metadata = _metadata(result, core, torch, ids.numel()) if owner_metadata else {}
                     hidden=seen[0][0][0].detach()
                     if candidate is not None:
                         previous, old_version, old_cls = candidate
@@ -133,7 +159,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                         verified = token
                     if len(cache)>=capacity:
                         cache.popitem(last=False)
-                    cache[key]=(hidden,hidden._version,type(result),core)
+                    cache[key]=(hidden,hidden._version,type(result),core,metadata)
             except (ValueError,AttributeError,TypeError,RuntimeError):
                 cache.clear()
             return result
@@ -158,7 +184,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             raise RuntimeError("Backbone ownership changed")
 
 
-def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1,verify_pair=False):
+def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1,verify_pair=False,owner_metadata=False):
     """Share frozen deterministic computation within one step, up to the final norm.
 
     Both owners must have equivalent mode-independent prefixes. Caller supplies
@@ -168,10 +194,13 @@ def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token
     """
     if type(capacity) is not int or capacity<=0:
         raise ValueError("capacity must be a positive number of entries")
+    if type(owner_metadata) is not bool or (owner_metadata and policy is not reference):
+        raise ValueError("Read-only metadata requires a single backbone")
     if type(verify_pair) is not bool or (verify_pair and policy is reference):
         raise ValueError("Pair verification requires distinct owners and a boolean flag")
     return _shared(policy,reference,policy_norm,reference_norm,step=step,
-                   state_token=state_token,history=False,capacity=capacity,verify_pair=verify_pair)
+                   state_token=state_token,history=False,capacity=capacity,verify_pair=verify_pair,
+                   owner_metadata=owner_metadata)
 
 
 def rollout_history(backbone,final_norm,*,state_token,capacity=16):

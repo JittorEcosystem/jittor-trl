@@ -127,3 +127,5 @@ Wrap Online DPO training in jittor_trl_cuda.paired.online_pair_slices(trainer) i
 jittor_trl_cuda.online_memory exposes two optional scopes for pinned trainers. ppo_response_views uses out-of-place temperature scaling on the answer slice. independent_reference disables automatic replay only while scoring a separate Online DPO reference without gradients and restores the previous setting.
 
 compact_completion_scores(trainer) disables automatic graph replay within XPO and Nash-MD scoring. It copies the CUDA FP32 completion slice and synchronizes selected scores before the next forward. Measure the cost of this explicit synchronization separately.
+
+Single-owner deterministic scoring can opt into owner_metadata=True for read-only integer outputs held by the same named backbone attributes. Reuse checks identity, version, shape and contents. Cross-owner reuse is disallowed.

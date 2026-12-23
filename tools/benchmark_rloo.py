@@ -258,7 +258,7 @@ def main():
                     with installed_prefix(
                             model.model, model.model, text.norm, text.norm, step=lambda: steps[0],
                             state_token=lambda core:(args.seed,args.fp16,args.bf16,core.training),
-                            capacity=1) as counters:
+                            capacity=1, owner_metadata=True) as counters:
                         try:
                             yield
                         finally:

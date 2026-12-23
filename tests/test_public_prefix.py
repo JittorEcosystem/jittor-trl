@@ -145,3 +145,32 @@ def test_first_cross_owner_hit_is_verified(monkeypatch, mismatch):
         assert stats["pair_rejected"]==int(mismatch)
         assert stats["hits"]==int(not mismatch)
         assert b.calls==(3 if mismatch else 2)
+
+
+@pytest.mark.parametrize("change", ["same", "replace", "version", "bytes", "grad", "float", "disabled"])
+def test_owner_integer_metadata(monkeypatch, change):
+    monkeypatch.setitem(sys.modules, "torch", Obj(Tensor=Tensor, int32="int32", int64="int64"))
+    class WithMetadata(Model):
+        def forward(self, input_ids, **kwargs):
+            out = super().forward(input_ids, **kwargs)
+            out["positions"] = self.positions
+            return out
+    model = WithMetadata(Tensor(b"w"), 2)
+    model.positions = Tensor(b"a")
+    if change == "float":
+        model.positions.dtype = "float32"
+    x = Tensor(b"abc")
+    with shared_prefix(model, model, model.body.norm, model.body.norm, step=lambda:0,
+                       state_token=lambda core:0, owner_metadata=change!="disabled") as stats:
+        model.forward(x)
+        if change == "replace":
+            model.positions = Tensor(b"a")
+        if change == "version":
+            model.positions._version += 1
+        if change == "bytes":
+            model.positions.data = b"b"
+        if change == "grad":
+            model.positions.requires_grad = True
+        assert model.forward(x).positions is model.positions
+        assert stats["hits"] == int(change=="same")
+        assert model.calls == (1 if change=="same" else 2)
