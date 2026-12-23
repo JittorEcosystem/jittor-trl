@@ -361,11 +361,13 @@ def main():
                     coverage["compact_scores"] = stack.enter_context(compact_completion_scores(trainer))
                 if opts.public_prefix:
                     from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
+                    from jittor_trl_cuda.online_memory import scoring_active
+                    gate = (lambda: scoring_active(trainer)) if "compact_scores" in coverage else None
                     stats=stack.enter_context(installed_prefix(
                         model.model,reference.model,getattr(model.model,body).norm,
                         getattr(reference.model,body).norm,step=lambda: steps[0],
                         state_token=lambda core:(config.seed,config.bf16,config.fp16),
-                        capacity=2))
+                        capacity=2, enabled=gate))
                     coverage["shared_prefix"]=stats
                 if jt and not opts.nonfla:
                     from online_pair import online_pair

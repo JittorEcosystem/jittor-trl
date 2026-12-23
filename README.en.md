@@ -129,3 +129,5 @@ jittor_trl_cuda.online_memory exposes two optional scopes for pinned trainers. p
 compact_completion_scores(trainer) disables automatic graph replay within XPO and Nash-MD scoring. It copies the CUDA FP32 completion slice and synchronizes selected scores before the next forward. Measure the cost of this explicit synchronization separately.
 
 Single-owner deterministic scoring can opt into owner_metadata=True for read-only integer outputs held by the same named backbone attributes. Reuse checks identity, version, shape and contents. Cross-owner reuse is disallowed.
+
+For XPO and Nash-MD, shared_prefix(..., enabled=lambda: scoring_active(trainer)) restricts reuse to scoring inside compact_completion_scores. Generation clears entries and runs the original model. All scoring checks remain active. Import scoring_active from jittor_trl_cuda.online_memory.

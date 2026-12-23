@@ -34,7 +34,7 @@ def _valid_metadata(info, core, torch, limit):
 
 
 @contextmanager
-def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False):
+def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None):
     """Opt in for copies of one deterministic text backbone sharing frozen state.
 
     Only the final norm may differ. Supply the actual modules and a callback
@@ -95,6 +95,8 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 stats["bypass"]+=1
                 cache.clear()
                 return original(*args,**kw)
+            if enabled is not None and enabled() is not True:
+                return bypass()
             ids=kw.get("input_ids",args[0] if args else None)
             if (ids is None or ids.ndim!=2 or kw.get("use_cache") or kw.get("past_key_values") is not None
                     or kw.get("output_attentions") or kw.get("output_hidden_states")
@@ -184,23 +186,26 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             raise RuntimeError("Backbone ownership changed")
 
 
-def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1,verify_pair=False,owner_metadata=False):
+def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1,verify_pair=False,owner_metadata=False, enabled=None):
     """Share frozen deterministic computation within one step, up to the final norm.
 
     Both owners must have equivalent mode-independent prefixes. Caller supplies
     tokens for external state including precision, randomness and execution options.
     verify_pair checks the first matching pair of frozen activations byte for
     byte on the host. It does not establish equivalence for arbitrary inputs.
+    If enabled() does not return True, clear entries and run the original model.
     """
     if type(capacity) is not int or capacity<=0:
         raise ValueError("capacity must be a positive number of entries")
+    if enabled is not None and not callable(enabled):
+        raise TypeError("enabled must be a predicate")
     if type(owner_metadata) is not bool or (owner_metadata and policy is not reference):
         raise ValueError("Read-only metadata requires a single backbone")
     if type(verify_pair) is not bool or (verify_pair and policy is reference):
         raise ValueError("Pair verification requires distinct owners and a boolean flag")
     return _shared(policy,reference,policy_norm,reference_norm,step=step,
                    state_token=state_token,history=False,capacity=capacity,verify_pair=verify_pair,
-                   owner_metadata=owner_metadata)
+                   owner_metadata=owner_metadata, enabled=enabled)
 
 
 def rollout_history(backbone,final_norm,*,state_token,capacity=16):

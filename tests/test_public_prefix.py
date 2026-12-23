@@ -174,3 +174,40 @@ def test_owner_integer_metadata(monkeypatch, change):
         assert model.forward(x).positions is model.positions
         assert stats["hits"] == int(change=="same")
         assert model.calls == (1 if change=="same" else 2)
+
+
+def test_completion_scope(monkeypatch):
+    from jittor_trl_cuda.online_memory import scoring_active, _scoring_scope
+    monkeypatch.setitem(sys.modules,"torch",Obj(Tensor=Tensor))
+    t,u=object(),object()
+    weight=Tensor(b"w")
+    a,b=Model(weight,2),Model(weight,3)
+    checks=[]
+    x=Tensor(b"abc")
+    with shared_prefix(a,b,a.body.norm,b.body.norm,step=lambda:0,
+                       state_token=lambda core:checks.append(core) or 0,
+                       enabled=lambda:scoring_active(t)) as stats:
+        a.forward(x)
+        assert not checks
+        with _scoring_scope(t):
+            a.forward(x)
+            b.forward(x)
+            assert stats["hits"]==1 and b.calls==0
+            with pytest.raises(RuntimeError):
+                with _scoring_scope(u):
+                    assert not scoring_active(t)
+                    a.forward(x)
+                    raise RuntimeError
+            assert scoring_active(t)
+            b.forward(x)
+            assert b.calls==1
+            weight._version+=1
+            a.forward(x)
+            assert stats["hits"]==1
+        assert not scoring_active(t) and not scoring_active(u)
+        assert stats["bypass"]==2
+
+
+def test_bad_gate():
+    with pytest.raises(TypeError):
+        shared_prefix(None,None,None,None,step=lambda:0,state_token=lambda core:0,enabled=True)

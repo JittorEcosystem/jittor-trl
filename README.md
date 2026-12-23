@@ -126,3 +126,5 @@ jittor_trl_cuda.online_memory 提供两个仅用于锁定版训练器的可选�
 compact_completion_scores(trainer) 可在 XPO 和 Nash-MD 评分期间关闭自动图重放。它复制 CUDA FP32 回答切片，并在下一次前向之前同步选中词元的分数。此选项以额外同步换取更短的临时张量保留时间，需单独测量开销。
 
 单模型确定性评分可显式设置 owner_metadata=True。仅复用模型同名属性持有的只读整数输出，逐次核对对象、版本、形状和内容。跨模型不启用。
+
+XPO 和 Nash-MD 可用 shared_prefix(..., enabled=lambda: scoring_active(trainer)) 将前缀复用限制在 compact_completion_scores 的评分阶段。生成期间直接执行原模型并清除缓存。评分时仍逐次检查状态。scoring_active 来自 jittor_trl_cuda.online_memory。

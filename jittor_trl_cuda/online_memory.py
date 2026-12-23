@@ -1,5 +1,6 @@
 """Bound temporary storage for source-pinned TRL online scoring."""
 from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import wraps
 from hashlib import sha256
 from pathlib import Path
@@ -75,6 +76,23 @@ def _compact_score(score, torch, counts):
     return call
 
 
+_scoring = ContextVar("jittor_trl_completion_scoring", default=None)
+
+
+def scoring_active(trainer):
+    """Whether this trainer is currently evaluating its completion pairs."""
+    return trainer is not None and _scoring.get() is trainer
+
+
+@contextmanager
+def _scoring_scope(trainer):
+    token = _scoring.set(trainer)
+    try:
+        yield
+    finally:
+        _scoring.reset(token)
+
+
 @contextmanager
 def compact_completion_scores(trainer):
     """Materialize completion scores before the next full forward in XPO or Nash-MD."""
@@ -101,7 +119,7 @@ def compact_completion_scores(trainer):
         scope = dict(fn.__globals__, selective_log_softmax=_compact_score(score, torch, counts))
         pair = FunctionType(fn.__code__, scope, fn.__name__, fn.__defaults__, fn.__closure__)
         pair.__kwdefaults__ = fn.__kwdefaults__
-        with jt.flag_scope(auto_graph_replay=0):
+        with jt.flag_scope(auto_graph_replay=0), _scoring_scope(trainer):
             return pair(trainer, *a, **kw)
 
     with _override(trainer, "_compute_logprobs", run):
