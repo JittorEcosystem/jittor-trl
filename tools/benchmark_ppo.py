@@ -174,13 +174,15 @@ def main():
                 j=seen.get(key,0)
 
                 if label in ('policy','reference'):
-                    record_logits(physical(result),opts.logit_scratch,out,len(batches),backend)
+                    # Observe the output consumed by the trainer. A child LM head
+                    # may run additional times during automatic graph capture.
+                    record_logits(physical(result.logits),opts.logit_scratch,out,len(batches),backend)
                     batches.append([i,label,j])
                 else:
                     save(key+str(j),physical(result))
                 seen[key]=j+1
             return hook
-        handles=[m.register_forward_hook(record(label)) for m,label in ((actor.lm_head,'policy'),(reference.lm_head,'reference'),(value.score,'value'),(reward.score,'reward'))]
+        handles=[m.register_forward_hook(record(label)) for m,label in ((actor,'policy'),(reference,'reference'),(value.score,'value'),(reward.score,'reward'))]
         raw=opts.preferences.read_bytes()
         assert hashlib.sha256(raw).hexdigest()=='ccb51eaef73e97ead02f04e8c470a53923b71f1bcc75184128d65706b4508243'
         rows=json.loads(raw)
@@ -350,6 +352,10 @@ def main():
             assert len(pair)==2
             for j,seq in enumerate(pair):
                 assert seq[:254]==[0 if t==tokenizer.pad_token_id else t for t in padded[i]] and seq[254] in valid[4*j:4*j+4] and seq[255]==tokenizer.eos_token_id
+        expected_calls=[(i,role,j) for i in range(observed)
+                        for role,j in (("policy",0),("policy",1),("reference",0),("policy",2))]
+        if [tuple(x) for x in batches]!=expected_calls:
+            raise RuntimeError(f"Unexpected PPO output order: {batches}")
         inputs=dict(rows=[r['idx'] for r in rows],batches=batches,generated=[fingerprint({'ids':np.asarray(x,dtype=np.int64)}) for x in inputs])
         trace=[float(x.item()) for x in losses]
         assert np.isfinite(trace).all()
