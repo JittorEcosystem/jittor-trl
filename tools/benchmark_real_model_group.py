@@ -26,11 +26,12 @@ def main():
     parser.add_argument("--public-scaled", action="store_true")
     parser.add_argument("--trajectory", action="store_true")
     parser.add_argument("--logit-scratch", type=Path)
+    parser.add_argument("--public-short",action="store_true")
     opts=parser.parse_args()
     if opts.trajectory and not opts.nonfla:
         parser.error("Full trajectories require isolated arms")
     observed = 15 if opts.trajectory else 3
-    if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled) and not (opts.cuda_extension and opts.nonfla):
+    if (opts.public_short or opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.cuda_extension and opts.backend != "jittor":
         parser.error("--cuda-extension requires Jittor")
@@ -170,7 +171,7 @@ def main():
             delta = None
             if opts.nonfla:
                 from nonfla_guard import original_delta
-                delta = scopes.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled))
+                delta = scopes.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, short=opts.public_short))
                 if jt:
                     from trl.trainer import grpo_trainer
                     assert bool(getattr(grpo_trainer.selective_log_softmax, "_jittor_trl_vector", False)) == (not opts.cuda_extension)
