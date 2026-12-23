@@ -110,3 +110,5 @@ DPO 兼容基线逐块执行上游的熵统计，按词表大小限制无梯度 
 仅在单进程 CUDA BCO/KTO 首次用同一模型预计算参考分数时，可用 `jittor_trl_cuda.paired.unpaired_reference_mode(trainer, grad_independent=True)` 包住首次 `get_train_dataloader()`。须确认前向数学语义与梯度记录开关无关。可用 `observers` 显式声明同样满足该条件的只读前向钩子。逐次分离输出，可能暂时增加显存。独立参考模型、PEFT、分片及其他钩子走原路径。
 
 KTO 在每步训练中还单独计算 KL 分数。满足上述同一模型与只读钩子约束时，可另用 `jittor_trl_cuda.paired.kto_kl_mode(trainer, grad_independent=True)` 包住训练。只在 KL 前向开启记录并立即分离输出，正常策略梯度路径保持不变。
+
+对单进程、无参考模型且 beta 为零的 CUDA RLOO，可在训练时使用 `jittor_trl_cuda.paired.rollout_score_mode(trainer, grad_independent=True)`。仅对训练中旧策略的打分前向启用梯度记录并分离输出，生成和当前策略的反向传播保持原路径。调用者须确认前向与显式传入的只读观察钩子不依赖梯度模式。

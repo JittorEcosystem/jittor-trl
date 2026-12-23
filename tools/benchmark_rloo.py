@@ -24,7 +24,11 @@ def main():
     parser.add_argument("--public-clear", action="store_true")
     parser.add_argument("--public-roster", action="store_true")
     parser.add_argument("--trajectory", action="store_true")
+    parser.add_argument("--public-old-score",action="store_true")
+    parser.add_argument("--public-prefix",action="store_true")
     opts = parser.parse_args()
+    if (opts.public_old_score or opts.public_prefix) and (not opts.cuda_extension or not opts.nonfla or opts.public_blocks):
+        parser.error("Requires a non-FLA candidate without frozen block overrides")
     if opts.trajectory and not opts.nonfla:
         parser.error("Full trajectories require isolated arms")
     observed = 15 if opts.trajectory else 3
@@ -246,6 +250,16 @@ def main():
             if opts.nonfla:
                 from nonfla_guard import original_delta
                 coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, roster=trainer if opts.public_roster else None))
+            if opts.public_old_score:
+                from jittor_trl_cuda.paired import rollout_score_mode
+                coverage["old_score"] = stack.enter_context(rollout_score_mode(
+                    trainer, grad_independent=True, observers=(pre, observe)))
+            if opts.public_prefix:
+                from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
+                stats = stack.enter_context(installed_prefix(
+                    model.model, model.model, text.norm, text.norm, step=lambda: steps[0],
+                    state_token=lambda core:(args.seed,args.fp16,args.bf16,core.training), capacity=1))
+                coverage["shared_prefix"] = stats
             if jt and not opts.nonfla:
                 stack.enter_context(patch.object(upstream,"selective_log_softmax",_adapt(upstream.selective_log_softmax,torch)))
                 if opts.share_prefix:
@@ -275,6 +289,8 @@ def main():
                     stack.enter_context(_temporary([(model, "modules", lambda: list(modules))]))
                     stack.enter_context(jt.flag_scope(auto_graph_replay=0))
             result = trainer.train()
+            if opts.public_old_score:
+                assert coverage["old_score"]==dict(calls=15,fallback=0),coverage
         if jt and opts.static_rollout and tuple(map(id, modules)) != tuple(map(id, model.modules())):
             raise RuntimeError("Module graph changed during fixed rollout")
         if jt and opts.nonfla:

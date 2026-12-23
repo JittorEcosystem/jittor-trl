@@ -278,6 +278,7 @@ def reference_mode(trainer, *, grad_independent=False):
 
 class _UnpairedView:
     """Keep the trainer's scoring and adapter context, changing only its model call."""
+    counter = "unpaired_reference_mode"
     def __init__(self, owner, torch, stats):
         self.owner = owner
         self.network = owner.model
@@ -294,8 +295,17 @@ class _UnpairedView:
         with self.torch.enable_grad():
             logits = self.network(*args, **kwargs).logits.detach()
         self.stats["calls"] += 1
-        _count("unpaired_reference_mode")
+        _count(self.counter)
         return SimpleNamespace(logits=logits)
+
+
+def _unsafe_hooks(model, observers):
+    return any(any(getattr(m, name, None) for name in ("_backward_hooks", "_backward_pre_hooks",
+                                                          "_input_backward_hooks", "_output_backward_hooks"))
+               or any(not any(fn is allowed for allowed in observers)
+                      for attr in ("_forward_pre_hooks", "_forward_hooks")
+                      for fn in (getattr(m, attr, None) or {}).values())
+               for m in model.modules())
 
 
 def _unsafe_unpaired(owner, model, torch, observers):
@@ -306,12 +316,7 @@ def _unsafe_unpaired(owner, model, torch, observers):
         or getattr(owner, "is_deepspeed_enabled", False)
         or getattr(owner, "is_fsdp_enabled", False)
         or not torch.is_grad_enabled()
-        or any(any(getattr(m, name, None) for name in ("_backward_hooks", "_backward_pre_hooks",
-                                                          "_input_backward_hooks", "_output_backward_hooks"))
-               or any(not any(fn is allowed for allowed in observers)
-                      for attr in ("_forward_pre_hooks", "_forward_hooks")
-                      for fn in (getattr(m, attr, None) or {}).values())
-               for m in model.modules()))
+        or _unsafe_hooks(model, observers))
 
 
 def _unpaired_call(owner, original, torch, stats, observers):
@@ -399,4 +404,73 @@ def kto_kl_mode(trainer, *, grad_independent=False, observers=()):
         raise ValueError("Expected an unmodified CUDA KTO KL method")
     stats = dict(calls=0, fallback=0)
     with _override(trainer, method, _kl_call(trainer, original, torch, stats, observers)):
+        yield stats
+
+
+def _rollout_calls(owner, rollout, score, torch, observers, stats):
+    from contextvars import ContextVar
+    active = ContextVar("rloo_scoring", default=False)
+    network = owner.model
+
+    @wraps(rollout)
+    def generate(*args, **kw):
+        token = active.set(torch.is_grad_enabled() and network.training)
+        try:
+            return rollout(*args, **kw)
+        finally:
+            active.reset(token)
+
+    @wraps(score)
+    def compute(model, *args, **kw):
+        if not active.get() or torch.is_grad_enabled():
+            return score(model, *args, **kw)
+        if (model is not network or owner.model is not network or not network.training
+                or owner.beta != 0.0 or owner.ref_model is not None or owner.use_vllm
+                or owner.args.gradient_checkpointing or owner.accelerator.num_processes != 1
+                or getattr(owner, "is_deepspeed_enabled", False) or getattr(owner, "is_fsdp_enabled", False)
+                or getattr(network, "peft_config", None) or _unsafe_hooks(network, observers)):
+            stats["fallback"] += 1
+            return score(model, *args, **kw)
+        view = _UnpairedView(owner, torch, stats)
+        view.counter = "rloo_old_policy"
+        result = score(view.model, *args, **kw)
+        return result
+
+    return generate, compute
+
+
+@contextmanager
+def rollout_score_mode(trainer, *, grad_independent=False, observers=()):
+    """RLOO only. Keep old-policy logits detached, without changing rollout generation."""
+    from contextlib import ExitStack
+    import torch
+    import jittor as jt
+    from jittor.compat.torch.publication import namespace_owner
+    from trl.trainer import rloo_trainer
+    from trl.extras import profiling
+    from ._cuda import TARGETS
+    observers = tuple(observers)
+    source = Path(rloo_trainer.__file__).resolve()
+    names = ("_generate_and_score_completions", "_get_per_token_logps_and_entropies")
+    if (grad_independent is not True or not all(callable(f) for f in observers)
+            or namespace_owner(torch) is not jt or type(trainer) is not rloo_trainer.RLOOTrainer
+            or trainer.accelerator.device.type != "cuda"
+            or sha256(source.read_bytes()).hexdigest() != TARGETS[rloo_trainer.__name__]):
+        raise ValueError("Expected a CUDA RLOO trainer with grad-independent math")
+    methods = [getattr(trainer, key) for key in names]
+    profile_src = Path(profiling.__file__).resolve()
+    if sha256(profile_src.read_bytes()).hexdigest() != "91d9a38217ed68dd689e59d4afe408cc93d3ef56b40539ee7d09b847f27766d4":
+        raise ValueError("Unexpected RLOO profiling wrapper")
+    for key, fn, path in zip(names, methods, (source, profile_src)):
+        if (key in vars(trainer) or getattr(fn, "__self__", None) is not trainer
+                or Path(fn.__code__.co_filename).resolve() != path):
+            raise ValueError("Expected unmodified RLOO scoring methods")
+    inner = getattr(methods[1], "__wrapped__", None)
+    if inner is None or Path(inner.__code__.co_filename).resolve() != source or inner.__name__ != names[1]:
+        raise ValueError("Unexpected RLOO scoring implementation")
+    stats = dict(calls=0, fallback=0)
+    wrappers = _rollout_calls(trainer, *methods, torch, observers, stats)
+    with ExitStack() as stack:
+        for key, fn in zip(names, wrappers):
+            stack.enter_context(_override(trainer, key, fn))
         yield stats

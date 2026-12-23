@@ -219,3 +219,47 @@ def test_kto_kl_scope_shared_training_only():
     owner.model.training = False
     assert run(owner.model, 9) == "ordinary"
     assert stats == dict(calls=1, fallback=3)
+
+
+def test_rollout_scope_isolation_and_failure_restore():
+    from contextlib import contextmanager
+    from jittor_trl_cuda.paired import _rollout_calls
+    modes = [True]
+    @contextmanager
+    def mode(on):
+        modes.append(on)
+        try:
+            yield
+        finally:
+            modes.pop()
+    torch = NS(is_grad_enabled=lambda: modes[-1], enable_grad=lambda: mode(True))
+
+    class Network:
+        training = True
+        def modules(self):
+            return (self,)
+        def __call__(self, x):
+            assert modes[-1]
+            return NS(logits=NS(detach=lambda: x))
+    net = Network()
+    owner = NS(model=net, ref_model=None, beta=0., use_vllm=False, args=NS(gradient_checkpointing=False),
+               accelerator=NS(num_processes=1))
+    def score(model, x):
+        return "normal" if model is net else model(x).logits
+    def rollout(x):
+        with mode(False):
+            if x is None:
+                raise RuntimeError("interrupted")
+            y = compute(net, x)
+            assert not modes[-1]
+            return y
+    stats = dict(calls=0, fallback=0)
+    generate, compute = _rollout_calls(owner, rollout, score, torch, (), stats)
+    assert generate(9) == 9
+    with pytest.raises(RuntimeError, match="interrupted"):
+        generate(None)
+    with mode(False):
+        assert compute(net, 9) == generate(9) == "normal"
+    owner.beta = .1
+    assert generate(9) == "normal"
+    assert stats == dict(calls=1, fallback=1)
