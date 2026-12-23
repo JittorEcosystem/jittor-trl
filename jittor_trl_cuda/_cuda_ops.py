@@ -279,7 +279,7 @@ def dual_scores(torch, jt):
             targets = chosen[:, 1:].contiguous()
             _count("dual_scores")
             result, norm, invalid = jt.code(
-                [list(ids.shape) + [2], ids.shape, ids.shape],
+                [list(ids.shape) + [2], list(ids.shape) + [2], ids.shape],
                 ["float32", "float32", "int32"], [x, ids, targets], backend="cuda", cuda_src=r"""
 __global__ void dual(const float* x,const long long* ids,const long long* targets,
                      float* out,float* norm,int* invalid,int n,int v,int chosen){
@@ -309,7 +309,9 @@ __global__ void dual(const float* x,const long long* ids,const long long* target
         bool va=a>=0 && a<v, vb=b>=0 && b<v;
         invalid[r]=(!va && a!=-100)||(!vb && b!=-100);
         float l=logf(s[0]);
-        norm[r]=m+l;
+        // Keep both terms. The two forward expressions round differently.
+        norm[2*r]=m;
+        norm[2*r+1]=l;
         out[2*r]=va?row[a]-(m+l):0.f;
         out[2*r+1]=vb?(row[b]-m)-l:0.f;
     }
@@ -336,9 +338,14 @@ __global__ void dual_grad(const float* x,const long long* ids,const long long* t
     if(row%n==n-1){dx[i]=0.f;return;}
     long long a=ids[r], b=r<chosen?targets[r]:-100;
     float u=a==-100?0.f:g[2*r], w=b==-100?0.f:g[2*r+1];
-    float p=expf(x[i]-norm[r]);
-    dx[i]=__fadd_rn(__fsub_rn(col==a?u:0.f,__fmul_rn(u,p)),
-                    __fsub_rn(col==b?w:0.f,__fmul_rn(w,p)));
+    float m=norm[2*r], l=norm[2*r+1];
+    float p=expf(__fsub_rn(x[i],__fadd_rn(m,l)));
+    float da=__fsub_rn(col==a?u:0.f,__fmul_rn(u,p));
+    if(b==-100){dx[i]=da;return;}
+    // Cross entropy uses the saved log-softmax, not x - logsumexp(x).
+    float q=expf(__fsub_rn(__fsub_rn(x[i],m),l));
+    float db=__fmaf_rn(-w,q,col==b?w:0.f);
+    dx[i]=__fadd_rn(da,db);
 }
 dual_grad<<<(in0->num+255)/256,256>>>(in0_p,in1_p,in2_p,in3_p,in4_p,out0_p,in0->shape[1],in0->shape[2],in2->num,in0->num);
 CHECK(cudaGetLastError()==0);
