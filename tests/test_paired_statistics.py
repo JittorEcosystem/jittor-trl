@@ -193,3 +193,29 @@ def test_shared_precompute(kl):
     owner.model._forward_hooks = {2: object()}
     assert run(batch) == "fallback"
     assert stats == dict(calls=len(batch), fallback=7)
+
+
+def test_kto_kl_scope_shared_training_only():
+    from contextlib import nullcontext
+    from jittor_trl_cuda.paired import _kl_call
+    torch = NS(is_grad_enabled=lambda: True, enable_grad=nullcontext)
+    class Net:
+        training = True
+        def modules(self):
+            return (self,)
+        def __call__(self, input_ids):
+            return NS(logits=NS(detach=lambda: input_ids))
+    owner = NS(model=Net(), is_peft_model=False, ref_model=None, ref_adapter_name=None,
+               calculate_KL=True, accelerator=NS(num_processes=1), precompute_ref_log_probs=True)
+    def orig(model, batch):
+        return "ordinary" if isinstance(model, Net) else model(input_ids=batch).logits
+    stats = dict(calls=0, fallback=0)
+    run = _kl_call(owner, orig, torch, stats, ())
+    assert run(owner.model, 9) == 9
+    assert run(Net(), 9) == "ordinary"
+    owner.calculate_KL = False
+    assert run(owner.model, 9) == "ordinary"
+    owner.calculate_KL = True
+    owner.model.training = False
+    assert run(owner.model, 9) == "ordinary"
+    assert stats == dict(calls=1, fallback=3)

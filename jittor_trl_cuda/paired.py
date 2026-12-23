@@ -298,24 +298,28 @@ class _UnpairedView:
         return SimpleNamespace(logits=logits)
 
 
+def _unsafe_unpaired(owner, model, torch, observers):
+    return (owner.model is not model or owner.ref_model is not None
+        or owner.is_peft_model or owner.ref_adapter_name
+        or getattr(owner, "is_encoder_decoder", False)
+        or not owner.precompute_ref_log_probs or owner.accelerator.num_processes != 1
+        or getattr(owner, "is_deepspeed_enabled", False)
+        or getattr(owner, "is_fsdp_enabled", False)
+        or not torch.is_grad_enabled()
+        or any(any(getattr(m, name, None) for name in ("_backward_hooks", "_backward_pre_hooks",
+                                                          "_input_backward_hooks", "_output_backward_hooks"))
+               or any(not any(fn is allowed for allowed in observers)
+                      for attr in ("_forward_pre_hooks", "_forward_hooks")
+                      for fn in (getattr(m, attr, None) or {}).values())
+               for m in model.modules()))
+
+
 def _unpaired_call(owner, original, torch, stats, observers):
     model = owner.model
 
     @wraps(original)
     def compute(padded_batch):
-        if (owner.model is not model or owner.ref_model is not None
-                or owner.is_peft_model or owner.ref_adapter_name
-                or getattr(owner, "is_encoder_decoder", False)
-                or not owner.precompute_ref_log_probs or owner.accelerator.num_processes != 1
-                or getattr(owner, "is_deepspeed_enabled", False)
-                or getattr(owner, "is_fsdp_enabled", False)
-                or not torch.is_grad_enabled()
-                or any(any(getattr(m, name, None) for name in ("_backward_hooks", "_backward_pre_hooks",
-                                                                  "_input_backward_hooks", "_output_backward_hooks"))
-                       or any(not any(fn is allowed for allowed in observers)
-                              for attr in ("_forward_pre_hooks", "_forward_hooks")
-                              for fn in (getattr(m, attr, None) or {}).values())
-                       for m in model.modules())):
+        if _unsafe_unpaired(owner, model, torch, observers):
             stats["fallback"] += 1
             return original(padded_batch)
         return original.__func__(_UnpairedView(owner, torch, stats), padded_batch)
@@ -354,4 +358,45 @@ def unpaired_reference_mode(trainer, *, grad_independent=False, observers=()):
         raise ValueError("Expected an unmodified CUDA reference method")
     stats = dict(calls=0, fallback=0)
     with _override(trainer, method, _unpaired_call(trainer, original, torch, stats, tuple(observers))):
+        yield stats
+
+
+def _kl_call(owner, original, torch, stats, observers):
+    network = owner.model
+
+    @wraps(original)
+    def compute(model, batch):
+        if (model is not network or not owner.calculate_KL or not network.training
+                or _unsafe_unpaired(owner, network, torch, observers)):
+            stats["fallback"] += 1
+            return original(model, batch)
+        view = _UnpairedView(owner, torch, stats)
+        result = original(view.model, batch)
+        _count("kto_kl_mode")
+        return result
+    return compute
+
+
+@contextmanager
+def kto_kl_mode(trainer, *, grad_independent=False, observers=()):
+    """Opt in separately for detached KL forwards in shared-model KTO."""
+    import torch
+    import jittor as jt
+    from jittor.compat.torch.publication import namespace_owner
+    from trl.experimental.kto import kto_trainer
+    from ._cuda import TARGETS
+    observers = tuple(observers)
+    if grad_independent is not True or not all(callable(f) for f in observers):
+        raise ValueError("Requires a grad-independent model and observers")
+    source = Path(kto_trainer.__file__).resolve()
+    method = "_compute_kl_logps"
+    original = getattr(trainer, method, None)
+    if (namespace_owner(torch) is not jt or type(trainer) is not kto_trainer.KTOTrainer
+            or trainer.accelerator.device.type != "cuda" or method in vars(trainer)
+            or sha256(source.read_bytes()).hexdigest() != TARGETS[kto_trainer.__name__]
+            or getattr(original, "__self__", None) is not trainer
+            or Path(original.__code__.co_filename).resolve() != source):
+        raise ValueError("Expected an unmodified CUDA KTO KL method")
+    stats = dict(calls=0, fallback=0)
+    with _override(trainer, method, _kl_call(trainer, original, torch, stats, observers)):
         yield stats

@@ -42,7 +42,10 @@ def main():
     parser.add_argument("--public-metrics",action="store_true")
     parser.add_argument("--public-reference-mode", action="store_true")
     parser.add_argument("--public-paired", action="store_true")
+    parser.add_argument("--public-kl-mode", action="store_true")
     opts = parser.parse_args()
+    if opts.public_kl_mode and (not opts.public_reference_mode or opts.task!="kto" or opts.kl_eager):
+        parser.error("KL mode requires KTO shared reference mode without replay overrides")
     if opts.public_reference_mode and (not opts.cuda_extension or not opts.nonfla or opts.task not in ("dpo","mpo","bco","kto") or opts.public_blocks):
         parser.error("Reference mode requires an isolated preference candidate without frozen block overrides")
     if opts.public_paired and not (opts.cuda_extension and opts.nonfla and opts.task=="dpo"):
@@ -421,7 +424,14 @@ def main():
                 refs = np.asarray([[r[k] for k in keys] for r in trainer.train_dataset], dtype=np.float32)
                 assert refs.shape == (30, len(keys)) and np.isfinite(refs).all()
                 np.save(out/"refs.npy", refs)
-            result=trainer.train()
+            if opts.public_kl_mode:
+                from jittor_trl_cuda.paired import kto_kl_mode
+                with kto_kl_mode(trainer, grad_independent=True, observers=(capture, observer)) as kl_mode:
+                    result=trainer.train()
+                assert kl_mode == dict(calls=15, fallback=0), kl_mode
+                coverage["kto_kl_mode"]=kl_mode
+            else:
+                result=trainer.train()
             if task=="dpo":
                 assert np.shape(pairs_log)==(30,11) and np.isfinite(pairs_log).all()
                 np.save(out/"pair_metrics.npy", np.asarray(pairs_log))
