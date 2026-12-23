@@ -139,3 +139,17 @@ def test_plain_preference_scoring_is_only_a_baseline(task):
         check_roles(1,task,dict(**baseline,logp=1))
     with pytest.raises(ValueError):
         check_roles(1,"sft",baseline)
+
+
+def test_xpo_scoring_stays_in_compatibility_process():
+    from tools.check_nonfla import check_roles
+    valid = dict(vector_logp=60, indexed_completion=30)
+    check_roles(1, "xpo", valid)
+    check_roles(1, "xpo", dict(vector_logp=60))
+    for arm, task, counts in [
+        (0, "xpo", valid), (2, "xpo", valid), (1, "grpo", valid),
+        (2, "xpo", dict(indexed_completion=1)), (1, "xpo", dict(valid, logp=1)),
+        (1, "xpo", dict(valid, vector_logp=59)), (1, "xpo", dict(valid, indexed_completion=31)),
+    ]:
+        with pytest.raises(ValueError):
+            check_roles(arm, task, counts)
