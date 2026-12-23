@@ -110,6 +110,13 @@ def patch(module, *, _replace=None, _compat=False):
 
         scores = _causal_scores(fn, apply, torch, kto=module.__name__ == "trl.experimental.kto.kto_trainer")
         scores._jittor_trl_cuda = True
+        if module.__name__ == "trl.experimental.orpo.orpo_trainer":
+            original = cls.concatenated_forward
+            if (original.__module__ != module.__name__
+                    or Path(original.__code__.co_filename).resolve() != Path(module.__file__).resolve()):
+                raise RuntimeError("Unexpected ORPO forward owner")
+            replacement = _orpo_forward(cls, original, scores, torch, jt)
+            _replace(cls, "concatenated_forward", replacement, expected=original)
         _replace(cls, "get_batch_logps", staticmethod(scores), expected=fn)
         return True
     if _compat:
@@ -162,3 +169,42 @@ def patch(module, *, _replace=None, _compat=False):
 
 
 patch._jittor_required_patch = True
+
+
+def _paired_loss(x, labels, chosen, score, dual, torch):
+    if (x.dtype == torch.float32 and _eligible(x, labels, torch) and x.shape[1] > 1
+            and chosen.device == x.device and chosen.dtype == torch.int64
+            and chosen.ndim == 2 and chosen.shape[1] == x.shape[1] and 0 < chosen.shape[0] <= x.shape[0]
+            and labels.numel() < 2**30):
+        values = dual(x, labels, chosen)
+        logps = values[..., 0].sum(-1) / (labels[:, 1:] != -100).sum(-1)
+        nll = -values[..., 1].sum() / (chosen[:, 1:] != -100).sum()
+        return logps, nll
+    # The model has already run. Preserve the ordinary loss without a second forward.
+    shifted = x[:chosen.shape[0], :-1, :].contiguous().view(-1, x.shape[-1])
+    targets = chosen[:, 1:].contiguous().view(-1).to(x.device)
+    nll = torch.nn.CrossEntropyLoss()(shifted, targets)
+    return score(x, labels, average_log_prob=True, is_encoder_decoder=False), nll
+
+
+def _orpo_forward(cls, original, score, torch, jt):
+    from ._cuda_ops import dual_scores
+    dual = dual_scores(torch, jt)
+
+    @wraps(original)
+    def forward(self, model, batch):
+        if (type(self) is not cls or self.is_encoder_decoder or self.aux_loss_enabled
+                or self.get_batch_logps is not score or self.accelerator.num_processes != 1):
+            return original(self, model, batch)
+        joined = self.concatenated_inputs(batch, is_encoder_decoder=False,
+                                         padding_value=self.padding_value, device=self.accelerator.device)
+        n = batch["chosen_labels"].shape[0]
+        ids = joined["concatenated_input_ids"]
+        mask = joined["concatenated_attention_mask"]
+        x = model(ids, attention_mask=mask, use_cache=False).logits
+        chosen = torch.where(mask[:n] == 1, ids[:n], -100)
+        logps, nll = _paired_loss(x, joined["concatenated_labels"], chosen, score, dual, torch)
+        return logps[:n], logps[n:], x[:n, :-1, :], x[n:, :-1, :], nll
+
+    forward._jittor_trl_cuda = True
+    return forward

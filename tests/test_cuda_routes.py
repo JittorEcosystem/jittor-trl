@@ -146,3 +146,19 @@ def test_compatibility_vector_score():
     fn = _cuda._vector_score(lambda *_: None,torch)
     assert fn(x.astype("d"),i) is None and fn(x,i[:2]) is None
     np.testing.assert_allclose(fn(x,i),x[:,:,1]-np.log(np.exp(x).sum(-1)),atol=1e-5)
+
+
+@pytest.mark.parametrize("flag", ["subclass", "encoder", "aux", "distributed", "override"])
+def test_orpo_forward_preserves_unsupported_calls(flag):
+    class Trainer:
+        is_encoder_decoder = flag == "encoder"
+        aux_loss_enabled = flag == "aux"
+        accelerator = NS(num_processes=2 if flag == "distributed" else 1)
+    class Other(Trainer):
+        pass
+    obj = Other() if flag == "subclass" else Trainer()
+    score = object()
+    obj.get_batch_logps = None if flag == "override" else score
+    wrapped = _cuda._orpo_forward(Trainer, lambda *args: args, score,
+                                  NS(autograd=NS(Function=type("F", (), {"apply": None}))), None)
+    assert wrapped(obj, "model", "batch") == (obj, "model", "batch")

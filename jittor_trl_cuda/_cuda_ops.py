@@ -267,3 +267,81 @@ if(work>=256 && rows>0){
 selected_rows<<<in1->num,512>>>(in0_p,in1_p,out0_p,out1_p,out2_p,width,rows,parts);
 CHECK(cudaGetLastError()==0);
 """)
+
+
+def dual_scores(torch, jt):
+    """Two independent shifted FP32 targets per row, with one shared normalizer."""
+    class Dual(torch.autograd.Function):
+        @staticmethod
+        def forward(ctx, x, labels, chosen):
+            x = x.contiguous()
+            ids = labels[:, 1:].contiguous()
+            targets = chosen[:, 1:].contiguous()
+            _count("dual_scores")
+            result, norm, invalid = jt.code(
+                [list(ids.shape) + [2], ids.shape, ids.shape],
+                ["float32", "float32", "int32"], [x, ids, targets], backend="cuda", cuda_src=r"""
+__global__ void dual(const float* x,const long long* ids,const long long* targets,
+                     float* out,float* norm,int* invalid,int n,int v,int chosen){
+    int r=blockIdx.x,t=threadIdx.x;
+    const float* row=x+(r+r/n)*v;
+    __shared__ float s[256];
+    float m=-INFINITY;
+    for(int i=t;i<v;i+=256) m=fmaxf(m,row[i]);
+    s[t]=m;
+    __syncthreads();
+    for(int d=128;d;d/=2){
+        if(t<d)s[t]=fmaxf(s[t],s[t+d]);
+        __syncthreads();
+    }
+    m=s[0];
+    __syncthreads();
+    double z=0;
+    for(int i=t;i<v;i+=256)z+=expf(row[i]-m);
+    s[t]=z;
+    __syncthreads();
+    for(int d=128;d;d/=2){
+        if(t<d)s[t]+=s[t+d];
+        __syncthreads();
+    }
+    if(!t){
+        long long a=ids[r], b=r<chosen?targets[r]:-100;
+        bool va=a>=0 && a<v, vb=b>=0 && b<v;
+        invalid[r]=(!va && a!=-100)||(!vb && b!=-100);
+        float l=logf(s[0]);
+        norm[r]=m+l;
+        out[2*r]=va?row[a]-(m+l):0.f;
+        out[2*r+1]=vb?(row[b]-m)-l:0.f;
+    }
+}
+dual<<<in1->num,256>>>(in0_p,in1_p,in2_p,out0_p,out1_p,out2_p,in1->shape[1],in0->shape[2],in2->num);
+CHECK(cudaGetLastError()==0);
+""")
+            if invalid.max().item():
+                raise IndexError("Target token outside vocabulary")
+            ctx.save_for_backward(x, ids, targets, norm)
+            return result
+
+        @staticmethod
+        def backward(ctx, grad):
+            x, ids, targets, norm = ctx.saved_tensors
+            _count("dual_scores_backward")
+            dx = jt.code(x.shape, x.dtype, [x, ids, targets, norm, grad.contiguous()],
+                         backend="cuda", cuda_src=r"""
+__global__ void dual_grad(const float* x,const long long* ids,const long long* targets,
+                          const float* norm,const float* g,float* dx,int n,int v,int chosen,int count){
+    int i=blockIdx.x*blockDim.x+threadIdx.x;
+    if(i>=count)return;
+    int row=i/v, col=i%v, r=row-row/n;
+    if(row%n==n-1){dx[i]=0.f;return;}
+    long long a=ids[r], b=r<chosen?targets[r]:-100;
+    float u=a==-100?0.f:g[2*r], w=b==-100?0.f:g[2*r+1];
+    float p=expf(x[i]-norm[r]);
+    dx[i]=__fadd_rn(__fsub_rn(col==a?u:0.f,__fmul_rn(u,p)),
+                    __fsub_rn(col==b?w:0.f,__fmul_rn(w,p)));
+}
+dual_grad<<<(in0->num+255)/256,256>>>(in0_p,in1_p,in2_p,in3_p,in4_p,out0_p,in0->shape[1],in0->shape[2],in2->num,in0->num);
+CHECK(cudaGetLastError()==0);
+""")
+            return dx, None, None
+    return Dual.apply
