@@ -20,6 +20,7 @@ def main():
     parser.add_argument("--public-expansions", action="store_true")
     parser.add_argument("--public-readout", action="store_true")
     parser.add_argument("--public-scaled", action="store_true")
+    parser.add_argument("--public-power", action="store_true")
     parser.add_argument("--public-critic",action="store_true")
     parser.add_argument("--trajectory", action="store_true")
     opts = parser.parse_args()
@@ -28,7 +29,7 @@ def main():
     observed = 15 if opts.trajectory else 3
     if opts.public_critic and not (opts.nonfla and opts.cuda_extension):
         parser.error("Shared critic scoring requires the isolated candidate")
-    if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled) and not (opts.cuda_extension and opts.nonfla):
+    if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.cuda_extension and opts.backend != "jittor":
         parser.error("CUDA adapter requires Jittor")
@@ -290,8 +291,8 @@ def main():
         with ExitStack() as stack:
             if opts.nonfla:
                 from nonfla_guard import original_delta
-                coverage = stack.enter_context(original_delta(actor, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled))
-                coverage["auxiliary"] = stack.enter_context(original_delta(reference, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled))
+                coverage = stack.enter_context(original_delta(actor, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power))
+                coverage["auxiliary"] = stack.enter_context(original_delta(reference, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power))
             if jt and not opts.nonfla:
                 stack.enter_context(jt.flag_scope(auto_graph_replay=0))
             if jt and not opts.nonfla:

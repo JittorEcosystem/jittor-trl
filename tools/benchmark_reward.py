@@ -62,8 +62,9 @@ def main():
     p.add_argument("--public-expansions", action="store_true")
     p.add_argument("--public-readout", action="store_true")
     p.add_argument("--public-scaled", action="store_true")
+    p.add_argument("--public-power", action="store_true")
     a = p.parse_args()
-    if (a.public_blocks or a.public_norms or a.public_expansions or a.public_readout or a.public_scaled) and not (a.cuda_extension and a.nonfla):
+    if (a.public_blocks or a.public_norms or a.public_expansions or a.public_readout or a.public_scaled or a.public_power) and not (a.cuda_extension and a.nonfla):
         p.error("Public model optimizations require the isolated CUDA candidate")
     if a.nonfla and (a.trajectory_delta or a.flat_expansions):
         p.error("Private options disabled for isolated comparison")
@@ -320,7 +321,7 @@ def main():
         with (
             fixed_training(trainer, model, trainer.optimizer, tuple(head.values())) if jt and not a.nonfla else nullcontext(),
             body if jt else nullcontext() as projection_hits,
-            original_delta(model, blocks=a.public_blocks, norms=a.public_norms, expansions=a.public_expansions, readout=a.public_readout, scaled=a.public_scaled) if a.nonfla else short_delta(model) if jt and config.model_type == 'qwen3_5' else nullcontext() as coverage,
+            original_delta(model, blocks=a.public_blocks, norms=a.public_norms, expansions=a.public_expansions, readout=a.public_readout, scaled=a.public_scaled, power=a.public_power) if a.nonfla else short_delta(model) if jt and config.model_type == 'qwen3_5' else nullcontext() as coverage,
         ):
             outcome = trainer.train()
         sync()
