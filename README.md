@@ -71,3 +71,5 @@ PPO 可显式调用 `jittor_trl_cuda.critic.critic_cache(reference, critic, step
 在启用 CUDA 评分后，可将 `jittor_trl_cuda.metrics.packed_metrics(trainer)` 返回的函数赋给单个 BCO 或 KTO 训练器的 `get_batch_loss_metrics`。适用于单设备、已预计算 FP32 参考分数的解码器训练。保留训练器的前向和损失，按设备和类型合并统计值读取。其他受支持模式使用原方法。
 
 前缀共享和价值网络复用在启用一次遍历前核对局部注册信息与参数、缓冲区公开视图。注册接口缺失或顺序不一致时保留原递归校验，分别计数。
+
+`jittor_trl_cuda.prefix.rollout_history(backbone, final_norm, state_token=..., capacity=16)` 只在确定性推理且关闭求导时复用最终归一化之前的文本特征。状态标识需包含分词、精度和外部随机状态。训练及开启求导的调用保持原路径。每次仍执行最终归一化和输出层。

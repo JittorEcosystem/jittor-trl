@@ -1,5 +1,6 @@
 """Step-local sharing of deterministic hidden states, never output scores."""
 from contextlib import contextmanager
+from collections import OrderedDict
 from functools import wraps
 
 from . import _count
@@ -12,7 +13,7 @@ def _same_objects(a,b):
 
 
 @contextmanager
-def shared_prefix(policy, reference, policy_norm, reference_norm, *, step, state_token):
+def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity):
     """Opt in for copies of one deterministic text backbone sharing frozen state.
 
     Only the final norm may differ. Supply the actual modules and a callback
@@ -42,7 +43,7 @@ def shared_prefix(policy, reference, policy_norm, reference_norm, *, step, state
             raise ValueError("Different prefix state")
         owners.append((modules,params,buffers))
     stats=dict(hits=0,misses=0,bypass=0)
-    cache={}
+    cache=OrderedDict()
 
     def entry(core,norm,owner):
         original=core.forward
@@ -58,6 +59,9 @@ def shared_prefix(policy, reference, policy_norm, reference_norm, *, step, state
 
         @wraps(original)
         def run(*args,**kw):
+            if history and (torch.is_grad_enabled() or core.training):
+                stats["bypass"]+=1
+                return original(*args,**kw)
             def bypass():
                 stats["bypass"]+=1
                 cache.clear()
@@ -81,9 +85,12 @@ def shared_prefix(policy, reference, policy_norm, reference_norm, *, step, state
                 return bypass()
             if valid:
                 stats["hits"]+=1
-                _count("shared_prefix")
+                cache.move_to_end(key)
+                _count("rollout_history" if history else "shared_prefix")
                 return cls(last_hidden_state=norm(hidden))
-            cache.clear()
+            if cache and next(iter(cache))[0]!=before:
+                cache.clear()
+            cache.pop(key,None)
             stats["misses"]+=1
             seen=[]
             hook=norm.register_forward_hook(lambda m,x,y:seen.append((x,y)))
@@ -96,6 +103,8 @@ def shared_prefix(policy, reference, policy_norm, reference_norm, *, step, state
                         and set(result.keys())=={"last_hidden_state"}
                         and result.last_hidden_state is seen[0][1] and stamp()==before):
                     hidden=seen[0][0][0].detach()
+                    if len(cache)>=capacity:
+                        cache.popitem(last=False)
                     cache[key]=(hidden,hidden._version,type(result))
             except (ValueError,AttributeError,TypeError,RuntimeError):
                 cache.clear()
@@ -119,3 +128,27 @@ def shared_prefix(policy, reference, policy_norm, reference_norm, *, step, state
                 changed=True
         if changed:
             raise RuntimeError("Backbone ownership changed")
+
+
+def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token):
+    """Share frozen deterministic computation within one step, up to the final norm.
+
+    Both owners must have equivalent mode-independent prefixes. Caller supplies
+    tokens for external state including precision, randomness and execution options.
+    """
+    return _shared(policy,reference,policy_norm,reference_norm,step=step,
+                   state_token=state_token,history=False,capacity=1)
+
+
+def rollout_history(backbone,final_norm,*,state_token,capacity=16):
+    """Bounded inference cache for a deterministic text backbone with a live final norm.
+
+    Only frozen prefix activations are reused. The caller must declare external
+    state such as tokenizer, precision and randomness in state_token(backbone).
+    The backbone must have a single last_hidden_state output equal to the final norm.
+    Use with one owner, no other forward modifications during the scope.
+    """
+    if type(capacity) is not int or capacity<=0:
+        raise ValueError("capacity must be a positive number of entries")
+    return _shared(backbone,backbone,final_norm,final_norm,step=lambda:0,
+                   state_token=state_token,history=True,capacity=capacity)

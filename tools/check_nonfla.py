@@ -69,7 +69,7 @@ def compare(folder):
         counts = row["delta"].get("public_calls")
         if counts is not None:
             require(isinstance(counts, dict) and all(type(v) is int and v > 0 for v in counts.values()), "call counts")
-            allowed = {"vector_logp"} if idx == 1 and row["task"] in ("grpo","gspo") else set()
+            allowed = {"vector_logp"} if idx == 1 and row["task"] in ("grpo","gspo","openenv","nemo_gym") else set()
             require(idx == 2 or set(counts) <= allowed, "public operation outside C")
             require(idx != 2 or "vector_logp" not in counts, "baseline operation inside C")
         hits.append(counts)
@@ -96,6 +96,12 @@ def compare(folder):
                     else [np.load(p/name, allow_pickle=False, mmap_mode="r") for p in (dirs[0],d)])
             require(a.shape == b.shape and a.dtype == b.dtype, name)
             failures[name] = int(np.count_nonzero(~np.isclose(b,a,atol=1e-5,rtol=1e-4) | ~np.isfinite(a)))
+        if native["task"]=="openenv":
+            reference,actual=[json.loads((p/"episodes.json").read_text()) for p in (dirs[0],d)]
+            require(len(reference)==len(actual)==15,"episode count")
+            require(reference==actual,"episode action or reward changed")
+            if idx==2 and counts is not None:
+                require(row["history_counts"]["hits"]==counts.get("rollout_history",0),"history count")
         if native["task"] in ("bco","kto"):
             ref_metrics,got_metrics=[json.loads((p/"unpaired.json").read_text()) for p in (dirs[0],d)]
             require(len(ref_metrics)==len(got_metrics)==15,"incomplete batch metrics")

@@ -49,3 +49,45 @@ def test_prefix_rejects_independent_weights(monkeypatch):
     with pytest.raises(ValueError):
         with shared_prefix(a,b,a.body.norm,b.body.norm,step=lambda:0,state_token=lambda m:0):
             pass
+
+
+def test_history_live_scale_and_eviction(monkeypatch):
+    from jittor_trl_cuda.prefix import rollout_history
+    grad=[False]
+    monkeypatch.setitem(sys.modules,"torch",Obj(Tensor=Tensor,is_grad_enabled=lambda:grad[0]))
+    weight=Tensor(b"w")
+    a=Model(weight,2)
+    a.training=False
+    token=[0]
+    x,y,z=(Tensor(data) for data in (b"abc",b"def",b"xyz"))
+    with rollout_history(a,a.body.norm,capacity=2,state_token=lambda core:token[0]) as stats:
+        a.forward(x)
+        a.forward(y)
+        assert a.forward(x).last_hidden_state==b"abcabc"
+        a.forward(z)
+        a.forward(y)
+        assert stats["hits"]==1 and stats["misses"]==4
+        grad[0]=True
+        a.forward(y)
+        grad[0]=False
+        a.training=True
+        a.forward(y)
+        a.training=False
+        assert stats["bypass"]==2
+        token[0]+=1
+        a.forward(y)
+        weight._version+=1
+        a.forward(y)
+        assert stats["misses"]==6
+        a.body.norm.weight.requires_grad=True
+        a.body.norm.scale=4
+        assert a.forward(y).last_hidden_state==b"def"*4
+        assert stats["hits"]==2
+    assert "forward" not in vars(a)
+
+
+@pytest.mark.parametrize("cap",[0,-1,True,1.5])
+def test_bad_capacity(cap):
+    from jittor_trl_cuda.prefix import rollout_history
+    with pytest.raises(ValueError):
+        rollout_history(None,None,capacity=cap,state_token=lambda m:0)

@@ -21,7 +21,10 @@ def main():
     parser.add_argument("--public-readout", action="store_true")
     parser.add_argument("--public-scaled", action="store_true")
     parser.add_argument("--trajectory", action="store_true")
+    parser.add_argument("--public-history",action="store_true")
     opts = parser.parse_args()
+    if opts.public_history and not (opts.nonfla and opts.cuda_extension and opts.task=="openenv"):
+        parser.error("History requires the isolated OpenEnv candidate")
     if opts.trajectory and not opts.nonfla:
         parser.error("Full trajectories require isolated arms")
     observed = 15 if opts.trajectory else 3
@@ -69,6 +72,9 @@ def main():
         if opts.cuda_extension:
             from jittor_trl_cuda import enable
             enable()
+        elif opts.nonfla:
+            from jittor_trl_cuda import enable_score_compatibility
+            enable_score_compatibility()
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
         assert issubclass(torch.Tensor,jt.Var)
     else:
@@ -348,6 +354,11 @@ def main():
                 if opts.nonfla:
                     from nonfla_guard import original_delta
                     coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled))
+                if opts.public_history:
+                    from jittor_trl_cuda.prefix import rollout_history
+                    history_counts=stack.enter_context(rollout_history(
+                        model.model,text.norm,capacity=64,
+                        state_token=lambda core:(tokenizer.pad_token_id,task,config.use_cache,"fp32",17)))
                 if jt and not opts.nonfla:
                     stack.enter_context(paired_grpo())
                     if task == "nemo_gym":

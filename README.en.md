@@ -71,3 +71,5 @@ For non-FLA comparisons run `--trajectory` separately for all three arms to reco
 After enabling CUDA scores, assign the callable from `jittor_trl_cuda.metrics.packed_metrics(trainer)` to the individual BCO or KTO trainer’s `get_batch_loss_metrics`. It batches metric transfers by device and type for single-device decoder training with precomputed FP32 references, retaining trainer forward and loss methods. Other supported modes use the original method.
 
 Shared prefix and critic scopes compare the local tensor registry with public parameter and buffer views before selecting single-pass validation. A missing or inconsistent registry retains recursive validation. Call counters distinguish both paths.
+
+`jittor_trl_cuda.prefix.rollout_history(backbone, final_norm, state_token=..., capacity=16)` caches bounded text features before final normalization during deterministic evaluation under no_grad. Keep tokenization, precision and any external randomness in the state token. Training and gradient-enabled calls run normally. Final normalization and output heads always run.
