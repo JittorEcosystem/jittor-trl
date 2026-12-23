@@ -207,7 +207,7 @@ def main():
             if opts.nonfla:
                 from nonfla_guard import original_delta
                 coverage = stack.enter_context(original_delta(model))
-                coverage["auxiliary"] = stack.enter_context(original_delta(teacher))
+                coverage["auxiliary"] = stack.enter_context(original_delta(teacher, count_public=False))
             if jt and not opts.nonfla:
                 if opts.share_prefix:
                     from shared_prefix import shared_prefix

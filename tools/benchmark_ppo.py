@@ -275,7 +275,7 @@ def main():
             if opts.nonfla:
                 from nonfla_guard import original_delta
                 coverage = stack.enter_context(original_delta(actor))
-                coverage["auxiliary"] = stack.enter_context(original_delta(reference))
+                coverage["auxiliary"] = stack.enter_context(original_delta(reference, count_public=False))
             if jt and not opts.nonfla:
                 stack.enter_context(jt.flag_scope(auto_graph_replay=0))
             if jt and not opts.nonfla:

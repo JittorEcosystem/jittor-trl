@@ -332,7 +332,7 @@ def main():
                 if opts.nonfla:
                     from nonfla_guard import original_delta
                     coverage = stack.enter_context(original_delta(model))
-                    coverage["auxiliary"] = stack.enter_context(original_delta(reference))
+                    coverage["auxiliary"] = stack.enter_context(original_delta(reference, count_public=False))
                 if jt and not opts.nonfla:
                     from online_pair import online_pair
                     from online_scores import selected_scores

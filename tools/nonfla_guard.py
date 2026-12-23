@@ -29,7 +29,7 @@ def _reference(m, fn, attr):
 
 
 @contextmanager
-def original_delta(model):
+def original_delta(model, *, count_public=True):
     from transformers.models.qwen3_5 import modeling_qwen3_5 as m
     stats = dict(used=0, original=0, recurrent=0)
     layers = [x for x in model.modules() if isinstance(x, m.Qwen3_5GatedDeltaNet)]
@@ -55,7 +55,7 @@ def original_delta(model):
                 wrapper = counted(refs[attr], key)
                 installed.append((layer, attr, fn, wrapper))
                 setattr(layer, attr, wrapper)
-        if "jittor_trl_cuda" in sys.modules:
+        if count_public and "jittor_trl_cuda" in sys.modules:
             from jittor_trl_cuda import count_calls
             with count_calls() as calls:
                 stats["public_calls"] = calls

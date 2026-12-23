@@ -2,7 +2,7 @@
 from . import _count
 
 
-def operation(torch, jt, *, causal=False, ordered=False):
+def operation(torch, jt, *, causal=False, ordered=False, log_softmax=False):
     class Selected(torch.autograd.Function):
         @staticmethod
         def forward(ctx, x, ids):
@@ -60,7 +60,7 @@ trl_logp<<<in1->num,THREADS>>>(in0_p,in1_p,out0_p,out1_p,out2_p,out3_p,in0->shap
 CHECK(cudaGetLastError()==0);
 """.replace("THREADS", "32" if warp else "256").replace(
                 "ACC_T", "float" if warp else "double").replace(
-                "SHIFTED", str(causal).lower()).replace("FP32_MODE", "true" if fp32 else "false"))
+                "SHIFTED", str(causal).lower()).replace("FP32_MODE", "true" if fp32 and not log_softmax else "false"))
             if invalid.max().item():
                 raise IndexError("Target token outside vocabulary")
             ctx.save_for_backward(x, ids, norm, maxima)
@@ -92,7 +92,7 @@ __global__ void trl_dx(const in0_type *x,const long long *ids,const float *n,
 trl_dx<<<(in0->num+255)/256,256>>>(in0_p,in1_p,in2_p,in3_p,in4_p,out0_p,in0->shape[2],in0->num,in0->shape[1]);
 CHECK(cudaGetLastError()==0);
 """.replace("SHIFTED", str(causal).lower()).replace(
-                "FP32_MODE", str(x.dtype == torch.float32).lower()))
+                "FP32_MODE", str(x.dtype == torch.float32 and not log_softmax).lower()))
             return dx, None
     return Selected.apply
 

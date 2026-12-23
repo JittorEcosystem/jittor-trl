@@ -8,6 +8,9 @@ from . import _count as _count_compat
 from jittor_trl._gfpo import _GRPO_SHA
 
 TARGETS = {
+    "trl.experimental.online_dpo.online_dpo_trainer": "f47b6e32d6ccf644922d7f54333221c8fc179aac746993ef1310d716817444d3",
+    "trl.experimental.xpo.xpo_trainer": "51932054e7c4f3777f54db038bd499903b3e621c7d5f153c62d054d2ac5df29a",
+    "trl.experimental.nash_md.nash_md_trainer": "278a098d51adb25e624d2c5f353ec77d0558103a1aedddcc1c7839eaec291b9d",
     "trl.experimental.kto.kto_trainer": "7eebd76898812a86a02a2ce5d78f6b47d4e4d9c6500ce597d4b49a60e3f390bf",
     "trl.experimental.bco.bco_trainer": "a3a07adf53ae52cadb34b60dd0b17d65ced4d8b0388c3baaa396819d86447d59",
     "trl.trainer.grpo_trainer": _GRPO_SHA,
@@ -95,7 +98,20 @@ def patch(module, *, _replace=None, _compat=False):
         raise RuntimeError("Unexpected TRL CUDA sources")
     if _replace is None:
         from jittor.compat.module_patcher import patch_method as _replace
-    if module.__name__.startswith("trl.experimental."):
+    if module.__name__ == "trl.experimental.online_dpo.online_dpo_trainer":
+        from ._cuda_ops import operation
+        cls = module.OnlineDPOTrainer
+        fn = cls._forward
+        if getattr(fn, "_jittor_trl_cuda", False):
+            return False
+        if (fn.__module__ != module.__name__
+                or Path(fn.__code__.co_filename).resolve() != Path(module.__file__).resolve()):
+            raise RuntimeError("Unexpected Online DPO forward owner")
+        replacement = _online_forward(fn, operation(torch, jt, log_softmax=True), torch)
+        _replace(cls, "_forward", replacement, expected=fn)
+        return True
+    if module.__name__ in ("trl.experimental.kto.kto_trainer","trl.experimental.bco.bco_trainer",
+                            "trl.experimental.cpo.cpo_trainer","trl.experimental.orpo.orpo_trainer"):
         from ._cuda_ops import operation
         cls = getattr(module, module.__name__.split(".")[2].upper() + "Trainer")
         fn = cls.get_batch_logps
@@ -206,5 +222,31 @@ def _orpo_forward(cls, original, score, torch, jt):
         logps, nll = _paired_loss(x, joined["concatenated_labels"], chosen, score, dual, torch)
         return logps[:n], logps[n:], x[:n, :-1, :], x[n:, :-1, :], nll
 
+    forward._jittor_trl_cuda = True
+    return forward
+
+
+def _online_forward(original, apply, torch):
+    """Match TRL 0.29.1 Online DPO truncation, vision kwargs and causal alignment."""
+    @wraps(original)
+    def forward(self, model, prompt_ids, prompt_mask, completion_ids, completion_mask, vision_inputs=None):
+        if completion_ids.device.type != "cuda" or completion_ids.dtype != torch.int64:
+            return original(self, model, prompt_ids, prompt_mask, completion_ids, completion_mask, vision_inputs)
+        cut = max(prompt_ids.size(1) + completion_ids.size(1) - self.max_length, 0)
+        prompt = prompt_ids[:, cut:]
+        tokens = torch.cat((prompt, completion_ids), dim=1)
+        mask = torch.cat((prompt_mask[:, cut:], completion_mask), dim=1)
+        kwargs = {"attention_mask": mask}
+        if vision_inputs is not None:
+            for name in ("pixel_values", "pixel_attention_mask", "image_sizes", "image_grid_thw"):
+                if name in vision_inputs:
+                    kwargs[name] = vision_inputs[name]
+        logits = model(tokens, **kwargs).logits
+        length = prompt.size(1)
+        if length:
+            logits = logits[:, length-1:-1]
+        if not _eligible(logits, completion_ids, torch):
+            return torch.take_along_dim(logits.log_softmax(dim=-1), completion_ids.unsqueeze(-1), dim=2).squeeze(-1)
+        return apply(logits, completion_ids)
     forward._jittor_trl_cuda = True
     return forward

@@ -12,6 +12,9 @@ def test_opt_in():
     jittor_trl.register(callbacks.__setitem__)
     assert set(callbacks) == {_TARGET}
     assert set(_cuda.TARGETS) == {
+        "trl.experimental.online_dpo.online_dpo_trainer",
+        "trl.experimental.xpo.xpo_trainer",
+        "trl.experimental.nash_md.nash_md_trainer",
         "trl.trainer.sft_trainer", "trl.trainer.dpo_trainer", "trl.trainer.grpo_trainer",
         "trl.experimental.kto.kto_trainer", "trl.experimental.bco.bco_trainer",
         "trl.experimental.cpo.cpo_trainer", "trl.experimental.orpo.orpo_trainer",
@@ -162,3 +165,33 @@ def test_orpo_forward_preserves_unsupported_calls(flag):
     wrapped = _cuda._orpo_forward(Trainer, lambda *args: args, score,
                                   NS(autograd=NS(Function=type("F", (), {"apply": None}))), None)
     assert wrapped(obj, "model", "batch") == (obj, "model", "batch")
+
+
+@pytest.mark.parametrize("limit,remaining", [(12,5),(6,3),(3,0),(1,0)])
+def test_online_causal_offset_and_vision(monkeypatch,limit,remaining):
+    import numpy as np
+
+    class Matrix(np.ndarray):
+        device = NS(type="cuda")
+        def size(self, dim):
+            return self.shape[dim]
+
+    prompt = np.arange(10, dtype="int64").reshape(2,5).view(Matrix)
+    comp = np.arange(6, dtype="int64").reshape(2,3).view(Matrix)
+    torch = NS(int64=np.int64, cat=lambda parts,dim: np.concatenate(
+        [np.asarray(x) for x in parts], axis=dim).view(Matrix))
+    vision = {k:object() for k in ("pixel_values","pixel_attention_mask","image_sizes","image_grid_thw")}
+    def model(x,**kw):
+        assert tuple(x.shape) == (2,remaining+3)
+        assert np.array_equal(np.asarray(x),np.asarray(kw.pop("attention_mask")))
+        assert kw == vision
+        return NS(logits=np.arange(x.shape[1])[None,:,None])
+    monkeypatch.setattr(_cuda,"_eligible",lambda *args: True)
+    route = _cuda._online_forward(lambda *args: None,lambda x,i:x,torch)
+    score = route(NS(max_length=limit),model,prompt,prompt,comp,comp,dict(vision,unknown=1))
+    assert score.ravel().tolist() == [max(remaining-1,0)+i for i in range(3)]
+
+
+def test_online_dispatch_cpu_passthrough():
+    route = _cuda._online_forward(lambda *args: "original",None,None)
+    assert route(None,None,None,None,NS(device=NS(type="cpu")),None) == "original"
