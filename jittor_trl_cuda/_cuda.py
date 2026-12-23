@@ -75,8 +75,8 @@ def _vector_score(original, torch):
 
 
 def compatibility_patch(module, *, _replace=None):
-    if module.__name__ != "trl.trainer.grpo_trainer":
-        raise RuntimeError("Unexpected GRPO compatibility target")
+    if module.__name__ not in ("trl.trainer.grpo_trainer","trl.trainer.dpo_trainer"):
+        raise RuntimeError("Unexpected compatibility target")
     return patch(module, _replace=_replace, _compat=True)
 
 
@@ -141,7 +141,7 @@ def patch(module, *, _replace=None, _compat=False):
             return False
         if (fn is not utils.selective_log_softmax or fn.__module__ != utils.__name__
                 or Path(fn.__code__.co_filename).resolve() != Path(utils.__file__).resolve()):
-            raise RuntimeError("Unexpected GRPO scoring owner")
+            raise RuntimeError("Unexpected scoring owner")
         _replace(module, "selective_log_softmax", _vector_score(fn, torch), expected=fn)
         return True
     plan = []

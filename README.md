@@ -64,6 +64,8 @@ padded = pad_tokens(batch, torch=torch, padding_side="left", pad_to_multiple_of=
 
 PPO 可显式调用 `jittor_trl_cuda.critic.critic_cache(reference, critic, step=..., state_token=...)`。传入同一个确定性冻结主干和两个无参数函数，分别返回当前步骤和外部状态（含随机性及精度）。只允许在同一步内只读复用隐藏状态。两个输出头仍独立执行。无法保证确定性、版本跟踪或只读使用时请勿启用。 仅允许复用没有外层采集任务的 Transformers 内置子层输出记录钩子。记录钩子变化会使缓存失效，其他钩子会阻止复用。
 
+独立的兼容基线进程可用 `jittor_trl_cuda.enable_score_compatibility(task="dpo")` 对 DPO 和 MPO 的 FP32 指定词元评分使用向量化 Torch 运算，避免逐行堆叠。默认任务仍为 GRPO。不要在同一进程与 `enable()` 混用。
+
 学生和教师仅在最后的归一化不同、主干共享同一组冻结参数和缓冲区时，可显式使用 `jittor_trl_cuda.prefix.shared_prefix`。传入两个主干、各自的末层归一化、步骤函数和外部状态函数。仅用于前缀计算确定且与训练模式无关的文本场景，每次命中重新执行末层归一化。启用生成缓存、图像输入或额外输出时不复用。
 
 非 FLA 对照使用独立的 `--trajectory` 记录 15 步。对照三组使用同一记录模式，分组训练还需指定 `--logit-scratch`。完整记录仅判数值，禁止用其耗时报告提速。

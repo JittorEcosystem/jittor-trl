@@ -6,6 +6,19 @@ latency, online sampling or image preprocessing parity is claimed here.
 """
 
 
+def training_config(Config,task,out):
+    training_options=dict(max_length=256,precompute_ref_log_probs=True,disable_dropout=True,
+        loss_type=['sigmoid','bco_pair','sft'] if task=='mpo' else ['sigmoid'],
+        loss_weights=[.8,.2,1.] if task=='mpo' else None)
+    lr=.001
+    args=Config(output_dir=str(out/'trainer'),max_steps=15,per_device_train_batch_size=1,
+        gradient_accumulation_steps=1,fp16=False,bf16=False,gradient_checkpointing=False,
+        dataloader_num_workers=0,max_grad_norm=0.,remove_unused_columns=False,
+        save_strategy='no',report_to='none',logging_strategy='no',disable_tqdm=True,
+        lr_scheduler_type='constant',learning_rate=lr,seed=17,**training_options)
+    return args,lr
+
+
 def main():
     from pathlib import Path
     from contextlib import nullcontext
@@ -50,6 +63,9 @@ def main():
         if opts.cuda_extension:
             from jittor_trl_cuda import enable
             enable()
+        elif opts.nonfla:
+            from jittor_trl_cuda import enable_score_compatibility
+            enable_score_compatibility(task="dpo")
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
         assert issubclass(torch.Tensor,jt.Var)
     else:
@@ -123,15 +139,7 @@ def main():
         data=[row]
         extras['ref_model']=copy.copy(model).eval()
         assert all(a is b for a,b in zip(model.parameters(),extras['ref_model'].parameters(),strict=True))
-        opts=dict(max_length=256,precompute_ref_log_probs=True,disable_dropout=True,
-            loss_type=['sigmoid','bco_pair','sft'] if task=='mpo' else ['sigmoid'],
-            loss_weights=[.8,.2,1.] if task=='mpo' else None)
-        lr=.001
-        args=Config(output_dir=str(out/'trainer'),max_steps=15,per_device_train_batch_size=1,
-            gradient_accumulation_steps=1,fp16=False,bf16=False,gradient_checkpointing=False,
-            dataloader_num_workers=0,max_grad_norm=0.,remove_unused_columns=False,
-            save_strategy='no',report_to='none',logging_strategy='no',disable_tqdm=True,
-            lr_scheduler_type='constant',learning_rate=lr,seed=17,**opts)
+        args,lr=training_config(Config,task,out)
         # TRL precomputes reference log probabilities in the constructor.
         from contextlib import ExitStack
         adapter=variant=delta=None

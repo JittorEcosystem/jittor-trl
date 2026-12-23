@@ -64,6 +64,8 @@ padded = pad_tokens(batch, torch=torch, padding_side="left", pad_to_multiple_of=
 
 For PPO, `jittor_trl_cuda.critic.critic_cache(reference, critic, step=..., state_token=...)` accepts one shared deterministic frozen backbone and two callables returning the current step and external state including randomness and precision. Only read-only hidden states can be reused within one step. Both heads still execute independently. Leave disabled if determinism, version tracking or read-only use cannot be guaranteed. Only built-in Transformers child output recorders without an enclosing collector are allowed. Changing these recorders invalidates the cache. Other hooks prevent reuse.
 
+In a separate baseline process, use `jittor_trl_cuda.enable_score_compatibility(task="dpo")` for vectorized FP32 DPO and MPO token scoring without row stacking. The default task remains GRPO. Use a separate process for `enable()`.
+
 For deterministic, mode-independent text backbones differing only in the last normalization, use `jittor_trl_cuda.prefix.shared_prefix` with two backbones, their final norms, a step reader and an external-state reader. Parameters and buffers before that norm must be shared and frozen. Each hit runs the appropriate final norm again. Generation caches, image inputs and extra outputs are excluded.
 
 For non-FLA comparisons run `--trajectory` separately for all three arms to record 15 steps. Group training also requires `--logit-scratch`. This mode only evaluates numerical agreement. Never use its timings for throughput.

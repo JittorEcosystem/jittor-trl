@@ -38,8 +38,8 @@ def _count(name):
         counts[name] = counts.get(name, 0) + 1
 
 
-def enable_score_compatibility():
-    """Use ordinary torch primitives for FP32 GRPO scoring without row iteration.
+def enable_score_compatibility(*, task="grpo"):
+    """Use ordinary torch primitives for FP32 GRPO or DPO scoring without row iteration.
 
     For an independent baseline process only. Do not combine with enable().
     """
@@ -47,8 +47,11 @@ def enable_score_compatibility():
     from jittor_trl import arm
     from ._cuda import compatibility_patch
     arm()
-    register_module_patch("trl.trainer.grpo_trainer", compatibility_patch)
+    targets={"grpo":"trl.trainer.grpo_trainer", "dpo":"trl.trainer.dpo_trainer"}
+    if task not in targets:
+        raise ValueError("Expected grpo or dpo")
+    register_module_patch(targets[task], compatibility_patch)
     report = install_module_patches(load_entry_points=False)
     if not report.ok:
-        raise RuntimeError("Could not enable the GRPO scoring compatibility path")
+        raise RuntimeError("Could not enable the scoring compatibility path")
     return report
