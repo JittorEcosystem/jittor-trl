@@ -24,7 +24,11 @@ def main():
     parser.add_argument("--public-expansions", action="store_true")
     parser.add_argument("--public-readout", action="store_true")
     parser.add_argument("--public-scaled", action="store_true")
+    parser.add_argument("--trajectory", action="store_true")
     opts = parser.parse_args()
+    if opts.trajectory and not opts.nonfla:
+        parser.error("Full trajectories require isolated arms")
+    observed = 15 if opts.trajectory else 3
     if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.cuda_extension and opts.backend != "jittor":
@@ -161,11 +165,11 @@ def main():
             handles.append(owner.register_forward_hook(post_observer(role)))
         class Record(TrainerCallback):
             def on_pre_optimizer_step(self, args, state, control, **kwargs):
-                if state.global_step>=3: return
+                if state.global_step>=observed: return
                 assert all(p.grad is None for p in model.parameters() if p is not selected)
                 assert all(p.grad is None for p in reference.parameters())
                 step=state.global_step
-                if step>=3: return
+                if step>=observed: return
                 assert step==steps[0]
                 values[f'{step}/gradient']=take(selected.grad)
                 values[f'{step}/pre']=take(selected)
@@ -173,7 +177,7 @@ def main():
                 assert np.any(values[f'{step}/gradient'])
             def on_optimizer_step(self,args,state,control,**kwargs):
                 step=state.global_step
-                if step>=3: return
+                if step>=observed: return
                 values[f'{step}/updated']=take(selected)
                 group=optimizer.param_groups[0]
                 if 'momentum_initialized' in group:
@@ -184,7 +188,7 @@ def main():
                 values[f'{step}/momentum']=take(momentum)
                 assert np.any(values[f'{step}/updated']!=values[f'{step}/pre'])
             def on_step_end(self,args,state,control,**kwargs):
-                if state.global_step==3:
+                if state.global_step==observed:
                     for h in handles:
                         h.remove()
                     for k,v in values.items():
@@ -323,7 +327,7 @@ def main():
             trainer._get_train_sampler=lambda *a,**kw:torch.utils.data.SequentialSampler(data)
             original_backward=trainer.accelerator.backward
             def backward(loss,*a,**kw):
-                if steps[0]<3: save(f'{steps[0]}_loss',loss)
+                if steps[0]<observed: save(f'{steps[0]}_loss',loss)
                 return original_backward(loss,*a,**kw)
             trainer.accelerator.backward=backward
             from fixed_training import _temporary, fixed_training
@@ -415,7 +419,7 @@ def main():
         (out/'placement.json').write_text(json.dumps(dict(checked=checked,changed=changed,
                     job=os.environ['SLURM_JOB_ID'],node=os.environ['SLURMD_NODENAME'],
                     visible=os.environ['CUDA_VISIBLE_DEVICES'],workers=0)))
-        info=dict(nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,status='screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
+        info=dict(nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,status='trajectory_only' if opts.trajectory else 'screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
             checkpoint=str(checkpoint),scope='PRM800K 15 steps, constrained Yes/No then EOS, label judge, final text norm, no LoRA',dtype='float32',
             hardware=torch.cuda.get_device_name(0),training_loss=float(result.training_loss),lr=.001,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],

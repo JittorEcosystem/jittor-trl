@@ -20,7 +20,11 @@ def main():
     parser.add_argument("--public-expansions", action="store_true")
     parser.add_argument("--public-readout", action="store_true")
     parser.add_argument("--public-scaled", action="store_true")
+    parser.add_argument("--trajectory", action="store_true")
     opts = parser.parse_args()
+    if opts.trajectory and not opts.nonfla:
+        parser.error("Full trajectories require isolated arms")
+    observed = 15 if opts.trajectory else 3
     if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.cuda_extension and opts.backend != "jittor":
@@ -264,7 +268,7 @@ def main():
             np.save(path,physical(t))
         def record_loss(m,inputs,*a,**kw):
             i=trainer.state.global_step
-            if i>=3:return loss(m,inputs,*a,**kw)
+            if i>=observed:return loss(m,inputs,*a,**kw)
             history.append(fingerprint({k:physical(t) for k,t in inputs.items() if isinstance(t,torch.Tensor)}))
             def observe(owner,args,result):
                 record_logits(physical(result.logits),opts.logit_scratch,out,i,backend)
@@ -277,13 +281,13 @@ def main():
         class Timer(StepTimer,TrainerCallback):
             def on_optimizer_step(self,args,state,control,**kw):
                 i=state.global_step
-                if i<3:
+                if i<observed:
                     g=optimizer.param_groups[0]
                     save(i,'updated',selected)
                     save(i,'momentum',g['values'][0] if 'momentum_initialized' in g else optimizer.state[selected]['momentum_buffer'])
             def on_pre_optimizer_step(self,args,state,control,**kwargs):
                 i=state.global_step
-                if i<3:
+                if i<observed:
                     assert all(p.grad is None for p in model.parameters() if p is not selected)
                     save(i,'pre',selected)
                     save(i,'gradient',selected.grad)
@@ -398,9 +402,9 @@ def main():
         assert before==after
         timing=timer.result()
         changed=[k for k,v in model_fingerprints(model).items() if v!=state[k]]
-        assert len(changed)==1 and changed[0].endswith('.norm.weight') and len(history)==3
+        assert len(changed)==1 and changed[0].endswith('.norm.weight') and len(history)==observed
         (out/'placement.json').write_text(json.dumps(dict(changed=changed,checked=checked,history=history,job=os.environ['SLURM_JOB_ID'],workers=0)))
-        info=dict(nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,status='screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
+        info=dict(nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,status='trajectory_only' if opts.trajectory else 'screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
             checkpoint=str(checkpoint),scope='NeMo Gym 3 weather prompts repeated 5 times, independent frozen Qwen3 rollout, train final norm' if task=='nemo_gym' else '15 sequential steps disjoint seed ranges, within-step identical history reuse, real OpenEnv Catch greedy policy, final text norm, no LoRA',dtype='float32',
             hardware=torch.cuda.get_device_name(0),training_loss=float(result.training_loss),lr=.001,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],

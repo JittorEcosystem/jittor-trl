@@ -24,7 +24,12 @@ def main():
     parser.add_argument("--public-expansions", action="store_true")
     parser.add_argument("--public-readout", action="store_true")
     parser.add_argument("--public-scaled", action="store_true")
+    parser.add_argument("--trajectory", action="store_true")
+    parser.add_argument("--logit-scratch", type=Path)
     opts=parser.parse_args()
+    if opts.trajectory and not opts.nonfla:
+        parser.error("Full trajectories require isolated arms")
+    observed = 15 if opts.trajectory else 3
     if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.cuda_extension and opts.backend != "jittor":
@@ -105,8 +110,29 @@ def main():
         selected.requires_grad_(True)
         optimizer=torch.optim.SGD([selected], lr=.01, momentum=.9)
         initial=selected.detach().cpu().numpy().copy()
+        if opts.trajectory and opts.logit_scratch is None:
+            parser.error("Full group trajectories require --logit-scratch")
+        def capture(key, value):
+            if isinstance(value,torch.Tensor):
+                assert value.device.type=="cuda"
+                value=value.detach().cpu().numpy().copy()
+            array=np.asarray(value)
+            assert array.size and np.isfinite(array).all()
+            with (out/f"{trainer.state.global_step}_{key}.npy").open("xb") as stream:
+                np.save(stream,array)
         class Timer(StepTimer,TrainerCallback):
+            def on_optimizer_step(self,args,state,control,**kwargs):
+                if opts.trajectory:
+                    capture("updated",selected)
+                    group=optimizer.param_groups[0]
+                    buffer=(group["values"][0] if "momentum_initialized" in group
+                            else optimizer.state[selected]["momentum_buffer"])
+                    capture("momentum",buffer)
             def on_pre_optimizer_step(self,args,state,control,**kwargs):
+                if opts.trajectory:
+                    capture("gradient",selected.grad)
+                    capture("lr",np.float64(optimizer.param_groups[0]["lr"]))
+                    capture("pre",selected)
                 if state.global_step==0:
                     assert selected.grad.device.type=='cuda'
                     grad=selected.grad.detach().cpu().numpy().copy()
@@ -164,6 +190,18 @@ def main():
                 install = attention_scope(text)
                 if install is not None:
                     attention_calls = scopes.enter_context(install(text, torch, jt))
+            if opts.trajectory:
+                from logit_comparison import record_logits
+                def observe(module,inputs,output):
+                    assert output.logits.device.type=="cuda"
+                    record_logits(output.logits.detach().cpu().numpy().copy(),
+                                  opts.logit_scratch,out,trainer.state.global_step,backend)
+                scopes.callback(model.register_forward_hook(observe).remove)
+                def tracked_loss(*args,**kwargs):
+                    result=loss(*args,**kwargs)
+                    capture("loss",result[0] if isinstance(result,tuple) else result)
+                    return result
+                trainer.compute_loss=tracked_loss
             result=trainer.train()
         assert len(rollouts)==15
         final=selected.detach().cpu().numpy().copy()
@@ -178,7 +216,7 @@ def main():
         after=jt.core.backend_fallback_count() if jt else None
         assert before==after and (jt is None or after==0)
         timing=timer.result()
-        info=dict(nonfla=opts.nonfla,delta=delta,status='screening_completed',backend=backend,task=task,model=checkpoint.name,iterations=10,warmup=5,
+        info=dict(nonfla=opts.nonfla,delta=delta,status='trajectory_only' if opts.trajectory else 'screening_completed',backend=backend,task=task,model=checkpoint.name,iterations=10,warmup=5,
             checkpoint=str(checkpoint),scope='fixed completions, final text norm, no LoRA',dtype='float32',
             hardware=torch.cuda.get_device_name(0),training_loss=float(result.training_loss),lr=.01,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],

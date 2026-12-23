@@ -9,11 +9,38 @@ def require(value, message):
         raise ValueError(message)
 
 
+def check_inventory(native,files,logs):
+    task=native["task"]
+    keys={"pre","gradient","updated","lr","loss"}
+    if task not in ("prm","reward"):
+        keys.add("momentum")
+    accumulation=2 if task in ("dpo","mpo") or (
+        task in ("sft","cpo","orpo") and native.get("pair_batch")==1) else 1
+    for key in keys:
+        n=15*accumulation if key=="loss" else 15
+        require({f"{i}_{key}.npy" for i in range(n)} <= files, "incomplete "+key)
+    if task in ("prm","reward"):
+        require({f"{i}_logits.npy" for i in range(15)} <= files,"incomplete scores")
+        return
+    n={"rloo":60,"gkd":30,"kto":60,"bco":30}.get(task,15*accumulation)
+    if task in ("ppo","online_dpo","xpo","nash_md"):
+        batches=native["inputs"]["batches"]
+        require({entry[0] for entry in batches}==set(range(15)),"missing online step")
+        for step in range(15):
+            require({"policy","reference"} <= {entry[1] for entry in batches if entry[0]==step},
+                    "missing policy or reference")
+        n=len(batches)
+    require(logs=={f"{i}_logits.json" for i in range(n)},"incomplete logit trace")
+
+
 def compare(folder):
     import numpy as np
     dirs = [Path(folder) / d for d in ("native", "base", "jittor")]
     rows = [json.loads((d / "result.json").read_text()) for d in dirs]
     native = rows[0]
+    trajectory=native.get("status")=="trajectory_only"
+    require(all(r.get("status")==native.get("status") for r in rows),"mixed recording modes")
+    require(native.get("status") in (None,"trajectory_only","screening_completed"),"unsupported mode")
     times = []
     hits = []
     files = {p.name for p in dirs[0].glob("*.npy")}
@@ -25,6 +52,8 @@ def compare(folder):
             require(all(f"{step}_{key}.npy" in files for key in
                         ("gradient","momentum","updated","pre","lr","loss")), "missing trajectory")
 
+    if trajectory:
+        check_inventory(native,files,summary_names)
     diffs = {}
     for idx, (d, row) in enumerate(zip(dirs, rows)):
         require(row["nonfla"] and row["cuda_extension"] == (idx == 2), "invalid arm")
@@ -32,6 +61,11 @@ def compare(folder):
         for key in ("task", "checkpoint", "inputs", "dtype", "hardware", "lr"):
             require(row[key] == native[key], key)
         require(row["delta"]["used"] == 0, "forbidden path")
+        if "auxiliary" in row["delta"]:
+            aux=row["delta"]["auxiliary"]
+            require(aux["used"]==0,"forbidden auxiliary path")
+            if "qwen" in row["checkpoint"].lower():
+                require(aux["original"]>0,"no original auxiliary call")
         counts = row["delta"].get("public_calls")
         if counts is not None:
             require(isinstance(counts, dict) and all(type(v) is int and v > 0 for v in counts.values()), "call counts")
@@ -82,6 +116,9 @@ def compare(folder):
             require(type(result["outside"]) is int and 0 <= result["outside"] <= np.prod(ref["shape"]), "invalid count")
             failures[path.name] = result["outside"]
         diffs[d.name] = {k:v for k,v in failures.items() if v}
+    if trajectory:
+        return dict(task=native["task"], trajectory_only=True, outside=diffs,
+                    public_calls=hits, numerical_pass=not any(diffs.values()))
     return dict(task=native["task"], median_ms=[v*1000 for v in times], A_over_C=times[0]/times[2],
                 B_over_C=times[1]/times[2], peak_C_over_A=rows[2]["peak_allocated_bytes"]/native["peak_allocated_bytes"],
                 outside=diffs, public_calls=hits, screen_only=True,

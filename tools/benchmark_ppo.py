@@ -21,7 +21,11 @@ def main():
     parser.add_argument("--public-readout", action="store_true")
     parser.add_argument("--public-scaled", action="store_true")
     parser.add_argument("--public-critic",action="store_true")
+    parser.add_argument("--trajectory", action="store_true")
     opts = parser.parse_args()
+    if opts.trajectory and not opts.nonfla:
+        parser.error("Full trajectories require isolated arms")
+    observed = 15 if opts.trajectory else 3
     if opts.public_critic and not (opts.nonfla and opts.cuda_extension):
         parser.error("Shared critic scoring requires the isolated candidate")
     if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled) and not (opts.cuda_extension and opts.nonfla):
@@ -165,7 +169,7 @@ def main():
         def record(label):
             def hook(module,args,result):
                 i=len(losses)
-                if i>=3:return
+                if i>=observed:return
                 key=str(i)+'_'+label
                 j=seen.get(key,0)
 
@@ -234,13 +238,13 @@ def main():
         backward=trainer.accelerator.backward
         def capture(loss,*args,**kwargs):
             i=len(losses)
-            if i<3:
+            if i<observed:
                 save(f'{i}_loss',physical(loss).reshape(()))
                 save(f'{i}_pre',flat(parameters.values()))
                 save(f'{i}_lr',np.float64(optimizer.param_groups[0]['lr']))
             losses.append(loss.detach())
             result=backward(loss,*args,**kwargs)
-            if i<3:
+            if i<observed:
                 assert all(p.grad is None for p in actor.parameters() if p is not selected)
                 assert all(p.grad is None for p in reference.parameters())
                 save(f'{i}_gradient',flat(v.grad for v in parameters.values()))
@@ -254,12 +258,12 @@ def main():
         def observe_step(*a,**kw):
             result=step(*a,**kw)
             i=len(losses)-1
-            if i<3:
+            if i<observed:
                 save(f'{i}_updated',flat(parameters.values()))
                 g=optimizer.param_groups[0]
                 items=g['values'] if 'momentum_initialized' in g else [optimizer.state[p]['momentum_buffer'] for p in parameters.values()]
                 save(f'{i}_momentum',flat(items))
-                if i==2:
+                if i==observed-1:
                     for h in handles:h.remove()
             return result
         trainer.optimizer.step=observe_step
@@ -351,7 +355,7 @@ def main():
         assert np.isfinite(trace).all()
         after=jt.core.backend_fallback_count() if jt else None
         assert before==after and (jt is None or after==0)
-        info=dict(nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,status='screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
+        info=dict(nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,status='trajectory_only' if opts.trajectory else 'screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
             checkpoint=str(checkpoint),scope='PRM800K PPO with label reward, constrained Yes/No then EOS, from prepared batch through on_step_end, final norm and value head, no LoRA',dtype='float32',
             hardware=torch.cuda.get_device_name(0),training_loss=float(np.mean(trace)),losses=trace,lr=.001,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],

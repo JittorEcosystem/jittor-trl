@@ -35,7 +35,11 @@ def main():
     parser.add_argument("--public-readout", action="store_true")
     parser.add_argument("--public-scaled", action="store_true")
     parser.add_argument("--public-prefix",action="store_true")
+    parser.add_argument("--trajectory", action="store_true")
     opts = parser.parse_args()
+    if opts.trajectory and not opts.nonfla:
+        parser.error("Full trajectories require isolated arms")
+    observed = 15 if opts.trajectory else 3
     if opts.public_prefix and not (opts.cuda_extension and opts.nonfla):
         parser.error("Prefix reuse requires the isolated candidate")
     if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled) and not (opts.cuda_extension and opts.nonfla):
@@ -156,7 +160,7 @@ def main():
             np.save(out/f'{step}_{key}.npy',a)
         def observe(label):
             def hook(owner,inputs,output):
-                if trainer.state.global_step<3:
+                if trainer.state.global_step<observed:
                     save(2*trainer.state.global_step+int(label=='teacher_logits'),'logits',output.logits)
             return hook
         handles=[model.register_forward_hook(observe('student_logits')),teacher.register_forward_hook(observe('teacher_logits'))]
@@ -168,16 +172,16 @@ def main():
                 return super().on_step_begin(args,state,control,**kw)
 
             def on_optimizer_step(self,args,state,control,**kwargs):
-                if state.global_step<3:
+                if state.global_step<observed:
                     save(state.global_step,'updated',selected)
                     group=optimizer.param_groups[0]
                     v=group['values'][0] if 'momentum_initialized' in group else optimizer.state[selected]['momentum_buffer']
                     save(state.global_step,'momentum',v)
-                    if state.global_step==2:
+                    if state.global_step==observed-1:
                         for h in handles:
                             h.remove()
             def on_pre_optimizer_step(self,args,state,control,**kwargs):
-                if state.global_step<3:
+                if state.global_step<observed:
                     assert all(p.grad is None for p in teacher.parameters())
                     assert all(p.grad is None for p in model.parameters() if p is not selected)
                     save(state.global_step,'lr',optimizer.param_groups[0]['lr'])
@@ -198,10 +202,10 @@ def main():
             def _get_train_sampler(self,*args,**kwargs):
                 return torch.utils.data.SequentialSampler(self.train_dataset)
             def compute_loss(self,model,batch,return_outputs=False,num_items_in_batch=None):
-                if len(history)<3:
+                if len(history)<observed:
                     history.append(fingerprint({k:physical(v) for k,v in batch.items() if isinstance(v,torch.Tensor)}))
                 value=super().compute_loss(model,batch,return_outputs,num_items_in_batch)
-                if self.state.global_step<3:
+                if self.state.global_step<observed:
                     save(self.state.global_step,'loss',value[0] if isinstance(value,tuple) else value)
                 return value
         trainer=Measured(model=model,teacher_model=teacher,args=args,train_dataset=dataset,data_collator=collate,processing_class=tokenizer,
@@ -249,7 +253,7 @@ def main():
         if coverage is not None and not opts.nonfla:
             assert coverage["used"] > 0
         assert np.array_equal(teacher_state,teacher_norm.detach().cpu().numpy())
-        assert len(history)==3 and all('input_ids' in h for h in history)
+        assert len(history)==observed and all('input_ids' in h for h in history)
         final=selected.detach().cpu().numpy().copy()
         assert np.isfinite(final).all() and np.any(initial!=final)
         np.save(out/'final.npy',final)
@@ -267,7 +271,7 @@ def main():
         (out/'placement.json').write_text(json.dumps(dict(checked=checked,changed=changed,
                     job=os.environ['SLURM_JOB_ID'],node=os.environ['SLURMD_NODENAME'],
                     visible=os.environ['CUDA_VISIBLE_DEVICES'],workers=0)))
-        info=dict(nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,status='screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
+        info=dict(nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,status='trajectory_only' if opts.trajectory else 'screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
             checkpoint=str(checkpoint),scope='UltraFeedback 15 chosen pairs 128+128 offline self-teacher (+0.05 student norm) distillation, final text norm, no LoRA',dtype='float32',
             hardware=torch.cuda.get_device_name(0),training_loss=float(result.training_loss),lr=.05,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],

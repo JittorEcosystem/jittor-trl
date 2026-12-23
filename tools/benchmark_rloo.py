@@ -20,7 +20,11 @@ def main():
     parser.add_argument("--public-expansions", action="store_true")
     parser.add_argument("--public-readout", action="store_true")
     parser.add_argument("--public-scaled", action="store_true")
+    parser.add_argument("--trajectory", action="store_true")
     opts = parser.parse_args()
+    if opts.trajectory and not opts.nonfla:
+        parser.error("Full trajectories require isolated arms")
+    observed = 15 if opts.trajectory else 3
     if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.cuda_extension and opts.backend != "jittor":
@@ -170,16 +174,16 @@ def main():
                 return super().on_step_begin(args,state,control,**kw)
 
             def on_optimizer_step(self,args,state,control,**kwargs):
-                if state.global_step<3:
+                if state.global_step<observed:
                     save(state.global_step,'updated',selected)
                     group=optimizer.param_groups[0]
                     v=group['values'][0] if 'momentum_initialized' in group else optimizer.state[selected]['momentum_buffer']
                     save(state.global_step,'momentum',v)
-                    if state.global_step==2:
+                    if state.global_step==observed-1:
                         for h in handles:
                             h.remove()
             def on_pre_optimizer_step(self,args,state,control,**kwargs):
-                if state.global_step<3:
+                if state.global_step<observed:
                     assert all(p.grad is None for p in model.parameters() if p is not selected)
                     save(state.global_step,'lr',optimizer.param_groups[0]['lr'])
                     save(state.global_step,'pre',selected)
@@ -210,7 +214,7 @@ def main():
         @functools.wraps(orig_loss)
         def recorded(*a,**kw):
             output=orig_loss(*a,**kw)
-            if trainer.state.global_step<3:
+            if trainer.state.global_step<observed:
                 save(trainer.state.global_step,'loss',output[0] if isinstance(output,tuple) else output)
             return output
         trainer.compute_loss=recorded
@@ -279,13 +283,13 @@ def main():
         sync(torch,jt)
         after=jt.core.backend_fallback_count() if jt else None
         assert before==after
-        assert len(history)==12 and trainer.state.global_step==15
+        assert len(history)==4*observed and trainer.state.global_step==15
         expected['batches']=history
         changed=[k for k,v in fingerprints(model).items() if state0[k]!=v]
         assert changed==['parameter.model.'+('text_model' if name=='smol' else 'language_model')+'.norm.weight'],changed
         (out/'placement.json').write_text(json.dumps(dict(checked=checked,changed=changed,job=os.environ['SLURM_JOB_ID'],workers=0)))
         timing=timer.result()
-        info=dict(nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,status='screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
+        info=dict(nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,status='trajectory_only' if opts.trajectory else 'screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
             checkpoint=str(checkpoint),scope='PRM800K 15 math steps, constrained Yes/No then EOS, final text norm, no LoRA',dtype='float32',
             hardware=torch.cuda.get_device_name(0),training_loss=float(result.training_loss),lr=.001,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],

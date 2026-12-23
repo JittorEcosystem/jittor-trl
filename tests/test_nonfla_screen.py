@@ -91,3 +91,37 @@ def test_no_relaxed_tolerance(tmp_path):
     p.write_text(json.dumps(row))
     with pytest.raises(ValueError):
         compare(tmp_path)
+
+
+def test_full_recording_is_never_a_speed_measurement(tmp_path):
+    import shutil
+    sample(tmp_path)
+    for arm in ("native","base","jittor"):
+        d=tmp_path/arm
+        p=d/"result.json"
+        row=json.loads(p.read_text())
+        row["status"]="trajectory_only"
+        p.write_text(json.dumps(row))
+        for i in range(3,15):
+            for src in d.glob("0_*"):
+                shutil.copyfile(src,d/(str(i)+src.name[1:]))
+    result=compare(tmp_path)
+    assert result["numerical_pass"] and "A_over_C" not in result
+    for arm in ("native","base","jittor"):
+        (tmp_path/arm/"14_logits.json").unlink()
+    with pytest.raises(ValueError,match="logit trace"):
+        compare(tmp_path)
+
+
+@pytest.mark.parametrize("bad",["status","auxiliary"])
+def test_reject_mixed_modes_and_hidden_delta(tmp_path,bad):
+    sample(tmp_path)
+    p=tmp_path/"base"/"result.json"
+    row=json.loads(p.read_text())
+    if bad=="status":
+        row["status"]="trajectory_only"
+    else:
+        row["delta"]["auxiliary"]={"used":1,"original":1}
+    p.write_text(json.dumps(row))
+    with pytest.raises(ValueError):
+        compare(tmp_path)
