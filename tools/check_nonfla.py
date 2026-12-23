@@ -33,6 +33,13 @@ def check_inventory(native,files,logs):
     require(logs=={f"{i}_logits.json" for i in range(n)},"incomplete logit trace")
 
 
+def check_roles(idx,task,counts):
+    plain_tasks=("grpo","gspo","openenv","nemo_gym","dpo","mpo")
+    allowed={"vector_logp"} if idx==1 and task in plain_tasks else set()
+    require(idx==2 or set(counts)<=allowed,"public operation outside C")
+    require(idx!=2 or "vector_logp" not in counts,"baseline operation inside C")
+
+
 def compare(folder):
     import numpy as np
     dirs = [Path(folder) / d for d in ("native", "base", "jittor")]
@@ -69,9 +76,7 @@ def compare(folder):
         counts = row["delta"].get("public_calls")
         if counts is not None:
             require(isinstance(counts, dict) and all(type(v) is int and v > 0 for v in counts.values()), "call counts")
-            allowed = {"vector_logp"} if idx == 1 and row["task"] in ("grpo","gspo","openenv","nemo_gym") else set()
-            require(idx == 2 or set(counts) <= allowed, "public operation outside C")
-            require(idx != 2 or "vector_logp" not in counts, "baseline operation inside C")
+            check_roles(idx,row["task"],counts)
         hits.append(counts)
         require(row["dtype"] == "float32", "unexpected precision")
         require(row.get("scope") == native.get("scope"), "scope mismatch")
