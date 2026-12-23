@@ -12,7 +12,6 @@ def main():
     import importlib.metadata,sys,copy,json,hashlib
     import torch,numpy as np
     import argparse
-    from vision_preference import vision_preference
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model',choices=('smol','qwen'),required=True)
     parser.add_argument('--task',choices=('mpo','dpo'),required=True)
@@ -20,7 +19,17 @@ def main():
     parser.add_argument('--checkpoint',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--batch',type=Path,required=True,help="Offline NPZ from --backend native")
+    parser.add_argument('--nonfla',action='store_true')
+    parser.add_argument('--cuda-extension',action='store_true')
+    parser.add_argument('--image-shape',type=int,nargs=2,default=[64,64],metavar=('HEIGHT','WIDTH'))
     opts=parser.parse_args()
+    if opts.cuda_extension and (not opts.nonfla or opts.backend!='jittor'):
+        parser.error("CUDA extension requires Jittor and --nonfla")
+    height,width=opts.image_shape
+    if min(height,width)<8 or max(height,width)>1024:
+        parser.error("Image sides must be in [8,1024]")
+    if not opts.nonfla and (height,width)!=(64,64):
+        parser.error("Legacy fixture uses a fixed image")
     name,task,backend,out=opts.model,opts.task,opts.backend,opts.output
     checkpoint=opts.checkpoint.resolve(strict=True)
     projection={'qwen':'model.visual.merger.linear_fc2.weight','smol':'model.connector.modality_projection.proj.weight'}
@@ -29,7 +38,6 @@ def main():
     from real_model_classification import verify_transformers
     from _runtime import payload_hashes
     from benchmark_real_model_vision import StepTimer,sync
-    from paired_dpo import paired_dpo
     import trl
     assert importlib.metadata.version('trl')=='0.29.1' and importlib.metadata.version('transformers')=='5.9.0'
     verify_transformers()
@@ -39,6 +47,9 @@ def main():
         import jittor as jt,jittor_trl
         from jittor.compat.module_patcher import install_module_patches
         jittor_trl.arm()
+        if opts.cuda_extension:
+            from jittor_trl_cuda import enable
+            enable()
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
         assert issubclass(torch.Tensor,jt.Var)
     else:
@@ -57,19 +68,27 @@ def main():
     processor=AutoProcessor.from_pretrained(checkpoint,local_files_only=True,trust_remote_code=False)
     if name=='smol':
         processor.image_processor.do_image_splitting=False
-    image=np.zeros((64,64,3),np.uint8)
-    image[16:48,16:48,0]=255
+    image=np.zeros((height,width,3),np.uint8)
+    side=min(height,width)//2
+    y,x=(height-side)//2,(width-side)//2
+    image[y:y+side,x:x+side,0]=255
     row=dict(images=[Image.fromarray(image)],prompt=[dict(role='user',content='What color is the square?')],
              chosen=[dict(role='assistant',content='The square is red.')],
              rejected=[dict(role='assistant',content='The square is green.')])
+    image_sha=hashlib.sha256(image.tobytes()).hexdigest()
     if backend=='native':
         tensors=DataCollatorForVisionPreference(processor=processor)([row])
         batch={k:v.detach().cpu().numpy().copy() for k,v in tensors.items()}
         with opts.batch.open('xb') as file:
-            np.savez(file,**batch)
+            if opts.nonfla:
+                np.savez(file,source_sha=np.array(image_sha),**batch)
+            else:
+                np.savez(file,**batch)
     else:
         with np.load(opts.batch,allow_pickle=False) as file:
             batch={key:file[key] for key in file.files}
+        if opts.nonfla:
+            assert batch.pop('source_sha').item()==image_sha
     assert {'pixel_values','attention_mask','input_ids','completion_mask'}<=batch.keys()
     assert batch['input_ids'].shape[0]==2 and batch['input_ids'].shape[1]<=256
     expected={k:[list(v.shape),str(v.dtype),hashlib.sha256(v.tobytes()).hexdigest()] for k,v in batch.items()}
@@ -114,14 +133,30 @@ def main():
             save_strategy='no',report_to='none',logging_strategy='no',disable_tqdm=True,
             lr_scheduler_type='constant',learning_rate=lr,seed=17,**opts)
         # TRL precomputes reference log probabilities in the constructor.
-        from vision_preference import reference_grid
-        with reference_grid(model,torch) if jt else nullcontext():
-            trainer=Trainer(model=model,args=args,train_dataset=Dataset.from_list(data),processing_class=processor,
-                data_collator=collate,callbacks=[timer],optimizers=(torch.optim.SGD([selected],lr=lr,momentum=.9),None),**extras)
-        references=[float(trainer.train_dataset[0][k]) for k in ('ref_chosen_logps','ref_rejected_logps')]
-        assert np.isfinite(references).all()
-        with (paired_dpo() if jt else nullcontext() as adapter,
-              vision_preference(trainer,torch) if jt else nullcontext() as variant):
+        from contextlib import ExitStack
+        adapter=variant=delta=None
+        with ExitStack() as stack:
+            if opts.nonfla:
+                from nonfla_guard import original_delta
+                delta=stack.enter_context(original_delta(model))
+                grid=nullcontext()
+            elif jt:
+                from vision_preference import reference_grid
+                grid=reference_grid(model,torch)
+            else:
+                grid=nullcontext()
+            with grid:
+                trainer=Trainer(model=model,args=args,train_dataset=Dataset.from_list(data),processing_class=processor,
+                    data_collator=collate,callbacks=[timer],optimizers=(torch.optim.SGD([selected],lr=lr,momentum=.9),None),**extras)
+            references=[float(trainer.train_dataset[0][k]) for k in ('ref_chosen_logps','ref_rejected_logps')]
+            assert np.isfinite(references).all()
+            if jt and not opts.nonfla:
+                from paired_dpo import paired_dpo
+                from vision_preference import vision_preference
+                adapter=stack.enter_context(paired_dpo())
+                variant=stack.enter_context(vision_preference(trainer,torch))
+            if opts.nonfla:
+                np.save(out/'initial.npy',selected.detach().cpu().numpy().copy())
             result=trainer.train()
         sync(torch,jt)
         np.save(out/'final.npy',selected.detach().cpu().numpy().copy())
@@ -134,6 +169,9 @@ def main():
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],
             peak_allocated_bytes=timing['measured_memory']['peak_allocated_bytes'],inputs=expected,
             fallback_before=before,fallback_after=after,adapter_sha256=variant,paired_dpo_sha256=adapter,l4_accepted=False)
+        if opts.nonfla:
+            info.update(nonfla=True,delta=delta,cuda_extension=opts.cuda_extension,
+                        image_sha=image_sha,image_shape=[height,width])
         (out/'result.json').write_text(json.dumps(info,indent=2))
 
 
