@@ -33,9 +33,12 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--batch',type=Path,required=True,help="Offline NPZ from --backend native")
     parser.add_argument('--nonfla',action='store_true')
+    parser.add_argument('--grid-compat',action='store_true')
     parser.add_argument('--cuda-extension',action='store_true')
     parser.add_argument('--image-shape',type=int,nargs=2,default=[64,64],metavar=('HEIGHT','WIDTH'))
     opts=parser.parse_args()
+    if opts.grid_compat and not opts.nonfla:
+        parser.error("Grid compatibility requires --nonfla")
     if opts.cuda_extension and (not opts.nonfla or opts.backend!='jittor'):
         parser.error("CUDA extension requires Jittor and --nonfla")
     height,width=opts.image_shape
@@ -147,6 +150,9 @@ def main():
             if opts.nonfla:
                 from nonfla_guard import original_delta
                 delta=stack.enter_context(original_delta(model))
+                if opts.grid_compat and jt:
+                    from jittor_transformers_cuda import fractional_grids
+                    delta["patch_grid"]=stack.enter_context(fractional_grids(model))
                 grid=nullcontext()
             elif jt:
                 from vision_preference import reference_grid
@@ -178,7 +184,7 @@ def main():
             peak_allocated_bytes=timing['measured_memory']['peak_allocated_bytes'],inputs=expected,
             fallback_before=before,fallback_after=after,adapter_sha256=variant,paired_dpo_sha256=adapter,l4_accepted=False)
         if opts.nonfla:
-            info.update(nonfla=True,delta=delta,cuda_extension=opts.cuda_extension,
+            info.update(grid_compat=opts.grid_compat,nonfla=True,delta=delta,cuda_extension=opts.cuda_extension,
                         image_sha=image_sha,image_shape=[height,width])
         (out/'result.json').write_text(json.dumps(info,indent=2))
 

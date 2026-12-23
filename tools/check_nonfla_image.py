@@ -23,6 +23,10 @@ def compare(folder):
         check(row['backend']==('jittor' if i else 'native') and row['nonfla'] is True
               and row['cuda_extension'] is (i==2),'arm')
         check(row['delta']['used']==0 and row['adapter_sha256'] is row['paired_dpo_sha256'] is None,'legacy')
+        check(row.get('grid_compat',False)==ref.get('grid_compat',False),'mixed grid settings')
+        if i and row.get('grid_compat'):
+            g=row['delta']['patch_grid']
+            check(g['grid']>0 and not g['fallback'],'grid compatibility missing')
         if row['model']=='qwen':
             check(row['delta']['original']>0,'no reference DeltaNet')
         if i:
