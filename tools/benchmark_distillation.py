@@ -35,6 +35,7 @@ def main():
     parser.add_argument("--public-readout", action="store_true")
     parser.add_argument("--public-scaled", action="store_true")
     parser.add_argument("--public-power", action="store_true")
+    parser.add_argument("--public-clear", action="store_true")
     parser.add_argument("--public-prefix",action="store_true")
     parser.add_argument("--trajectory", action="store_true")
     opts = parser.parse_args()
@@ -43,7 +44,7 @@ def main():
     observed = 15 if opts.trajectory else 3
     if opts.public_prefix and not (opts.cuda_extension and opts.nonfla):
         parser.error("Prefix reuse requires the isolated candidate")
-    if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power) and not (opts.cuda_extension and opts.nonfla):
+    if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.cuda_extension and opts.backend != "jittor":
         parser.error("CUDA adapter requires Jittor")
@@ -221,8 +222,8 @@ def main():
         with ExitStack() as stack:
             if opts.nonfla:
                 from nonfla_guard import original_delta
-                coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power))
-                coverage["auxiliary"] = stack.enter_context(original_delta(teacher, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power))
+                coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear))
+                coverage["auxiliary"] = stack.enter_context(original_delta(teacher, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear))
             if opts.public_prefix:
                 from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
                 right = teacher.model.text_model if hasattr(teacher.model,"text_model") else teacher.model.language_model

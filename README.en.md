@@ -83,3 +83,12 @@ For models that support integer `logits_to_keep` with causal suffix semantics, u
 Use `jittor_trl_cuda.enable_score_compatibility(task="rloo")` in a separate baseline process for plain FP32 vector scoring. The optional CUDA entry point `enable()` also covers RLOO token scoring. Both preserve trainer sampling and rewards.
 
 `shared_prefix(..., capacity=2)` retains two interleaved frozen prefixes within a step. Capacity is a positive entry count and defaults to one. Each entry retains one hidden state. Inputs, step, parameter versions and external state are still checked on each call.
+
+After wrapping and installing adapters for single-device training, use
+`jittor_trl_cuda.training.stable_gradient_clear(model, fixed_topology=True)`
+only when parameter objects and module topology stay fixed for the entire scope.
+The roster is cached, but every call still checks current gradients of all
+parameters, including frozen ones. Unfreezing needs no refresh. For dynamic
+addition, removal or replacement use a monotonic integer `topology_version`
+callback instead. A changed version disables reuse. Leave this off if neither
+contract holds. The exit audit detects violations and cannot undo training.

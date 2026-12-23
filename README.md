@@ -83,3 +83,10 @@ PPO 可显式调用 `jittor_trl_cuda.critic.critic_cache(reference, critic, step
 RLOO 可在独立进程用 `jittor_trl_cuda.enable_score_compatibility(task="rloo")` 启用普通 FP32 向量化评分。可选 CUDA 入口 `enable()` 也覆盖 RLOO 的指定词元评分。两种路径均保留训练器的采样和奖励计算。
 
 `shared_prefix(..., capacity=2)` 可在同一步中保留两个交错的冻结前缀。容量是正整数条目数，默认 1。每个条目占用一份隐藏状态的显存。输入、步骤、参数版本和外部状态仍逐次检查。
+
+在单设备训练完成模型包装和适配器安装后，可显式使用
+`jittor_trl_cuda.training.stable_gradient_clear(model, fixed_topology=True)`
+上下文。仅限作用域内参数对象和模块结构保持固定的模型。它缓存参数列表，
+每次仍检查所有参数当前的梯度，含冻结参数。解冻无需重建列表。
+动态增删或替换参数时，改用 `topology_version` 回调，返回每次变更后递增的整数。
+版本改变后回退。无法保证该约定时请勿启用。退出时的检查只能发现违规，不能撤销训练。
