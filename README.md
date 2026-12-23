@@ -141,3 +141,5 @@ KTO 的 packed_metrics 在原版解码器训练器中按连续标签切片，保
 jittor_trl_cuda.prefix.frozen_features 仅在调用方显式声明确定性且提供外部状态标记后跨步复用冻结文本特征。要求末层缩放不在前缀中共享，无随机操作、未跟踪的修改或外部可训练参数。每次均重新计算末层归一化、输出和梯度。固定输入的高命中结果必须与不同输入的常规训练分开报告。
 
 可显式使用 stable_trainer(trainer, fixed_topology=True, fixed_trainability=True) 仅对可训练参数清空梯度和计算梯度范数。调用方须保证作用域内训练标记不变，冻结参数始终没有梯度。动态解冻或手工写入梯度时保留默认选项。退出检查无法检测临时变更。
+
+在模块树及其遍历方法固定的单设备训练中，stable_trainer 可选 fixed_children=True。只缓存标准 children 和 dfs 实现的直接子模块顺序，仍执行原有 train 方法。动态模块树须保持关闭。

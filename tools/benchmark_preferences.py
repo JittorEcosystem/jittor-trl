@@ -38,6 +38,7 @@ def main():
     parser.add_argument("--public-scaled", action="store_true")
     parser.add_argument("--public-power", action="store_true")
     parser.add_argument("--public-clear", action="store_true")
+    parser.add_argument("--public-fixed-children", action="store_true")
     parser.add_argument("--public-static-roster", action="store_true")
     parser.add_argument("--public-roster", action="store_true")
     parser.add_argument("--public-metrics",action="store_true")
@@ -46,6 +47,8 @@ def main():
     parser.add_argument("--public-paired", action="store_true")
     parser.add_argument("--public-kl-mode", action="store_true")
     opts = parser.parse_args()
+    if opts.public_fixed_children and not opts.public_roster:
+        parser.error("--public-fixed-children requires --public-roster")
     if opts.public_static_roster and not opts.public_roster:
         parser.error("--public-static-roster requires --public-roster")
     if opts.public_kl_mode and (not opts.public_reference_mode or opts.task!="kto" or opts.kl_eager):
@@ -390,7 +393,7 @@ def main():
               _temporary(entries) if jt and not opts.nonfla else nullcontext(),
               projection_scope as hits,
               fixed_training(trainer, model, optimizer, selected) if jt and not opts.nonfla else nullcontext(),
-              original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage):
+              original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, fixed_children=opts.public_fixed_children, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage):
             reference_seconds = None
             if reference_run:
                 context = nullcontext()

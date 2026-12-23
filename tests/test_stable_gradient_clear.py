@@ -165,3 +165,51 @@ def test_static_trainability_exit_guard(model,name,value):
         with stable_gradient_clear(model,fixed_topology=True,fixed_trainability=True):
             setattr(model.items[0],name,value)
     assert "zero_grad" not in vars(model)
+
+
+def test_fixed_children_preserves_custom_train_and_shared_visits(monkeypatch):
+    from jittor_trl_cuda.training import _fixed_children
+    events=[]
+    class Tree:
+        def __init__(self,*kids):
+            self.kids=list(kids)
+        def children(self):
+            return list(self.kids)
+        def dfs(self):
+            pass
+        def modules(self):
+            return list(dict.fromkeys([self]+[m for c in self.children() for m in c.modules()]))
+        def train(self,mode=True):
+            self.training=mode
+            for c in self.children():
+                c.train(mode)
+    class Leaf(Tree):
+        def train(self,mode=True):
+            events.append(mode)
+            super().train(mode)
+    class Custom(Tree):
+        def children(self):
+            return super().children()
+    class Dynamic(Tree):
+        def dfs(self):
+            pass
+    monkeypatch.setitem(sys.modules,"torch",NS(nn=NS(Module=Tree)))
+    leaf=Leaf()
+    root=Tree(Tree(leaf),Custom(leaf),Dynamic())
+    with _fixed_children(root) as stats:
+        assert stats["nodes"]==3
+        root.children().clear()
+        assert len(root.children())==3
+        root.train(False)
+        root.train(True)
+        assert stats["reads"]==10
+    assert events==[False,False,True,True]
+    assert all("children" not in vars(m) for m in root.modules())
+    with pytest.raises(RuntimeError,match="Direct children"):
+        with _fixed_children(root):
+            root.kids.reverse()
+    assert "children" not in vars(root)
+    with pytest.raises(LookupError):
+        with _fixed_children(root):
+            raise LookupError
+    assert all("children" not in vars(m) for m in root.modules())

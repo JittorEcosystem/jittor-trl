@@ -27,12 +27,15 @@ def main():
     parser.add_argument("--public-scaled", action="store_true")
     parser.add_argument("--public-power", action="store_true")
     parser.add_argument("--public-clear", action="store_true")
+    parser.add_argument("--public-fixed-children", action="store_true")
     parser.add_argument("--public-static-roster", action="store_true")
     parser.add_argument("--public-roster", action="store_true")
     parser.add_argument("--trajectory", action="store_true")
     parser.add_argument("--logit-scratch", type=Path)
     parser.add_argument("--public-short",action="store_true")
     opts=parser.parse_args()
+    if opts.public_fixed_children and not opts.public_roster:
+        parser.error("--public-fixed-children requires --public-roster")
     if opts.public_static_roster and not opts.public_roster:
         parser.error("--public-static-roster requires --public-roster")
     if opts.trajectory and not opts.nonfla:
@@ -178,7 +181,7 @@ def main():
             delta = None
             if opts.nonfla:
                 from nonfla_guard import original_delta
-                delta = scopes.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None, short=opts.public_short))
+                delta = scopes.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, fixed_children=opts.public_fixed_children, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None, short=opts.public_short))
                 if opts.public_features:
                     from jittor_trl_cuda.prefix import frozen_features
                     delta["frozen_features"] = scopes.enter_context(frozen_features(

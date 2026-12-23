@@ -101,7 +101,7 @@ def _override(owner, key, implementation):
 
 
 @contextmanager
-def stable_trainer(trainer, *, fixed_topology=False, fixed_trainability=False):
+def stable_trainer(trainer, *, fixed_topology=False, fixed_trainability=False, fixed_children=False):
     """Single-owner, unsharded TRL training with fixed parameter identities and shapes.
 
     Call only after all adapters are attached. Gradient values, requires_grad,
@@ -128,6 +128,8 @@ def stable_trainer(trainer, *, fixed_topology=False, fixed_trainability=False):
     with ExitStack() as stack:
         stats = stack.enter_context(stable_gradient_clear(model, fixed_topology=True, fixed_trainability=fixed_trainability))
         stats.update(grad_norm=0, parameter_count=0)
+        if fixed_children:
+            stats["children"] = stack.enter_context(_fixed_children(model))
         params = tuple(model.parameters())
         shapes = tuple(tuple(p.shape) for p in params)
         live = tuple(p for p in params if p.requires_grad) if fixed_trainability else params
@@ -213,3 +215,41 @@ def stable_module_walk(model, *, fixed_topology=False, topology_version=None):
         yield stats
     if not stale and version() == start and tuple(map(id, original())) != tuple(map(id, order)):
         raise RuntimeError("Unreported module topology change")
+
+@contextmanager
+def _fixed_children(model):
+    """Cache standard direct-child lists only under the immutable-tree contract.
+
+    No mode transitions are elided. Custom train methods still execute, including
+    repeated visits to modules shared by two parents. Each reader returns a copy.
+    """
+    from contextlib import ExitStack
+    import torch
+    base = torch.nn.Module
+    stats = dict(nodes=0, reads=0)
+    plans = []
+    for m in model.modules():
+        if (getattr(m.children, "__func__", None) is not base.children
+                or getattr(m.dfs, "__func__", None) is not base.dfs
+                or "children" in vars(m) or "dfs" in vars(m)):
+            continue
+        reader = m.children
+        nodes = reader()
+        if type(nodes) is list:
+            plans.append((m,reader,tuple(nodes)))
+
+    def wrap(reader, nodes):
+        @wraps(reader)
+        def children():
+            stats["reads"] += 1
+            return list(nodes)
+        return children
+
+    with ExitStack() as stack:
+        for m,reader,nodes in plans:
+            stack.enter_context(_override(m,"children",wrap(reader,nodes)))
+        stats["nodes"] = len(plans)
+        yield stats
+    for m,reader,nodes in plans:
+        if tuple(map(id,reader())) != tuple(map(id,nodes)):
+            raise RuntimeError("Direct children changed in fixed topology scope")
