@@ -42,3 +42,16 @@ def test_independent_speed_and_missing_logits(tmp_path):
     (tmp_path/"native/0_logits.json").unlink()
     with pytest.raises(ValueError):
         compare(tmp_path)
+
+
+def test_public_counters_scoped():
+    from jittor_trl_cuda import count_calls, _count
+    _count("ignored")
+    with count_calls() as outer:
+        _count("logp")
+        with count_calls() as inner:
+            _count("entropy")
+        _count("logp")
+    _count("ignored")
+    assert outer == {"logp": 2}
+    assert inner == {"entropy": 1}

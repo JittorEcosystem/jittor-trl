@@ -1,4 +1,5 @@
 """First-order CUDA operations on finite TRL logits. No model-specific routes."""
+from . import _count
 
 
 def operation(torch, jt, *, causal=False, ordered=False):
@@ -17,6 +18,7 @@ def operation(torch, jt, *, causal=False, ordered=False):
                 ctx.save_for_backward(x, ids, norm, norm)
                 return sequence_sum(scores, torch, jt)
             warp = not fp32 and x.shape[-1] <= 1024
+            _count("logp")
             scores, norm, maxima, invalid = jt.code(
                 [ids.shape] * 4, [x.dtype, "float32", "float32", "int32"], [x, ids],
                 backend="cuda", cuda_src=r"""
@@ -69,6 +71,7 @@ CHECK(cudaGetLastError()==0);
         @staticmethod
         def backward(ctx, grad):
             x, ids, norm, maxima = ctx.saved_tensors
+            _count("logp_backward")
             dx = jt.code(x.shape, x.dtype, [x, ids, norm, grad.contiguous(), maxima],
                          backend="cuda", cuda_src=r"""
 __global__ void trl_dx(const in0_type *x,const long long *ids,const float *n,
@@ -104,6 +107,7 @@ def entropy(torch, jt, original):
                 or x.numel() > 2**31 - 512):
             return original(logits, chunk_size)
         warp = x.dtype != torch.float32 and x.shape[-1] <= 1024
+        _count("entropy")
         return jt.code(list(x.shape[:-1]), x.dtype, [x.detach().contiguous()],
                        backend="cuda", cuda_src=r"""
 __global__ void trl_entropy(const in0_type *in,out0_type *out,int v){
@@ -158,6 +162,7 @@ def sequence_sum(scores, torch, jt):
         return scores.sum(-1)
     # Called only inside the selected-logp autograd function. Its existing
     # backward broadcasts the upstream scalar over every unmasked token.
+    _count("sequence_sum")
     return jt.code([scores.shape[0]], "float32", [scores.contiguous()], backend="cuda", cuda_src=r"""
 __global__ void trl_sequence_sum(const float* x, float* y, int n) {
     int r=blockIdx.x, t=threadIdx.x;
@@ -184,6 +189,7 @@ CHECK(cudaGetLastError()==0);
 
 def selected_rows(jt, x, ids):
     """Shifted targets, one CTA per non-final position. Caller checks shapes."""
+    _count("ordered_logp")
     return jt.code([ids.shape] * 3, ["float32", "float32", "int32"], [x, ids],
                    backend="cuda", cuda_src=r"""
 __global__ void selected_rows(const float *x, const long long *ids, float *scores,

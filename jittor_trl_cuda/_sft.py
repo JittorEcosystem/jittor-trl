@@ -1,9 +1,11 @@
 """Single-process statistics for ordinary causal SFT training batches."""
+from . import _count
 from functools import wraps
 
 
 def _metrics(jt, x, labels, mask):
     # Only small per-token statistics leave the GPU. No shifted logits copy.
+    _count("sft_statistics")
     values = jt.code([x.shape[0] * x.shape[1], 4], "float32",
                      [x.detach().contiguous(), labels.contiguous(), mask.contiguous()],
                      backend="cuda", cuda_src=r"""

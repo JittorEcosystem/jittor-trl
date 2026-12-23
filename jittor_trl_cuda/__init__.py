@@ -13,3 +13,26 @@ def enable():
     if not report.ok:
         raise RuntimeError("Could not enable the TRL CUDA adapter")
     return report
+
+
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+_active_counts = ContextVar("trl_cuda_calls", default=None)
+
+
+@contextmanager
+def count_calls():
+    """Count public CUDA operator calls in this context without recording tensors."""
+    counts = {}
+    token = _active_counts.set(counts)
+    try:
+        yield counts
+    finally:
+        _active_counts.reset(token)
+
+
+def _count(name):
+    counts = _active_counts.get()
+    if counts is not None:
+        counts[name] = counts.get(name, 0) + 1

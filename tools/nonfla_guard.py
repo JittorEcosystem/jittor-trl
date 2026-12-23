@@ -55,7 +55,13 @@ def original_delta(model):
                 wrapper = counted(refs[attr], key)
                 installed.append((layer, attr, fn, wrapper))
                 setattr(layer, attr, wrapper)
-        yield stats
+        if "jittor_trl_cuda" in sys.modules:
+            from jittor_trl_cuda import count_calls
+            with count_calls() as calls:
+                stats["public_calls"] = calls
+                yield stats
+        else:
+            yield stats
         if layers and not stats["original"]:
             raise RuntimeError("Reference path never executed")
         if any(x in sys.modules for x in ("qwen_short_delta", "qwen_trajectory_delta", "qwen_delta_training")):
