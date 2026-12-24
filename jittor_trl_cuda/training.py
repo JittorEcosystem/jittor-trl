@@ -101,7 +101,7 @@ def _override(owner, key, implementation):
 
 
 @contextmanager
-def stable_trainer(trainer, *, fixed_topology=False, fixed_trainability=False, fixed_children=False):
+def stable_trainer(trainer, *, fixed_topology=False, fixed_trainability=False, fixed_children=False, stable_mode=False):
     """Single-owner, unsharded TRL training with fixed parameter identities and shapes.
 
     Call only after all adapters are attached. Gradient values, requires_grad,
@@ -128,6 +128,10 @@ def stable_trainer(trainer, *, fixed_topology=False, fixed_trainability=False, f
     with ExitStack() as stack:
         stats = stack.enter_context(stable_gradient_clear(model, fixed_topology=True, fixed_trainability=fixed_trainability))
         stats.update(grad_norm=0, parameter_count=0)
+        if stable_mode:
+            import torch
+            from jittor.compat.torch.installers.nn.module_methods import _train
+            stats["mode"] = stack.enter_context(_stable_mode(model, torch.nn.Module, _train))
         if fixed_children:
             stats["children"] = stack.enter_context(_fixed_children(model))
         params = tuple(model.parameters())
@@ -253,3 +257,31 @@ def _fixed_children(model):
     for m,reader,nodes in plans:
         if tuple(map(id,reader())) != tuple(map(id,nodes)):
             raise RuntimeError("Direct children changed in fixed topology scope")
+
+
+@contextmanager
+def _stable_mode(model, base, standard_train):
+    """Fixed topology and methods only. Read all flags on every invocation."""
+    stats = dict(nodes=0, unchanged=0, transitions=0, unsupported=0)
+    nodes = tuple(model.modules())
+    methods = ("train", "children", "dfs", "_set_training_mode", "__setattr__", "__getattribute__")
+    if (base.train is not standard_train or not nodes or nodes[0] is not model
+            or any(any(name in vars(m) or getattr(type(m),name,None) is not getattr(base,name)
+                       for name in methods) or hasattr(type(m),"is_train") for m in nodes)):
+        stats["unsupported"] = 1
+        yield stats
+        return
+    stats["nodes"] = len(nodes)
+    original = model.train
+
+    @wraps(original)
+    def train(mode=True):
+        flag = bool(mode)
+        if all(m.__dict__.get("is_train") is flag for m in nodes):
+            stats["unchanged"] += 1
+            return model
+        stats["transitions"] += 1
+        return original(flag)
+
+    with _override(model, "train", train):
+        yield stats

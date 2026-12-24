@@ -143,3 +143,5 @@ jittor_trl_cuda.prefix.frozen_features 仅在调用方显式声明确定性且�
 可显式使用 stable_trainer(trainer, fixed_topology=True, fixed_trainability=True) 仅对可训练参数清空梯度和计算梯度范数。调用方须保证作用域内训练标记不变，冻结参数始终没有梯度。动态解冻或手工写入梯度时保留默认选项。退出检查无法检测临时变更。
 
 在模块树及其遍历方法固定的单设备训练中，stable_trainer 可选 fixed_children=True。只缓存标准 children 和 dfs 实现的直接子模块顺序，仍执行原有 train 方法。动态模块树须保持关闭。
+
+在标准 Jittor 模块树和方法固定、训练标志无自定义写入副作用时，可对 stable_trainer 显式设置 stable_mode=True。每次读取所有模块的实际训练标志，仅在已满足目标状态时跳过重复设置。自定义 train 或实际模式变更仍走原实现。

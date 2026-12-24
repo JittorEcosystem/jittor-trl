@@ -146,3 +146,5 @@ jittor_trl_cuda.prefix.frozen_features requires explicit deterministic=True and 
 Use stable_trainer(trainer, fixed_topology=True, fixed_trainability=True) to clear and measure gradients only on trainable parameters. The caller must keep trainability constant and frozen gradients absent throughout. Keep the default for dynamic unfreezing or manual gradient writes. Exit checks cannot detect transient changes.
 
 For a fixed single-device module tree with immutable traversal methods, stable_trainer accepts fixed_children=True. It caches direct child order for standard children and dfs methods and keeps all train calls. Leave it disabled for dynamic trees.
+
+For fixed Jittor trees with immutable methods and no custom training flag side effects, opt into stable_mode=True on stable_trainer. Live flags must already match the requested mode to skip repeated assignments. Custom train methods and actual transitions retain the original behavior.

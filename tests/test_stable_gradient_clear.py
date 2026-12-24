@@ -233,3 +233,46 @@ def test_shared_roster_cli_contract():
             setattr(opts,key,bad)
             with pytest.raises(SystemExit):
                 validate_roster_options(p,opts)
+
+
+def test_stable_mode_flags_and_custom_calls():
+    from jittor_trl_cuda.training import _stable_mode
+    calls=[]
+    class Node:
+        def __init__(self,*kids):
+            self.kids=kids
+        def modules(self):return (self,*self.kids)
+        def children(self):return self.kids
+        def dfs(self):pass
+        def _set_training_mode(self,flag):
+            calls.append(flag)
+            self.is_train=flag
+        def train(self,mode=True):
+            self._set_training_mode(mode)
+            for child in self.children():child.train(mode)
+            return self
+    leaf=Node()
+    root=Node(leaf,leaf)
+    with _stable_mode(root, Node, Node.train) as stats:
+        assert root.train() is root and calls==[True]*3
+        root.train()
+        assert len(calls)==3
+        leaf.train(False)
+        root.train()
+        assert leaf.is_train and len(calls)==7
+        root.train(False)
+        root.train(False)
+        assert not leaf.is_train and stats["unchanged"]==2 and stats["transitions"]==3
+    assert "train" not in vars(root)
+    class Custom(Node):
+        def train(self,mode=True):
+            calls.append("custom")
+            return super().train(mode)
+    other=Node(Custom())
+    with _stable_mode(other,Node,Node.train) as stats:
+        other.train()
+        other.train()
+        assert stats["unsupported"] and calls.count("custom")==2
+    with pytest.raises(RuntimeError):
+        with _stable_mode(root,Node,Node.train):
+            root.train=lambda:None

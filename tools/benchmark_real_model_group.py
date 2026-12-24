@@ -29,12 +29,15 @@ def main():
     parser.add_argument("--public-clear", action="store_true")
     from nonfla_guard import add_roster_options, validate_roster_options
     add_roster_options(parser)
+    parser.add_argument("--public-mode", action="store_true")
     parser.add_argument("--public-gates",action="store_true")
     parser.add_argument("--trajectory", action="store_true")
     parser.add_argument("--logit-scratch", type=Path)
     parser.add_argument("--public-short",action="store_true")
     opts=parser.parse_args()
     validate_roster_options(parser, opts)
+    if opts.public_mode and not opts.public_roster:
+        parser.error("--public-mode requires --public-roster")
     if opts.public_gates and (not opts.cuda_extension or not opts.nonfla or opts.public_expansions):
         parser.error("Gated product requires isolated CUDA execution and ordinary projections")
     if opts.trajectory and not opts.nonfla:
@@ -180,7 +183,7 @@ def main():
             delta = None
             if opts.nonfla:
                 from nonfla_guard import original_delta
-                delta = scopes.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, gates=opts.public_gates, fixed_children=opts.public_fixed_children, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None, short=opts.public_short))
+                delta = scopes.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, gates=opts.public_gates, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None, short=opts.public_short))
                 if opts.public_features:
                     from jittor_trl_cuda.prefix import frozen_features
                     delta["frozen_features"] = scopes.enter_context(frozen_features(
