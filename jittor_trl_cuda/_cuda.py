@@ -290,6 +290,14 @@ def patch(module, *, _replace=None, _compat=False):
 patch._jittor_required_patch = True
 
 
+def _chosen_nll(torch, shifted, target):
+    from ._cuda_ops import _amp_score
+    if _amp_score(torch, shifted):
+        _count_compat("amp_chosen_nll")
+        shifted = shifted.float()
+    return torch.nn.CrossEntropyLoss()(shifted, target)
+
+
 def _paired_loss(x, labels, chosen, score, dual, torch):
     if (x.dtype == torch.float32 and _eligible(x, labels, torch) and x.shape[1] > 1
             and chosen.device == x.device and chosen.dtype == torch.int64
@@ -302,7 +310,7 @@ def _paired_loss(x, labels, chosen, score, dual, torch):
     # The model has already run. Preserve the ordinary loss without a second forward.
     shifted = x[:chosen.shape[0], :-1, :].contiguous().view(-1, x.shape[-1])
     targets = chosen[:, 1:].contiguous().view(-1).to(x.device)
-    nll = torch.nn.CrossEntropyLoss()(shifted, targets)
+    nll = _chosen_nll(torch, shifted, targets)
     return score(x, labels, average_log_prob=True, is_encoder_decoder=False), nll
 
 
@@ -333,7 +341,7 @@ def _cpo_forward(cls, original, score, torch):
             # Already ran the model. Never replay a potentially stochastic forward.
             shifted = x[:n, :-1, :].contiguous().view(-1, x.shape[-1])
             target = labels[:n, 1:].contiguous().view(-1).to(x.device)
-            nll = torch.nn.CrossEntropyLoss()(shifted, target)
+            nll = _chosen_nll(torch, shifted, target)
             logps = score(x, labels, average_log_prob=average, is_encoder_decoder=False)
         return logps[:n], logps[n:], x[:n], x[n:], nll
 

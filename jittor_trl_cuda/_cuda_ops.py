@@ -2,6 +2,12 @@
 from . import _count
 
 
+def _amp_score(torch, x):
+    """CUDA autocast promotes log_softmax and cross entropy to float32."""
+    return (x.dtype in (torch.float16, torch.bfloat16)
+            and x.device.type == "cuda" and torch.is_autocast_enabled())
+
+
 def operation(torch, jt, *, causal=False, ordered=False, log_softmax=False):
     class Selected(torch.autograd.Function):
         @staticmethod
@@ -9,6 +15,10 @@ def operation(torch, jt, *, causal=False, ordered=False, log_softmax=False):
             ids = (ids[:, 1:] if causal else ids).contiguous()
             x = x.contiguous()
             fp32 = x.dtype == torch.float32
+            # Capture the forward policy. Backward may run outside autocast.
+            ctx.amp_score = _amp_score(torch, x)
+            if ctx.amp_score:
+                _count("amp_logp")
             # Low precision TRL uses log_softmax, with the subtraction before
             # rounding. FP32 uses gather and logsumexp. Keep these distinct.
             if ordered and fp32 and not log_softmax and x.shape[-1] % 4 == 0 and x.shape[-1] >= 8192:
@@ -20,7 +30,7 @@ def operation(torch, jt, *, causal=False, ordered=False, log_softmax=False):
             warp = not fp32 and x.shape[-1] <= 1024
             _count("logp")
             scores, norm, maxima, invalid = jt.code(
-                [ids.shape] * 4, [x.dtype, "float32", "float32", "int32"], [x, ids],
+                [ids.shape] * 4, ["float32" if ctx.amp_score else x.dtype, "float32", "float32", "int32"], [x, ids],
                 backend="cuda", cuda_src=r"""
 __global__ void trl_logp(const in0_type *x,const long long *ids,out0_type *y,
                          float *norm,float *maxima,int *invalid,int width,int length) {
@@ -80,13 +90,13 @@ CHECK(cudaGetLastError()==0);
         @staticmethod
         def backward(ctx, grad):
             x, ids, norm, maxima = ctx.saved_tensors
-            dx = _selected_backward(torch, jt, x, ids, norm, maxima, grad, causal, log_softmax)
+            dx = _selected_backward(torch, jt, x, ids, norm, maxima, grad, causal, log_softmax, ctx.amp_score)
             return dx, None
     return Selected.apply
 
 
 
-def _selected_backward(torch, jt, x, ids, norm, maxima, grad, causal, log_softmax):
+def _selected_backward(torch, jt, x, ids, norm, maxima, grad, causal, log_softmax, amp_score=False):
     _count("logp_backward")
     dx = jt.code(x.shape, x.dtype, [x, ids, norm, grad.contiguous(), maxima],
                  backend="cuda", cuda_src=r"""
@@ -102,13 +112,14 @@ __global__ void trl_dx(const in0_type *x,const long long *ids,const float *n,
     }
     float v=float(g[SHIFTED ? b : r]);
     float value=float(x[i]);
-    float logp=FP32_MODE ? value-n[k] : float(in0_type((value-mx[k])-n[k]));
+    float logp=FP32_MODE ? value-n[k] : float(LOGP_TYPE((value-mx[k])-n[k]));
     dx[i]=out0_type(__fsub_rn(i-r*width==ids[k]?v:0.f,__fmul_rn(v,expf(logp))));
 }
 trl_dx<<<(in0->num+255)/256,256>>>(in0_p,in1_p,in2_p,in3_p,in4_p,out0_p,in0->shape[2],in0->num,in0->shape[1]);
 CHECK(cudaGetLastError()==0);
 """.replace("SHIFTED", str(causal).lower()).replace(
-        "FP32_MODE", str(x.dtype == torch.float32 and not log_softmax).lower()))
+        "FP32_MODE", str(x.dtype == torch.float32 and not log_softmax).lower()).replace(
+        "LOGP_TYPE", "float" if amp_score else "in0_type"))
     return dx
 
 

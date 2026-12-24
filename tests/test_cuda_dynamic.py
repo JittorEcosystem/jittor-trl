@@ -54,7 +54,8 @@ def test_ordered_row_stride_and_ignore_semantics(shifted):
 
 @pytest.mark.parametrize("causal", [False, True])
 @pytest.mark.parametrize("dtype", ["float32", "float16", "bfloat16"])
-def test_general_score_target_guard_precedes_vocabulary_loads(causal, dtype):
+@pytest.mark.parametrize("amp", [False, True])
+def test_general_score_target_guard_precedes_vocabulary_loads(causal, dtype, amp):
     from jittor_trl_cuda._cuda_ops import operation
 
     class Labels:
@@ -73,7 +74,7 @@ def test_general_score_target_guard_precedes_vocabulary_loads(causal, dtype):
     def emit(shapes, dtypes, inputs, backend, cuda_src):
         assert backend == "cuda"
         assert shapes == [Labels.shape] * 4
-        assert dtypes == [dtype, "float32", "float32", "int32"]
+        assert dtypes == ["float32" if amp else dtype, "float32", "float32", "int32"]
         guard, loads = cuda_src.split("const in0_type *row=")
         assert "if(idx<0 || idx>=width)" in guard
         assert f"invalid[r]=!({str(causal).lower()} && idx==-100);" in guard
@@ -82,14 +83,15 @@ def test_general_score_target_guard_precedes_vocabulary_loads(causal, dtype):
         assert "invalid[r]=0;" in loads
         raise Inspect
 
-    x = NS(shape=(3, 6, 513), dtype=dtype)
+    x = NS(shape=(3, 6, 513), dtype=dtype, device=NS(type="cuda"))
     x.contiguous = lambda: x
-    torch = NS(float32="float32", autograd=NS(Function=object))
+    torch = NS(float32="float32", float16="float16", bfloat16="bfloat16",
+               is_autocast_enabled=lambda: amp, autograd=NS(Function=object))
     # Intercept code emission without claiming this exercises CUDA.
     class Function:
         @classmethod
         def apply(cls, *args):
-            return cls.forward(None, *args)
+            return cls.forward(NS(), *args)
     torch.autograd.Function = Function
     with pytest.raises(Inspect):
         operation(torch, NS(code=emit), causal=causal)(x, Labels())
