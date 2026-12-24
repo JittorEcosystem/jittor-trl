@@ -69,3 +69,39 @@ def test_decode_requires_matching_full_input(monkeypatch):
             b.forward(Tensor(b"abc"),use_cache=False)
             assert b.calls == before+1
         assert stats["decode_hits"] == stats["prefill_checks"] == 1
+
+
+def test_paired_generation_restores_replay_and_window():
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    from jittor_trl_cuda.online_memory import _paired_generation
+    import pytest
+
+    window = PairedPrefill(shared_decode=True)
+    flags = {"auto_graph_replay": 1}
+    counts = {}
+
+    @contextmanager
+    def scope(**options):
+        old = flags.copy()
+        flags.update(options)
+        try:
+            yield
+        finally:
+            flags.update(old)
+
+    def generate(value, *, fail=False):
+        assert flags["auto_graph_replay"] == 0
+        assert window._window.get() is not None
+        if fail:
+            raise RuntimeError("generation failed")
+        return value
+
+    wrapped = _paired_generation(generate, window, SimpleNamespace(flag_scope=scope), counts)
+    assert wrapped(7) == 7
+    assert flags["auto_graph_replay"] == 1 and window._window.get() is None
+    flags["auto_graph_replay"] = 0
+    with pytest.raises(RuntimeError, match="generation failed"):
+        wrapped(9, fail=True)
+    assert flags["auto_graph_replay"] == 0 and window._window.get() is None
+    assert counts == {"paired_generation": 2}

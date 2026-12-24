@@ -195,13 +195,29 @@ def _completion_call(pair, owner, policy, reference, context, counts, torch, dat
     return pair(SimpleNamespace(ref_model=wrap(reference)), wrap(policy), *data, context)
 
 
+def _paired_generation(generate, prefill, jt, counts):
+    """Keep dynamic prefix cache hits and misses out of automatic graph replay."""
+    counts["paired_generation"] = 0
+
+    @wraps(generate)
+    def pair_generate(*args, **kwargs):
+        # Each generation starts with an empty window. Replay cannot assume
+        # that subsequent calls see the same cache entries or module hooks.
+        with prefill.generation(), jt.flag_scope(auto_graph_replay=0):
+            counts["paired_generation"] += 1
+            return generate(*args, **kwargs)
+
+    return pair_generate
+
+
 @contextmanager
 def compact_completion_scores(trainer, *, causal_suffix=False, prefill=None):
     """Materialize XPO or Nash-MD scores before the next forward.
 
     Opt in only when both causal models honor integer logits_to_keep exactly,
     with no hooks or other consumers requiring full prompt logits. The pinned
-    scoring method sees the same completion slice. Generation remains untouched.
+    scoring method sees the same completion slice. An explicit paired prefill
+    window also suspends automatic graph replay during generation.
     """
     if type(causal_suffix) is not bool:
         raise ValueError("Expected a boolean causal_suffix")
@@ -252,11 +268,7 @@ def compact_completion_scores(trainer, *, causal_suffix=False, prefill=None):
             raise ValueError("Expected a paired prefill scope and separate reference")
         generate = _verify(trainer, module, cls, "_generate_completions", TARGETS[module.__name__])
 
-        @wraps(generate)
-        def pair_generate(*args, **kwargs):
-            with prefill.generation():
-                return generate(*args, **kwargs)
-
+        pair_generate = _paired_generation(generate, prefill, jt, counts)
         with _override(trainer, "_generate_completions", pair_generate):
             yield counts
 
