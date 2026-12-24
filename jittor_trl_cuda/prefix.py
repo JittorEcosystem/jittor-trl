@@ -96,7 +96,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
         original=core.forward
         modules,params,buffers=owner
 
-        check=unchanged(core,modules,params,buffers,norm)
+        check=unchanged(core,modules,params,buffers,norm, dynamic_fields=shared_metadata)
 
         def stamp():
             if not check():

@@ -1,7 +1,7 @@
 """Validate a frozen module tree without three recursive enumerations per lookup."""
 
 
-def _layout(modules, norm):
+def _layout(modules, norm, root=None, dynamic_fields=()):
     # This Jittor facility is optional. Match its result to the public views
     # before using it, and compare names, roles and tensor identity on each call.
     entries=[]
@@ -17,17 +17,22 @@ def _layout(modules, norm):
                 buffers[id(tensor)]=tensor
             elif role!="plain":
                 raise ValueError("Unknown tensor registration")
+            # Only the root's declared plain attributes are separately
+            # fingerprinted at lookup and checked again after forward.
+            if (role == "plain" and module is root and name in dynamic_fields
+                    and vars(module).get(name) is tensor):
+                continue
             entries.append((i,name,role,id(tensor)))
     return tuple(entries),tuple(params),tuple(buffers)
 
 
-def unchanged(core, modules, params, buffers, norm=None, *, forward_observers=None):
+def unchanged(core, modules, params, buffers, norm=None, *, forward_observers=None, dynamic_fields=()):
     """Return a live predicate. A missing or different registry keeps public checks."""
     node_ids=tuple(map(id,modules))
     param_ids=tuple(map(id,params))
     buffer_ids=tuple(map(id,buffers))
     try:
-        initial=_layout(modules,norm)
+        initial=_layout(modules,norm,core,dynamic_fields)
         if initial[1:]!=(param_ids,buffer_ids):
             initial=None
     except (AttributeError,TypeError,ValueError,RuntimeError):
@@ -41,7 +46,7 @@ def unchanged(core, modules, params, buffers, norm=None, *, forward_observers=No
                 return False
             if tuple(map(id,core.buffers()))!=buffer_ids:
                 return False
-        elif _layout(modules,norm)!=initial:
+        elif _layout(modules,norm,core,dynamic_fields)!=initial:
             return False
         if any(t.requires_grad for t in params+buffers):
             return False

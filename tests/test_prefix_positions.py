@@ -89,3 +89,42 @@ def test_invalid_options(models,options):
     with pytest.raises(ValueError):
         with scope(*models,**options):
             pass
+
+
+@pytest.mark.parametrize("change", ["declared", "other", "nested", "buffer",
+                                    "non_persistent_buffer", "parameter", "alias", "weight"])
+def test_late_metadata_in_single_pass_registry(models, change):
+    a, b = models
+    x = Tensor(b"abc")
+
+    def roles(module):
+        yield "weight", module.weight, "parameter"
+        for name in ("offsets", "other"):
+            value = getattr(module, name, None)
+            if value is not None:
+                yield name, value, getattr(module, "role", "plain")
+        if hasattr(module, "alias"):
+            yield "offsets", module.alias, "plain"
+
+    for owner in (a, b):
+        owner.offsets = None
+        owner._var_roles = lambda m=owner: roles(m)
+        owner.body.norm._var_roles = lambda m=owner.body.norm: roles(m)
+
+    with scope(a, b, verify_pair=True, shared_metadata=("offsets",)) as stats:
+        a.offsets, b.offsets = Tensor(b"a"), Tensor(b"a")
+        a.forward(x)
+        b.forward(x)
+        if change == "other":
+            a.other = Tensor(b"a")
+        elif change == "nested":
+            a.body.norm.offsets = Tensor(b"a")
+        elif change == "alias":
+            a.alias = Tensor(b"a")
+        elif change == "weight":
+            a.weight = Tensor(b"w")
+        elif change != "declared":
+            a.role = change
+        assert a.forward(x).offsets is a.offsets
+        assert stats["hits"] == int(change == "declared")
+        assert stats["bypass"] == int(change != "declared")
