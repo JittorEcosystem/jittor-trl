@@ -104,3 +104,37 @@ def test_orpo_odds_autocast_restored(enabled, device, fail):
     else:
         assert loss(owner, policy_chosen_logps=x, policy_rejected_logps=y) == 42
     assert state == [enabled]
+
+
+@pytest.mark.parametrize("batch,length", [(1, 2), (3, 31), (5, 257)])
+def test_shifted_nll_counts_only_valid_labels(monkeypatch, batch, length):
+    from contextlib import nullcontext
+    from jittor_trl_cuda import _cuda, _cuda_ops, count_calls
+    labels = np.ones((batch, length), dtype=np.int64)
+    labels[1:, 1::2] = -100
+    scores = np.where(labels[:, 1:] != -100, -3., 0.)
+    x = NS(shape=(batch, length, 513), is_contiguous=lambda: True)
+    torch = NS(autocast=lambda device_type, enabled: nullcontext())
+    monkeypatch.setattr(_cuda, "_eligible", lambda *args: True)
+    monkeypatch.setattr(_cuda_ops, "_amp_score", lambda *args: True)
+    def select(source, target):
+        assert source is x and target is labels
+        return NS(float=lambda: scores)
+    with count_calls() as calls:
+        assert _cuda._causal_nll(torch, x, labels, select) == 3.
+    assert calls["amp_causal_nll"] == 1
+
+
+def test_shifted_score_gradient_addresses_token():
+    from jittor_trl_cuda._cuda_ops import _selected_backward, operation
+    with pytest.raises(ValueError):
+        operation(None, None, tokenwise=True)
+    def inspect(shape, dtype, args, backend, cuda_src):
+        assert "g[k]" in cuda_src and "GRAD_ROW" not in cuda_src
+        assert "ids[k]==-100" in cuda_src
+        return "ok"
+    x = NS(shape=(3, 5, 513), dtype="bfloat16")
+    result = _selected_backward(NS(float32="float32"), NS(code=inspect),
+                                x, None, None, None, NS(contiguous=lambda: None),
+                                True, True, tokenwise=True)
+    assert result == "ok"

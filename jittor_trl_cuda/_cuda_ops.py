@@ -8,7 +8,9 @@ def _amp_score(torch, x):
             and x.device.type == "cuda" and torch.is_autocast_enabled())
 
 
-def operation(torch, jt, *, causal=False, ordered=False, log_softmax=False):
+def operation(torch, jt, *, causal=False, ordered=False, log_softmax=False, tokenwise=False):
+    if tokenwise and (not causal or ordered or not log_softmax):
+        raise ValueError("Tokenwise mode requires shifted log_softmax without sequence reduction")
     class Selected(torch.autograd.Function):
         @staticmethod
         def forward(ctx, x, ids):
@@ -83,6 +85,8 @@ CHECK(cudaGetLastError()==0);
             if invalid.max().item():
                 raise IndexError("Target token outside vocabulary")
             ctx.save_for_backward(x, ids, norm, maxima)
+            if tokenwise:
+                return scores
             if causal and ordered:
                 return sequence_sum(scores, torch, jt)
             return scores.sum(-1) if causal else scores
@@ -90,13 +94,13 @@ CHECK(cudaGetLastError()==0);
         @staticmethod
         def backward(ctx, grad):
             x, ids, norm, maxima = ctx.saved_tensors
-            dx = _selected_backward(torch, jt, x, ids, norm, maxima, grad, causal, log_softmax, ctx.amp_score)
+            dx = _selected_backward(torch, jt, x, ids, norm, maxima, grad, causal, log_softmax, ctx.amp_score, tokenwise)
             return dx, None
     return Selected.apply
 
 
 
-def _selected_backward(torch, jt, x, ids, norm, maxima, grad, causal, log_softmax, amp_score=False):
+def _selected_backward(torch, jt, x, ids, norm, maxima, grad, causal, log_softmax, amp_score=False, tokenwise=False):
     _count("logp_backward")
     dx = jt.code(x.shape, x.dtype, [x, ids, norm, grad.contiguous(), maxima],
                  backend="cuda", cuda_src=r"""
@@ -110,7 +114,7 @@ __global__ void trl_dx(const in0_type *x,const long long *ids,const float *n,
         dx[i]=out0_type(0.f);
         return;
     }
-    float v=float(g[SHIFTED ? b : r]);
+    float v=float(g[GRAD_ROW]);
     float value=float(x[i]);
     float logp=FP32_MODE ? value-n[k] : float(LOGP_TYPE((value-mx[k])-n[k]));
     dx[i]=out0_type(__fsub_rn(i-r*width==ids[k]?v:0.f,__fmul_rn(v,expf(logp))));
@@ -119,7 +123,8 @@ trl_dx<<<(in0->num+255)/256,256>>>(in0_p,in1_p,in2_p,in3_p,in4_p,out0_p,in0->sha
 CHECK(cudaGetLastError()==0);
 """.replace("SHIFTED", str(causal).lower()).replace(
         "FP32_MODE", str(x.dtype == torch.float32 and not log_softmax).lower()).replace(
-        "LOGP_TYPE", "float" if amp_score else "in0_type"))
+        "LOGP_TYPE", "float" if amp_score else "in0_type").replace(
+        "GRAD_ROW", "k" if tokenwise else ("b" if causal else "r")))
     return dx
 
 

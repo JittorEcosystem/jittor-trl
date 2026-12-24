@@ -54,7 +54,7 @@ def enable_score_compatibility(*, task="grpo"):
              "nash_md":"trl.experimental.nash_md.nash_md_trainer",
              "xpo":"trl.experimental.xpo.xpo_trainer","rloo":"trl.trainer.rloo_trainer","grpo":"trl.trainer.grpo_trainer", "dpo":"trl.trainer.dpo_trainer"}
     if task not in targets:
-        raise ValueError("Expected grpo, dpo, xpo, nash_md or rloo")
+        raise ValueError("Expected grpo, dpo, xpo, nash_md, orpo or rloo")
     register_module_patch(targets[task], compatibility_patch)
     report = install_module_patches(load_entry_points=False)
     if not report.ok:

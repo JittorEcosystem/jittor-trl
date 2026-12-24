@@ -245,7 +245,7 @@ def patch(module, *, _replace=None, _compat=False):
             if (original.__module__ != module.__name__
                     or Path(original.__code__.co_filename).resolve() != Path(module.__file__).resolve()):
                 raise RuntimeError("Unexpected CPO forward owner")
-            replacement = _cpo_forward(cls, original, scores, torch)
+            replacement = _cpo_forward(cls, original, scores, torch, jt)
             _replace(cls, "concatenated_forward", replacement, expected=original)
         if module.__name__ == "trl.experimental.orpo.orpo_trainer":
             original = cls.concatenated_forward
@@ -341,7 +341,23 @@ def _chosen_nll(torch, shifted, target):
     return torch.nn.CrossEntropyLoss()(shifted, target)
 
 
-def _paired_loss(x, labels, chosen, score, dual, torch):
+def _causal_nll(torch, x, labels, select):
+    """Avoid copying all shifted vocabulary rows for multi-example batches."""
+    from ._cuda_ops import _amp_score
+    if (select is not None and _eligible(x, labels, torch) and x.shape[1] > 1
+            and _amp_score(torch, x) and x.is_contiguous()):
+        with torch.autocast(device_type="cuda", enabled=False):
+            tokens = select(x, labels)
+            _count_compat("amp_chosen_nll")
+            _count_compat("amp_selected_nll")
+            _count_compat("amp_causal_nll")
+            return -tokens.float().sum() / (labels[:, 1:] != -100).sum()
+    shifted = x[:, :-1, :].contiguous().view(-1, x.shape[-1])
+    target = labels[:, 1:].contiguous().view(-1).to(x.device)
+    return _chosen_nll(torch, shifted, target)
+
+
+def _paired_loss(x, labels, chosen, score, dual, torch, select=None):
     if (x.dtype == torch.float32 and _eligible(x, labels, torch) and x.shape[1] > 1
             and chosen.device == x.device and chosen.dtype == torch.int64
             and chosen.ndim == 2 and chosen.shape[1] == x.shape[1] and 0 < chosen.shape[0] <= x.shape[0]
@@ -351,14 +367,14 @@ def _paired_loss(x, labels, chosen, score, dual, torch):
         nll = -values[..., 1].sum() / (chosen[:, 1:] != -100).sum()
         return logps, nll
     # The model has already run. Preserve the ordinary loss without a second forward.
-    shifted = x[:chosen.shape[0], :-1, :].contiguous().view(-1, x.shape[-1])
-    targets = chosen[:, 1:].contiguous().view(-1).to(x.device)
-    nll = _chosen_nll(torch, shifted, targets)
+    nll = _causal_nll(torch, x[:chosen.shape[0]], chosen, select)
     return score(x, labels, average_log_prob=True, is_encoder_decoder=False), nll
 
 
-def _cpo_forward(cls, original, score, torch):
+def _cpo_forward(cls, original, score, torch, jt=None):
     """Share shifted chosen-token log probabilities with CPO's NLL."""
+    from ._cuda_ops import operation
+    select = operation(torch, jt, causal=True, log_softmax=True, tokenwise=True) if jt is not None else None
     @wraps(original)
     def forward(self, model, batch):
         if (type(self) is not cls or self.is_encoder_decoder or self.aux_loss_enabled
@@ -382,9 +398,7 @@ def _cpo_forward(cls, original, score, torch):
             _count_compat("cpo_shared_nll")
         else:
             # Already ran the model. Never replay a potentially stochastic forward.
-            shifted = x[:n, :-1, :].contiguous().view(-1, x.shape[-1])
-            target = labels[:n, 1:].contiguous().view(-1).to(x.device)
-            nll = _chosen_nll(torch, shifted, target)
+            nll = _causal_nll(torch, x[:n], labels[:n], select)
             logps = score(x, labels, average_log_prob=average, is_encoder_decoder=False)
         return logps[:n], logps[n:], x[:n], x[n:], nll
 
@@ -393,8 +407,9 @@ def _cpo_forward(cls, original, score, torch):
 
 
 def _orpo_forward(cls, original, score, torch, jt):
-    from ._cuda_ops import dual_scores
+    from ._cuda_ops import dual_scores, operation
     dual = dual_scores(torch, jt)
+    select = operation(torch, jt, causal=True, log_softmax=True, tokenwise=True) if jt is not None else None
 
     @wraps(original)
     def forward(self, model, batch):
@@ -408,7 +423,7 @@ def _orpo_forward(cls, original, score, torch, jt):
         mask = joined["concatenated_attention_mask"]
         x = model(ids, attention_mask=mask, use_cache=False).logits
         chosen = torch.where(mask[:n] == 1, ids[:n], -100)
-        logps, nll = _paired_loss(x, joined["concatenated_labels"], chosen, score, dual, torch)
+        logps, nll = _paired_loss(x, joined["concatenated_labels"], chosen, score, dual, torch, select)
         return logps[:n], logps[n:], x[:n, :-1, :], x[n:, :-1, :], nll
 
     forward._jittor_trl_cuda = True
