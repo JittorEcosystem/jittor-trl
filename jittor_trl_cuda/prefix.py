@@ -88,7 +88,7 @@ def _paired_fields(pairs, names, torch, limit, output_only=False):
 
 
 @contextmanager
-def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None, output_only=False, prefill=None):
+def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None, output_only=False, prefill=None, recording=None):
     """Opt in for copies of one deterministic text backbone sharing frozen state.
 
     Only the final norm may differ. Supply the actual modules and a callback
@@ -123,6 +123,9 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
     if prefill is not None:
         stats.update(prefill_hits=0, prefill_checks=0, prefill_rejected=0, decode_skipped=0, decode_hits=0)
     verified = None
+    was_collecting = False
+    if recording is not None:
+        stats.update(stored=0, consumed=0, evicted=0)
     if verify_pair:
         stats.update(pair_checks=0, pair_rejected=0)
 
@@ -141,7 +144,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
 
         @wraps(original)
         def run(*args,**kw):
-            nonlocal verified, prompt_verified
+            nonlocal verified, prompt_verified, was_collecting
             window = prefill._window.get() if prefill is not None else None
             cache = score_cache
             if window is not None:
@@ -166,6 +169,18 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 stats["bypass"]+=1
                 cache.clear()
                 return original(*args,**kw)
+            collecting = False
+            if recording is not None:
+                collecting = recording()
+                if collecting is True and not was_collecting:
+                    cache.clear()
+                    verified = None
+                was_collecting = collecting is True
+                if (type(collecting) is not bool or collecting == torch.is_grad_enabled()
+                        or not collecting and not core.training
+                        or kw.get("use_cache") is not False):
+                    verified = None
+                    return bypass()
             if window is None and enabled is not None and enabled() is not True:
                 return bypass()
             ids=kw.get("input_ids",args[0] if args else None)
@@ -190,7 +205,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                                            for k, (t, version, data) in snapshot.items())
                                      for snapshot in snapshots),)
                 key = before, _input_key(args, kw, ids, torch, position_axes)
-                valid=before is not None and key in cache
+                valid=not collecting and before is not None and key in cache
                 if valid:
                     hidden,version,cls,origin,metadata=cache[key]
                     valid=hidden._version==version and not hidden.requires_grad
@@ -207,14 +222,19 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 credential = prompt_verified if window is not None else verified
                 token = before[1:-1] + (signature,) if output_only else before[1:]
                 if valid and credential != token:
-                    if origin is not core:
+                    if recording is not None or origin is not core:
                         candidate = (hidden, version, cls)
                     valid = False
             if valid:
                 if window is not None:
                     stats["decode_hits" if repeated else "prefill_hits"] += 1
                 stats["hits"]+=1
-                cache.move_to_end(key)
+                if recording is not None:
+                    del cache[key]
+                    stats["consumed"] += 1
+                    _count("reference_features")
+                else:
+                    cache.move_to_end(key)
                 _count("rollout_history" if history else "shared_prefix")
                 if metadata:
                     _count("prefix_metadata_hit")
@@ -223,6 +243,8 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 cache.clear()
             cache.pop(key,None)
             stats["misses"]+=1
+            if recording is not None and not collecting and candidate is None:
+                return original(*args, **kw)
             seen=[]
             hook=norm.register_forward_hook(lambda m,x,y:seen.append((x,y)))
             try:
@@ -253,6 +275,11 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                             return result
                     metadata = _metadata(result, core, torch, ids.numel()) if owner_metadata else {}
                     hidden=seen[0][0][0].detach()
+                    # Some backends expose no_grad as inference mode. Check
+                    # the actual tensor and require a live version counter.
+                    if recording is not None and getattr(torch, "is_inference", lambda _: False)(hidden):
+                        cache.clear()
+                        return result
                     if (window is not None and prefill.shared_decode
                             and getattr(torch, "is_inference", lambda _: False)(hidden)):
                         # Keep a private versioned copy for inference-only callers.
@@ -272,6 +299,12 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                             prompt_verified = token
                         else:
                             verified = token
+                    if recording is not None:
+                        if not collecting:
+                            return result
+                        stats["stored"] += 1
+                        if len(cache) >= capacity:
+                            stats["evicted"] += 1
                     if len(cache)>=capacity:
                         cache.popitem(last=False)
                     cache[key]=(hidden,hidden._version,type(result),core,metadata)
@@ -420,3 +453,25 @@ def frozen_features(backbone, final_norm, *, state_token, deterministic=False,
     return shared_prefix(backbone, backbone, final_norm, final_norm, step=lambda: 0,
                          state_token=state, capacity=capacity, owner_metadata=owner_metadata,
                          enabled=active)
+
+
+def reference_features(backbone, final_norm, *, recording, state_token,
+                       capacity, deterministic=False):
+    """Reuse a reference batch once when training a live final normalization.
+
+    Only for a single owner with a pure, mode-independent text prefix, no
+    untracked mutation, randomness, or parameter sharing with the live head.
+    recording() must be True only inside existing no-grad reference forwards.
+    Training uses the exact input, layout and prefix version. The first match
+    is recomputed and checked byte for byte before allowing later matches.
+    state_token(core) covers external precision, configuration and adapters.
+    Limit capacity in batches according to the available activation memory.
+    """
+    if (deterministic is not True or not callable(recording) or not callable(state_token)
+            or type(capacity) is not int or capacity < 1):
+        raise ValueError("Declare a deterministic prefix, phase reader and positive capacity")
+    if not any(p is final_norm.weight for p in backbone.parameters()):
+        raise ValueError("Expected an owned final normalization weight")
+    return _shared(backbone, backbone, final_norm, final_norm, step=lambda: 0,
+                   state_token=state_token, capacity=capacity, verify_pair=True,
+                   history=False, recording=recording)

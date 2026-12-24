@@ -47,7 +47,12 @@ def main():
     parser.add_argument("--public-pair-order", action="store_true")
     parser.add_argument("--public-paired", action="store_true")
     parser.add_argument("--public-kl-mode", action="store_true")
+    parser.add_argument("--public-reference-features", type=int, default=0)
     opts = parser.parse_args()
+    if opts.public_reference_features and not (
+            opts.public_reference_features > 0 and opts.cuda_extension and opts.nonfla
+            and opts.task in ("dpo", "mpo")):
+        parser.error("Reference features require isolated precomputed DPO/MPO")
     validate_roster_options(parser, opts)
     if opts.public_gates and (not opts.cuda_extension or not opts.nonfla):
         parser.error("Gated product requires isolated CUDA execution")
@@ -389,11 +394,20 @@ def main():
         if opts.public_paired:
             from jittor_trl_cuda.paired import paired_statistics
             paired_scope = paired_statistics(trainer, ordered=opts.public_pair_order)
+        collecting = False
+        feature_scope = nullcontext()
+        if opts.public_reference_features:
+            from jittor_trl_cuda.prefix import reference_features
+            assert trainer.ref_model.model is model.model
+            feature_scope = reference_features(
+                model.model, text.norm, recording=lambda: collecting,
+                state_token=lambda core: (args.seed, args.bf16, args.fp16, torch.is_autocast_enabled()),
+                deterministic=True, capacity=opts.public_reference_features)
         with (paired_scope as packed, preference_scores(trainer, torch, jt, task=task) if jt and not opts.nonfla and not opts.cuda_extension and not reference_run and not unpaired and not sft else nullcontext(),
               _temporary(entries) if jt and not opts.nonfla else nullcontext(),
               projection_scope as hits,
               fixed_training(trainer, model, optimizer, selected) if jt and not opts.nonfla else nullcontext(),
-              original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, gates=opts.public_gates, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage):
+              original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, gates=opts.public_gates, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage, feature_scope as features):
             reference_seconds = None
             if reference_run:
                 context = nullcontext()
@@ -402,9 +416,13 @@ def main():
                     context = reference_mode(trainer, grad_independent=True, ordered=opts.public_pair_order)
                 sync(torch,jt)
                 torch.cuda.reset_peak_memory_stats()
+                collecting = True
                 with context as refs_mode:
                     masks, reference_seconds = precompute(trainer, collate, fingerprint, out, jt)
                 sync(torch,jt)
+                collecting = False
+                if opts.public_reference_features:
+                    coverage["reference_features"] = features
                 reference_peak = int(torch.cuda.max_memory_allocated())
                 if opts.public_reference_mode:
                     assert refs_mode == dict(calls=30, fallback=0), refs_mode
