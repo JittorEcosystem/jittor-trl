@@ -35,7 +35,7 @@ def main():
     parser.add_argument("--public-online-suffix", action="store_true")
     parser.add_argument("--public-score-metadata", action="append", default=[])
     opts = parser.parse_args()
-    if opts.public_score_metadata and (not opts.public_prefix or opts.task not in ("xpo", "nash_md")):
+    if opts.public_score_metadata and (not opts.public_prefix or opts.task not in ("xpo", "nash_md", "online_dpo")):
         parser.error("Read-only metadata requires an isolated completion scoring scope")
     if opts.compare_tail and not opts.nonfla:
         parser.error("Effective tail comparison requires isolated scoring")
@@ -373,7 +373,7 @@ def main():
                         from jittor_trl_cuda.online_memory import online_suffix
                         coverage["online_suffix"] = stack.enter_context(online_suffix(trainer, causal_suffix=True))
                     from jittor_trl_cuda.online_memory import independent_reference
-                    coverage["reference_memory"] = stack.enter_context(independent_reference(trainer))
+                    coverage["reference_memory"] = stack.enter_context(independent_reference(trainer, scoring_gate=bool(opts.public_score_metadata)))
                     from jittor_trl_cuda.paired import online_pair_slices
                     coverage["pair_slices"] = stack.enter_context(online_pair_slices(trainer))
                 if jt and opts.nonfla and task in ("nash_md", "xpo"):
@@ -390,13 +390,14 @@ def main():
                 if opts.public_prefix:
                     from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
                     from jittor_trl_cuda.online_memory import scoring_active
-                    gate = (lambda: scoring_active(trainer)) if "compact_scores" in coverage else None
+                    gate = (lambda: scoring_active(trainer)) if "compact_scores" in coverage or opts.public_score_metadata else None
                     stats=stack.enter_context(installed_prefix(
                         model.model,reference.model,getattr(model.model,body).norm,
                         getattr(reference.model,body).norm,step=lambda: steps[0],
                         state_token=lambda core:(config.seed,config.bf16,config.fp16),
                         capacity=2, enabled=gate, verify_pair=bool(opts.public_score_metadata),
-                        shared_metadata=tuple(opts.public_score_metadata)))
+                        shared_metadata=tuple(opts.public_score_metadata),
+                        output_only=bool(opts.public_score_metadata and task=="online_dpo")))
                     coverage["shared_prefix"]=stats
                 if jt and not opts.nonfla:
                     from online_pair import online_pair

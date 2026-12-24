@@ -45,19 +45,23 @@ def _input_key(args, kw, ids, torch, axes):
     return ("position_ids", _key(positions, torch, axes * limit), _key((args, rest), torch, limit))
 
 
-def _paired_fields(pairs, names, torch, limit):
+def _paired_fields(pairs, names, torch, limit, output_only=False):
     """Snapshot both owners, retaining no output object from the other model."""
     snapshots = []
     for model, _ in pairs:
         fields = {k: vars(model).get(k) for k in names}
+        if output_only:
+            if any(k not in vars(model) for k in names):
+                raise ValueError("Missing output field")
+            fields = {k: v for k, v in fields.items() if v is not None}
         snapshots.append(_metadata(fields, model, torch, limit))
-    if any(snapshots[0][k][2] != snapshots[1][k][2] for k in names):
+    if not output_only and any(snapshots[0][k][2] != snapshots[1][k][2] for k in names):
         raise ValueError("Metadata differs between backbones")
     return snapshots
 
 
 @contextmanager
-def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None):
+def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None, output_only=False):
     """Opt in for copies of one deterministic text backbone sharing frozen state.
 
     Only the final norm may differ. Supply the actual modules and a callback
@@ -131,9 +135,16 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 if before is None:
                     raise ValueError("Prefix state changed")
                 if shared_metadata:
-                    snapshots = _paired_fields(pairs, shared_metadata, torch, ids.numel())
-                    before += (tuple((id(t), version, data) for snapshot in snapshots
-                                     for t, version, data in snapshot.values()),)
+                    snapshots = _paired_fields(pairs, shared_metadata, torch, ids.numel(), output_only)
+                    local = snapshots[0 if core is policy else 1]
+                    if output_only:
+                        # Independent verification covers values, not object lifetimes.
+                        # Entries still require exact identities and versions within a step.
+                        signature = tuple(tuple((k, v[2]) for k, v in fields.items())
+                                          for fields in snapshots)
+                    before += (tuple(tuple((k, id(t), version, data)
+                                           for k, (t, version, data) in snapshot.items())
+                                     for snapshot in snapshots),)
                 key = before, _input_key(args, kw, ids, torch, position_axes)
                 valid=before is not None and key in cache
                 if valid:
@@ -149,7 +160,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             # state. The input is part of the cache key, not the attestation.
             candidate = None
             if verify_pair:
-                token = before[1:]
+                token = before[1:-1] + (signature,) if output_only else before[1:]
                 if valid and verified != token:
                     if origin is not core:
                         candidate = (hidden, version, cls)
@@ -172,14 +183,23 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             finally:
                 hook.remove()
             try:
+                if output_only:
+                    if (set(result.keys()) != {"last_hidden_state", *local}
+                            or any(vars(model).get(k, False) is not fields.get(k, (None,))[0]
+                                   for fields, (model, _) in zip(snapshots, pairs)
+                                   for k in shared_metadata)):
+                        cache.clear()
+                        verified = None
+                        stats["pair_rejected"] += 1
+                        return result
                 if (len(seen)==1 and len(seen[0][0])==1 and not seen[0][0][0].requires_grad
-                        and (owner_metadata or set(result.keys()) == {"last_hidden_state", *shared_metadata})
+                        and (owner_metadata or output_only or set(result.keys()) == {"last_hidden_state", *shared_metadata})
                         and result.last_hidden_state is seen[0][1]
                         and stamp() == (before[:-1] if shared_metadata else before)):
                     if shared_metadata:
                         if (not all(_valid_metadata(snapshot, model, torch, ids.numel())
                                     for snapshot, (model, _) in zip(snapshots, pairs))
-                                or any(result[name] is not vars(core)[name] for name in shared_metadata)):
+                                or any(result[name] is not vars(core)[name] for name in local)):
                             cache.clear()
                             verified = None
                             stats["pair_rejected"] += 1
@@ -260,7 +280,7 @@ def score_pair_windows(backbone, norm, *, step, state_token):
             cache.clear()
 
 
-def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1,verify_pair=False,owner_metadata=False, enabled=None, position_axes=None, shared_metadata=()):
+def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1,verify_pair=False,owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), output_only=False):
     """Share frozen deterministic computation within one step, up to the final norm.
 
     Both owners must have equivalent mode-independent prefixes. Caller supplies
@@ -273,7 +293,12 @@ def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token
     backbone. Only use in a side-effect-free scope, outside generation updates.
     Both owners must return their own named fields unchanged on every call.
     Pair verification is mandatory for this mode.
+    output_only permits owner-specific integer values or explicit None (omitted
+    from the returned mapping). Only use for fields proven irrelevant to the
+    hidden state in a gated scoring scope. Changes in values require rechecking.
     """
+    if type(output_only) is not bool or (output_only and (not shared_metadata or not callable(enabled))):
+        raise ValueError("Output-only metadata requires named fields and a scoring gate")
     if position_axes is not None and (type(position_axes) is not int or position_axes <= 0):
         raise ValueError("Expected a positive position axis count")
     if (type(shared_metadata) is not tuple
@@ -293,7 +318,7 @@ def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token
     return _shared(policy,reference,policy_norm,reference_norm,step=step,
                    state_token=state_token,history=False,capacity=capacity,verify_pair=verify_pair,
                    owner_metadata=owner_metadata, enabled=enabled,
-                   position_axes=position_axes, shared_metadata=shared_metadata)
+                   position_axes=position_axes, shared_metadata=shared_metadata, output_only=output_only)
 
 
 def rollout_history(backbone,final_norm,*,state_token,capacity=16):

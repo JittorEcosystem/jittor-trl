@@ -38,7 +38,7 @@ def ppo_independent_forwards(trainer):
 
 
 @contextmanager
-def independent_reference(trainer):
+def independent_reference(trainer, *, scoring_gate=False):
     """Avoid retaining replay buffers for Online DPO reference forwards only."""
     import jittor as jt
     import torch
@@ -51,13 +51,23 @@ def independent_reference(trainer):
         raise ValueError("Expected a separate reference")
     counts = {"no_replay": 0}
 
-    @wraps(original)
-    def forward(model, *a, **kw):
+    def run(model, *a, **kw):
         if model is ref and trainer.ref_model is ref and not torch.is_grad_enabled():
             counts["no_replay"] += 1
             with jt.flag_scope(auto_graph_replay=0):
                 return original(model, *a, **kw)
         return original(model, *a, **kw)
+
+    @wraps(original)
+    def forward(model, *a, **kw):
+        if not scoring_gate:
+            return run(model, *a, **kw)
+        # Online DPO generates only on the policy. Do not share generation
+        # state with the reference. Restrict the scope to text scoring.
+        vision = a[4] if len(a)>4 else kw.get("vision_inputs")
+        owner = trainer if vision is None and (model is trainer.model or model is ref) else None
+        with _scoring_scope(owner):
+            return run(model, *a, **kw)
 
     with _override(trainer, "_forward", forward):
         yield counts
