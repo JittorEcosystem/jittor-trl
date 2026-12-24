@@ -147,3 +147,18 @@ jittor_trl_cuda.prefix.frozen_features 仅在调用方显式声明确定性且�
 在标准 Jittor 模块树和方法固定、训练标志无自定义写入副作用时，可对 stable_trainer 显式设置 stable_mode=True。仅处理完全使用标准实现的子树，保留外层自定义调用和容器遍历方法。每次读取子树中所有模块的实际训练标志，仅在已满足目标状态时跳过重复设置。自定义 train 或实际模式变更仍走原实现。
 
 偏好训练和分组训练的验证脚本同时指定 --public-gates 与 --public-expansions 时，调用支持 packed=True 的 jittor-transformers 安装包。仅合并已匹配门控层的两个投影，其余投影保持原状。输出层开关独立。不得仅凭传入开关认定命中。
+
+### 组合 CUDA 优化
+
+在独立的 Jittor torch 进程中，完成模型和适配器设置后，可通过安装包显式选择优化。以下示例要求单设备、模块拓扑固定，且训练期间没有改变训练标志写入行为的自定义副作用。
+
+```python
+from jittor_trl_cuda.training import optimizations
+
+with optimizations(trainer.model, trainer=trainer, fixed_topology=True,
+                   stable_mode=True, readout=True) as counts:
+    trainer.train()
+print(counts)
+```
+
+所有开关默认关闭。模型算子需要兼容的 jittor-transformers CUDA 扩展。打开 gates 和 expansions 时只打包匹配的冻结门控对，其他扩展投影保持原样。只选 expansions 时可处理独立的冻结宽投影。请遵守对应算子的精度、梯度及存储限制。开启前后应按实际输入复核数值、显存和速度，命中不保证加速。该接口不改变 DeltaNet、采样或数据，也不代替评分算子的注册。作用域内须独占模型及相关方法。

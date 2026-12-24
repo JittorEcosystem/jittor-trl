@@ -29,15 +29,12 @@ def main():
     parser.add_argument("--public-clear", action="store_true")
     from nonfla_guard import add_roster_options, validate_roster_options
     add_roster_options(parser)
-    parser.add_argument("--public-mode", action="store_true")
     parser.add_argument("--public-gates",action="store_true")
     parser.add_argument("--trajectory", action="store_true")
     parser.add_argument("--logit-scratch", type=Path)
     parser.add_argument("--public-short",action="store_true")
     opts=parser.parse_args()
     validate_roster_options(parser, opts)
-    if opts.public_mode and not opts.public_roster:
-        parser.error("--public-mode requires --public-roster")
     if opts.public_gates and (not opts.cuda_extension or not opts.nonfla):
         parser.error("Gated product requires isolated CUDA execution")
     if opts.trajectory and not opts.nonfla:

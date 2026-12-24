@@ -320,3 +320,60 @@ def _stable_mode(model, base, standard_train):
         stats["nodes"] = len(included)
         stats["unsupported"] = int(not included)
         yield stats
+
+
+@contextmanager
+def optimizations(model, *, trainer=None, fixed_topology=False,
+                  fixed_trainability=False, fixed_children=False, stable_mode=False,
+                  clear=False, blocks=False, short=False, gates=False,
+                  expansions=False, readout=False, formulas=(), train_scale=False):
+    """Compose opt-in public scopes after model setup, before training.
+
+    The caller owns the model for the duration. For training helper scopes,
+    attach adapters first and explicitly declare fixed topology. With both
+    gates and expansions, matched gate pairs own their two projections.
+    Other expansions are untouched. No DeltaNet or sampling changes.
+    """
+    from contextlib import ExitStack
+    flags = (fixed_topology, fixed_trainability, fixed_children, stable_mode,
+             clear, blocks, short, gates, expansions, readout, train_scale)
+    if any(type(flag) is not bool for flag in flags):
+        raise TypeError("Expected boolean scope flags")
+    if trainer is not None and (clear or trainer.model is not model):
+        raise ValueError("Expected one trainer for this model")
+    if (clear or trainer is not None) and not fixed_topology:
+        raise ValueError("Training helpers require fixed_topology=True")
+    if trainer is None and (fixed_trainability or fixed_children or stable_mode):
+        raise ValueError("Training traversal options require a trainer")
+    if isinstance(formulas, str):
+        raise ValueError("Pass a sequence of normalization formulas")
+    formulas = tuple(formulas)
+    if set(formulas) - {"offset", "scaled", "power"}:
+        raise ValueError("Unknown normalization formula")
+    if train_scale and not set(formulas).intersection(("power", "scaled")):
+        raise ValueError("Training the scale requires power or scaled normalization")
+    stats = {}
+    with ExitStack() as stack:
+        enter = stack.enter_context
+        if blocks or short or gates or expansions or readout or formulas:
+            import jittor_transformers_cuda as ops
+            if gates:
+                scope = ops.frozen_gates(model, packed=True) if expansions else ops.frozen_gates(model)
+                stats["gates"] = enter(scope)
+            if short:
+                stats["short"] = enter(ops.short_attention(model))
+            if blocks:
+                stats["blocks"] = enter(ops.frozen_blocks(model))
+            if (expansions and not gates) or readout:
+                stats["projections"] = enter(ops.linear_projections(
+                    model, expansions=expansions and not gates, readout=readout))
+            if formulas:
+                stats["norms"] = enter(ops.frozen_norms(
+                    model, formulas=formulas, train_scale=train_scale))
+        if trainer is not None:
+            stats["roster"] = enter(stable_trainer(
+                trainer, fixed_topology=True, fixed_trainability=fixed_trainability,
+                fixed_children=fixed_children, stable_mode=stable_mode))
+        if clear:
+            stats["clear"] = enter(stable_gradient_clear(model, fixed_topology=True))
+        yield stats

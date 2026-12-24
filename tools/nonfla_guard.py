@@ -12,13 +12,14 @@ def add_roster_options(parser):
     """Declare independent opt-ins, with all optimizations off by default."""
     parser.add_argument("--public-roster", action="store_true")
     parser.add_argument("--public-static-roster", action="store_true")
+    parser.add_argument("--public-mode", action="store_true")
     parser.add_argument("--public-fixed-children", action="store_true")
 
 
 def validate_roster_options(parser, opts):
-    if opts.public_fixed_children or opts.public_static_roster:
+    if opts.public_fixed_children or opts.public_static_roster or getattr(opts,"public_mode",False):
         if not opts.public_roster:
-            parser.error("Static trainability and fixed children require --public-roster")
+            parser.error("Training traversal options require --public-roster")
     if opts.public_roster:
         if opts.public_clear:
             parser.error("--public-roster already owns gradient clearing")
@@ -75,31 +76,18 @@ def original_delta(model, *, count_public=True, blocks=False, norms=False, expan
                 setattr(layer, attr, wrapper)
         from contextlib import ExitStack
         with ExitStack() as stack:
-            if blocks or norms or expansions or readout or scaled or power or short or gates:
-                import jittor_transformers_cuda as transformers_cuda
-                if gates:
-                    gate_scope = transformers_cuda.frozen_gates(model, packed=True) if expansions else transformers_cuda.frozen_gates(model)
-                    stats["gates"]=stack.enter_context(gate_scope)
-                    # Packed gates own both projections. Leave unmatched layers alone.
-                    expansions=False
-                if short:
-                    stats["short"]=stack.enter_context(transformers_cuda.short_attention(model))
-                if blocks:
-                    stats["blocks"] = stack.enter_context(transformers_cuda.frozen_blocks(model))
-                if expansions or readout:
-                    stats["projections"] = stack.enter_context(transformers_cuda.linear_projections(
-                        model, expansions=expansions, readout=readout))
-                if norms or scaled or power:
-                    formulas = ("offset",) * norms + ("scaled",) * scaled + ("power",) * power
-                    stats["norms"] = stack.enter_context(transformers_cuda.frozen_norms(model, formulas=formulas, train_scale=bool(power)))
-            if roster is not None and count_public:
-                if clear or roster.model is not model:
-                    raise ValueError("Expected one stable trainer for this model")
-                from jittor_trl_cuda.training import stable_trainer
-                stats["roster"] = stack.enter_context(stable_trainer(roster, fixed_topology=True, fixed_trainability=static_roster, fixed_children=fixed_children, stable_mode=stable_mode))
-            if clear and count_public:
-                from jittor_trl_cuda.training import stable_gradient_clear
-                stats["clear"] = stack.enter_context(stable_gradient_clear(model, fixed_topology=True))
+            if (blocks or norms or expansions or readout or scaled or power or short
+                    or gates or (count_public and (roster is not None or clear))):
+                from jittor_trl_cuda.training import optimizations
+                owner = roster if count_public else None
+                active_clear = bool(clear and count_public)
+                stats.update(stack.enter_context(optimizations(
+                    model, trainer=owner, fixed_topology=owner is not None or active_clear,
+                    fixed_trainability=static_roster, fixed_children=fixed_children,
+                    stable_mode=stable_mode, clear=active_clear, blocks=blocks, short=short,
+                    gates=gates, expansions=expansions, readout=readout,
+                    formulas=("offset",)*norms + ("scaled",)*scaled + ("power",)*power,
+                    train_scale=bool(power))))
             if count_public and "jittor_trl_cuda" in sys.modules:
                 from jittor_trl_cuda import count_calls
                 stats["public_calls"] = stack.enter_context(count_calls())

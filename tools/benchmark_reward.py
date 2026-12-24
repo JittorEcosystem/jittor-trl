@@ -325,7 +325,7 @@ def main():
         with (
             fixed_training(trainer, model, trainer.optimizer, tuple(head.values())) if jt and not a.nonfla else nullcontext(),
             body if jt else nullcontext() as projection_hits,
-            original_delta(model, blocks=a.public_blocks, norms=a.public_norms, expansions=a.public_expansions, readout=a.public_readout, scaled=a.public_scaled, power=a.public_power, clear=a.public_clear, fixed_children=a.public_fixed_children, static_roster=a.public_static_roster, roster=trainer if a.public_roster else None) if a.nonfla else short_delta(model) if jt and config.model_type == 'qwen3_5' else nullcontext() as coverage,
+            original_delta(model, blocks=a.public_blocks, norms=a.public_norms, expansions=a.public_expansions, readout=a.public_readout, scaled=a.public_scaled, power=a.public_power, clear=a.public_clear, fixed_children=a.public_fixed_children, stable_mode=a.public_mode, static_roster=a.public_static_roster, roster=trainer if a.public_roster else None) if a.nonfla else short_delta(model) if jt and config.model_type == 'qwen3_5' else nullcontext() as coverage,
         ):
             outcome = trainer.train()
         sync()

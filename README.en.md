@@ -150,3 +150,18 @@ For a fixed single-device module tree with immutable traversal methods, stable_t
 For fixed Jittor trees with immutable methods and no custom training flag side effects, opt into stable_mode=True on stable_trainer. Only wholly standard subtrees are eligible, preserving outer custom calls and container traversal methods. Live flags within each subtree must already match the requested mode to skip repeated assignments. Custom train methods and actual transitions retain the original behavior.
 
 In preference and group verification, combining --public-gates with --public-expansions requests packed=True from an installed jittor-transformers build supporting it. Only matched gate pairs are packed. Unmatched expansions stay unchanged. Readout selection remains independent. Verify actual hit counters.
+
+### Composing CUDA optimizations
+
+In an isolated Jittor torch process, explicitly select scopes after setting up the model and adapters. This example assumes a fixed single-device module tree without custom side effects on training flag writes.
+
+```python
+from jittor_trl_cuda.training import optimizations
+
+with optimizations(trainer.model, trainer=trainer, fixed_topology=True,
+                   stable_mode=True, readout=True) as counts:
+    trainer.train()
+print(counts)
+```
+
+All switches default to off. Model operators require a compatible jittor-transformers CUDA extension. Selecting gates and expansions together packs matched frozen gate pairs only. Selecting expansions alone also handles standalone frozen wide projections. Respect the precision, gradient and storage restrictions of each operator. Compare numerical results, memory and time on actual inputs. Hits do not guarantee acceleration. This interface leaves DeltaNet, sampling and data unchanged. Register scoring separately. Keep exclusive ownership of the model and related methods during the scope.

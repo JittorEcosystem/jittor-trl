@@ -296,3 +296,54 @@ def test_stable_mode_flags_and_custom_calls():
     with pytest.raises(RuntimeError):
         with _stable_mode(root,Node,Node.train):
             root.train=lambda:None
+
+
+def test_public_scope_ownership_and_rollback(monkeypatch):
+    from contextlib import contextmanager
+    from jittor_trl_cuda.training import optimizations
+    model=object()
+    events=[]
+    @contextmanager
+    def scope(kind,owner,**kw):
+        assert owner is model
+        events.append((kind,kw))
+        if kind=="norms":
+            raise RuntimeError("setup")
+        try:
+            yield dict(active=True)
+        finally:
+            events.append(("exit",kind))
+    from functools import partial
+    fake=NS(frozen_gates=partial(scope,"gates"),
+            linear_projections=partial(scope,"linear"),
+            frozen_norms=partial(scope,"norms"))
+    monkeypatch.setitem(sys.modules,"jittor_transformers_cuda",fake)
+    with optimizations(model) as empty:
+        assert empty=={}
+    with pytest.raises(RuntimeError,match="setup"):
+        with optimizations(model,gates=True,expansions=True,readout=True,formulas=("scaled",)):
+            pytest.fail("setup should have failed")
+    assert events[:2]==[("gates",dict(packed=True)),
+                        ("linear",dict(expansions=False,readout=True))]
+    assert events[-2:]==[("exit","linear"),("exit","gates")]
+    events.clear()
+    with pytest.raises(RuntimeError,match="body"):
+        with optimizations(model,expansions=True) as stats:
+            assert stats["projections"]["active"]
+            raise RuntimeError("body")
+    assert events==[("linear",dict(expansions=True,readout=False)),("exit","linear")]
+
+
+@pytest.mark.parametrize("options",[
+    dict(formulas="power"),dict(formulas=("bad",)),dict(train_scale=True),
+    dict(stable_mode=True),dict(fixed_children=True),dict(fixed_trainability=True),
+    dict(clear=True),dict(trainer=NS(model=None),fixed_topology=True),
+    dict(blocks=1),dict(trainer=True),dict(trainer=True,clear=True,fixed_topology=True)])
+def test_public_scope_rejects_conflicts(options):
+    from jittor_trl_cuda.training import optimizations
+    model=object()
+    if options.get("trainer") is True:
+        options=dict(options,trainer=NS(model=model))
+    with pytest.raises((TypeError,ValueError)):
+        with optimizations(model,**options):
+            pytest.fail("unexpected acceptance")
