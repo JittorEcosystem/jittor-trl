@@ -268,3 +268,68 @@ def test_compat_entropy_keeps_formula_and_bounds(monkeypatch):
     x.requires_grad=True
     fn(x)
     assert sizes[-1]==128
+
+
+@pytest.mark.parametrize("batch,prompt,answer,limit", [
+    (1, 5, 1, 6), (3, 31, 7, 23), (5, 257, 3, 260),
+    (2, 9, 2, 3), (1, 3, 5, 4), (3, 0, 5, 5),
+])
+def test_online_suffix_routing(monkeypatch, batch, prompt, answer, limit):
+    import numpy as np
+    from jittor_trl_cuda.online_memory import _tail_scope
+
+    class Matrix(np.ndarray):
+        device = NS(type="cuda")
+
+        def size(self, dim):
+            return self.shape[dim]
+
+    def ids(n):
+        return np.arange(batch*n, dtype="int64").reshape(batch,n).view(Matrix)
+
+    class Decoder:
+        def forward(self, x, *, attention_mask, logits_to_keep=0):
+            assert np.array_equal(np.asarray(x), np.asarray(attention_mask))
+            self.kept = logits_to_keep
+            return NS(logits=np.asarray(x)[:, -logits_to_keep:, None])
+
+        __call__ = forward
+
+    torch = NS(int64=np.int64, cat=lambda parts,dim: np.concatenate(
+        [np.asarray(x) for x in parts], axis=dim).view(Matrix))
+    monkeypatch.setattr(_cuda, "_eligible", lambda *args: True)
+    route = _cuda._online_forward(lambda *args: None, lambda x,i:x, torch)
+    owner = NS(model=Decoder(), ref_model=Decoder(), max_length=limit)
+    args = ids(prompt), ids(prompt), ids(answer), ids(answer)
+    expected = route(owner, owner.model, *args)
+    live = min(prompt, max(0,limit-answer))
+    counts = dict(calls=0, fallback=0, skipped_rows=0)
+    token = _tail_scope.set((owner, owner.model, owner.ref_model, counts))
+    try:
+        for model in (owner.model,owner.ref_model):
+            actual = route(owner,model,*args)
+            np.testing.assert_array_equal(actual,expected)
+            assert model.kept == (answer+1 if live>1 else 0)
+        assert counts["skipped_rows"] == 2*batch*max(0,live-1)
+        route(owner,owner.model,*args,vision_inputs={})
+        assert owner.model.kept == 0
+        owner.model = Decoder()
+        route(owner,owner.model,*args)
+        assert owner.model.kept == 0
+    finally:
+        _tail_scope.reset(token)
+    route(owner,owner.ref_model,*args)
+    assert owner.ref_model.kept == 0
+
+
+def test_online_tail_requires_explicit_forward_keyword():
+    from jittor_trl_cuda.online_memory import _tail_request, _tail_scope
+    model = NS(forward=lambda x,**kw: x)
+    owner = NS(model=model, ref_model=object())
+    stats = dict(fallback=0)
+    token = _tail_scope.set((owner, model, owner.ref_model, stats))
+    try:
+        assert _tail_request(owner,model,7,3,None) is None
+        assert stats["fallback"] == 1
+    finally:
+        _tail_scope.reset(token)
