@@ -603,3 +603,91 @@ def online_pair_slices(trainer):
     counts = dict(slices=0, fallback=0)
     with _override(trainer, "training_step", _pair_step(original, torch, counts)):
         yield counts
+
+
+class _ReferenceLoader:
+    """Bounded lookahead. Only used with a full, single-device reference loader."""
+    def __init__(self, loader, groups, kl, stack):
+        self.stack = stack
+        self.loader, self.groups, self.kl = loader, groups, kl
+
+    def __len__(self):
+        return len(self.loader)
+
+    def __iter__(self):
+        iterator = self._iter_batches()
+        self.stack.callback(iterator.close)
+        return iterator
+
+    def _iter_batches(self):
+        from itertools import islice
+        source = iter(self.loader)
+        prefixes = ("", "KL_") if self.kl else ("",)
+        size = self.groups.size // len(prefixes)
+        if size < 1:
+            raise ValueError("Reference window cannot hold one complete batch")
+        while items := list(islice(source, size)):
+            planned = [(b[k+"completion_input_ids"], b[k+"completion_attention_mask"])
+                       for b in items for k in prefixes]
+            with self.groups.window(planned):
+                yield from items
+
+
+@contextmanager
+def grouped_reference_loader(trainer, groups, *, deterministic_order=False):
+    """Group the initial BCO/KTO reference stream on one accelerator.
+
+    Requires a deterministic collator and no RNG consumption by scoring.
+    Only full batches are eligible because lookahead changes when Accelerate
+    marks the end of the stream for distributed padding and gathering.
+    """
+    import torch
+    import jittor as jt
+    from importlib import import_module
+    from jittor.compat.torch.publication import namespace_owner
+    from ._cuda import TARGETS
+    from .prefix import ReferenceGroups
+    cls = type(trainer)
+    tasks = {"trl.experimental.bco.bco_trainer": "BCOTrainer",
+             "trl.experimental.kto.kto_trainer": "KTOTrainer"}
+    if cls.__module__ not in tasks or not isinstance(groups, ReferenceGroups):
+        raise ValueError("Expected BCO/KTO and reference groups")
+    module = import_module(cls.__module__)
+    source = Path(module.__file__).resolve()
+    acc = trainer.accelerator
+    size = trainer.args.per_device_train_batch_size
+    if (deterministic_order is not True or namespace_owner(torch) is not jt
+            or cls is not getattr(module, tasks[cls.__module__])
+            or sha256(source.read_bytes()).hexdigest() != TARGETS[module.__name__]
+            or acc.device.type != "cuda" or acc.num_processes != 1
+            or trainer.args.dataloader_num_workers != 0 or size <= 0
+            or len(trainer.train_dataset) % size or trainer.ref_model is not None
+            or trainer.is_peft_model or not trainer.precompute_ref_log_probs
+            or trainer._precomputed_train_ref_log_probs
+            or getattr(trainer, "is_deepspeed_enabled", False)
+            or getattr(trainer, "is_fsdp_enabled", False)):
+        raise ValueError("Expected an unsharded full reference stream")
+    for name in ("get_train_dataloader", "compute_reference_log_probs"):
+        method = getattr(trainer, name)
+        if (name in vars(trainer) or getattr(method, "__self__", None) is not trainer
+                or Path(method.__code__.co_filename).resolve() != source):
+            raise ValueError("Expected unmodified reference methods")
+    from contextlib import ExitStack
+    prepare = acc.prepare
+    consumed = False
+
+    @wraps(prepare)
+    def prepare_once(*args, **kw):
+        nonlocal consumed
+        if consumed:
+            return prepare(*args, **kw)
+        if (len(args)!=1 or kw or args[0].dataset is not trainer.train_dataset
+                or args[0].batch_size!=size or args[0].collate_fn is not trainer.data_collator):
+            raise RuntimeError("Unexpected reference loader")
+        consumed = True
+        return _ReferenceLoader(prepare(*args), groups, bool(getattr(trainer,"calculate_KL",False)), stack)
+
+    with _override(acc, "prepare", prepare_once), ExitStack() as stack:
+        yield
+        if not consumed:
+            raise RuntimeError("Missing reference loader")

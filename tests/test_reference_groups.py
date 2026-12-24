@@ -3,6 +3,29 @@ from jittor_trl_cuda.prefix import ReferenceGroups, reference_features
 
 
 class GroupTests(unittest.TestCase):
+    def test_grouped_loader_order_and_cleanup(self):
+        from contextlib import ExitStack
+        from jittor_trl_cuda.paired import _ReferenceLoader
+        items = [dict(completion_input_ids=i, completion_attention_mask=1,
+                      KL_completion_input_ids=-i, KL_completion_attention_mask=2)
+                 for i in range(1,6)]
+        for kl in (False,True):
+            groups = ReferenceGroups(5, independent=True)
+            with ExitStack() as stack:
+                loader = _ReferenceLoader(items, groups, kl, stack)
+                self.assertEqual(len(loader), 5)
+                it = iter(loader)
+                self.assertIs(next(it), items[0])
+                expected = ((1,1),(-1,2),(2,1),(-2,2)) if kl else tuple((i,1) for i in range(1,6))
+                self.assertEqual(groups._active[0], expected)
+                self.assertEqual(list(it), items[1:])
+                self.assertIsNone(groups._active)
+                it = iter(loader)
+                next(it)
+                self.assertIsNotNone(groups._active)
+            self.assertIsNone(groups._active)
+            self.assertEqual(list(it), [])
+
     def test_requirements(self):
         for size in (-1, 1, True, 0, 2.5):
             with self.assertRaises(ValueError):

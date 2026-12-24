@@ -543,7 +543,7 @@ class ReferenceGroups:
         self._active[1] += 1
         ids, mask = kw.get("input_ids"), kw.get("attention_mask")
         if (args or index >= len(batches) or len(batches) == 1 or torch.is_grad_enabled()
-                or kw.get("use_cache") is not False or ids is None or mask is None
+                or kw.get("use_cache") is True or ids is None or mask is None
                 or any(v is not None for k,v in kw.items()
                        if k not in ("input_ids", "attention_mask", "use_cache"))):
             self.stats["bypass"] += 1

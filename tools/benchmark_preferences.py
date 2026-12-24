@@ -52,7 +52,7 @@ def main():
     opts = parser.parse_args()
     if opts.public_reference_groups and not (
             2 <= opts.public_reference_groups <= opts.public_reference_features
-            and opts.task in ("dpo","mpo")):
+            and opts.task in ("dpo","mpo","bco","kto") and not opts.public_reference_mode):
         parser.error("Group size must fit the reference feature capacity")
     if opts.public_reference_features and not (
             opts.public_reference_features > 0 and opts.cuda_extension and opts.nonfla
@@ -452,6 +452,11 @@ def main():
                 if opts.public_reference_mode:
                     from jittor_trl_cuda.paired import unpaired_reference_mode
                     context = unpaired_reference_mode(trainer, grad_independent=True, observers=(capture, observer))
+                if groups is not None:
+                    from jittor_trl_cuda.paired import grouped_reference_loader
+                    context = grouped_reference_loader(trainer, groups, deterministic_order=True)
+                sync(torch,jt)
+                torch.cuda.reset_peak_memory_stats()
                 start = time.monotonic()
                 collecting = True
                 with context as refs_mode:
@@ -459,7 +464,12 @@ def main():
                 collecting = False
                 if opts.public_reference_features:
                     coverage["reference_features"] = features
+                sync(torch,jt)
                 reference_seconds = time.monotonic() - start
+                if groups is not None:
+                    coverage["reference_groups"] = groups.stats
+                (out/"reference_stage.json").write_text(json.dumps(dict(
+                    seconds=reference_seconds, peak_bytes=int(torch.cuda.max_memory_allocated()), mode=None)))
                 if opts.public_reference_mode:
                     assert refs_mode == dict(calls=15*(2 if task=="kto" else 1), fallback=0), refs_mode
                     coverage["unpaired_reference_mode"] = refs_mode
