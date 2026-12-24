@@ -185,7 +185,7 @@ def stable_module_walk(model, *, fixed_topology=False, topology_version=None):
             (fixed_topology is False and callable(topology_version))):
         raise ValueError("Declare fixed topology or supply a version reader")
     base = torch.nn.Module
-    original = model.modules
+    original = getattr(model, "modules", None)
     if (not isinstance(model, base) or "modules" in vars(model)
             or getattr(original, "__func__", None) is not base.modules):
         raise ValueError("Expected the standard modules method")
@@ -219,6 +219,27 @@ def stable_module_walk(model, *, fixed_topology=False, topology_version=None):
         yield stats
     if not stale and version() == start and tuple(map(id, original())) != tuple(map(id, order)):
         raise RuntimeError("Unreported module topology change")
+
+@contextmanager
+def stable_module_walks(owners, *, fixed_topology=False, topology_version=None):
+    """Reuse traversals at explicit entry points, including nested owners.
+
+    The root traversal does not cover modules() called directly on a backbone.
+    Each owner gets an independent order and counter. Shared owners are installed
+    once. A supplied version must cover topology changes on every owner.
+    No parameter, hook, buffer or training-state checks are cached.
+    """
+    from contextlib import ExitStack
+    roots = tuple(owners)
+    if not roots:
+        raise ValueError("Expected at least one traversal owner")
+    unique = {id(root): root for root in roots}
+    with ExitStack() as stack:
+        stats = [stack.enter_context(stable_module_walk(
+            root, fixed_topology=fixed_topology, topology_version=topology_version
+        )) for root in unique.values()]
+        yield stats
+
 
 @contextmanager
 def _fixed_children(model):

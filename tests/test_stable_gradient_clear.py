@@ -347,3 +347,37 @@ def test_public_scope_rejects_conflicts(options):
     with pytest.raises((TypeError,ValueError)):
         with optimizations(model,**options):
             pytest.fail("unexpected acceptance")
+
+
+def test_nested_walks_keep_state_live(model, monkeypatch):
+    from jittor_trl_cuda.training import stable_module_walks
+    body, layer = Module(), Module()
+    graph = {model: [model, body, layer], body: [body, layer]}
+    monkeypatch.setattr(Module, "modules", lambda self: list(graph[self]), raising=False)
+    version = [0]
+    with stable_module_walks([model, body, body], topology_version=lambda: version[0]) as stats:
+        assert len(stats) == 2
+        assert model.modules() == graph[model]
+        body.modules().clear()
+        layer._forward_hooks = {0: object()}
+        assert body.modules()[1]._forward_hooks == layer._forward_hooks
+        replacement = Module()
+        graph[body][-1] = graph[model][-1] = replacement
+        version[0] += 1
+        assert body.modules()[-1] is model.modules()[-1] is replacement
+    assert [(s["hits"], s["fallback"]) for s in stats] == [(1, 1), (2, 1)]
+    assert all("modules" not in vars(m) for m in graph)
+
+
+def test_nested_walks_rollback(model, monkeypatch):
+    from jittor_trl_cuda.training import stable_module_walks
+    monkeypatch.setattr(Module, "modules", lambda self: [self], raising=False)
+    body = Module()
+    with pytest.raises(ValueError), stable_module_walks([], fixed_topology=True):
+        pass
+    with pytest.raises(ValueError), stable_module_walks([model, body, object()], fixed_topology=True):
+        pass
+    assert all("modules" not in vars(m) for m in (model, body))
+    with pytest.raises(LookupError), stable_module_walks([model, body], fixed_topology=True):
+        raise LookupError
+    assert all("modules" not in vars(m) for m in (model, body))

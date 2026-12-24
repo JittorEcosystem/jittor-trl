@@ -380,11 +380,12 @@ def main():
                     from jittor_trl_cuda.online_memory import compact_completion_scores
                     coverage["compact_scores"] = stack.enter_context(compact_completion_scores(trainer))
                 if opts.public_walk:
-                    from jittor_trl_cuda.training import stable_module_walk
-                    coverage["module_walk"] = [
-                        stack.enter_context(stable_module_walk(net, fixed_topology=True))
-                        for net in (model, reference)
-                    ]
+                    from jittor_trl_cuda.training import stable_module_walks
+                    owners = [model, reference]
+                    if opts.public_prefix:
+                        owners.extend((model.model, reference.model))
+                    coverage["module_walk"] = stack.enter_context(
+                        stable_module_walks(owners, fixed_topology=True))
                 if opts.public_prefix:
                     from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
                     from jittor_trl_cuda.online_memory import scoring_active
