@@ -34,10 +34,14 @@ def main():
     parser.add_argument("--trajectory", action="store_true")
     parser.add_argument("--compare-tail", action="store_true")
     parser.add_argument("--public-online-suffix", action="store_true")
+    parser.add_argument("--public-scoring-only", action="store_true",
+                        help="Restrict shared frozen features to paired text scoring")
     parser.add_argument("--public-score-metadata", action="append", default=[])
     parser.add_argument("--public-paired-decode", action="store_true")
     parser.add_argument("--public-prefill", action="store_true")
     opts = parser.parse_args()
+    if opts.public_scoring_only and (opts.task != "online_dpo" or not opts.public_prefix):
+        parser.error("Scoring-only reuse requires the Online DPO prefix")
     if opts.public_paired_decode and not opts.public_prefill:
         parser.error("Paired decoding requires paired prefill")
     if opts.public_prefill and (not opts.public_prefix or opts.public_score_metadata
@@ -381,7 +385,7 @@ def main():
                         from jittor_trl_cuda.online_memory import online_suffix
                         coverage["online_suffix"] = stack.enter_context(online_suffix(trainer, causal_suffix=True))
                     from jittor_trl_cuda.online_memory import independent_reference
-                    coverage["reference_memory"] = stack.enter_context(independent_reference(trainer, scoring_gate=bool(opts.public_score_metadata)))
+                    coverage["reference_memory"] = stack.enter_context(independent_reference(trainer, scoring_gate=bool(opts.public_scoring_only or opts.public_score_metadata)))
                     from jittor_trl_cuda.paired import online_pair_slices
                     coverage["pair_slices"] = stack.enter_context(online_pair_slices(trainer))
                 prefill = None
@@ -402,7 +406,7 @@ def main():
                 if opts.public_prefix:
                     from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
                     from jittor_trl_cuda.online_memory import scoring_active
-                    gate = (lambda: scoring_active(trainer)) if "compact_scores" in coverage or opts.public_score_metadata else None
+                    gate = (lambda: scoring_active(trainer)) if "compact_scores" in coverage or opts.public_scoring_only or opts.public_score_metadata else None
                     stats=stack.enter_context(installed_prefix(
                         model.model,reference.model,getattr(model.model,body).norm,
                         getattr(reference.model,body).norm,step=lambda: steps[0],
