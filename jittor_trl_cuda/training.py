@@ -262,26 +262,57 @@ def _fixed_children(model):
 @contextmanager
 def _stable_mode(model, base, standard_train):
     """Fixed topology and methods only. Read all flags on every invocation."""
-    stats = dict(nodes=0, unchanged=0, transitions=0, unsupported=0)
-    nodes = tuple(model.modules())
+    from contextlib import ExitStack
+    stats = dict(nodes=0, roots=0, unchanged=0, transitions=0, unsupported=0)
     methods = ("train", "children", "dfs", "_set_training_mode", "__setattr__", "__getattribute__")
-    if (base.train is not standard_train or not nodes or nodes[0] is not model
-            or any(any(name in vars(m) or getattr(type(m),name,None) is not getattr(base,name)
-                       for name in methods) or hasattr(type(m),"is_train") for m in nodes)):
-        stats["unsupported"] = 1
-        yield stats
-        return
-    stats["nodes"] = len(nodes)
-    original = model.train
+    memo = {}
+    def collect(m):
+        # Only standard direct traversal can define an optimizable subtree.
+        if id(m) in memo:
+            return memo[id(m)]
+        memo[id(m)] = None
+        if any(key in vars(m) or getattr(type(m), key, None) is not getattr(base, key)
+               for key in ("children","dfs","__getattribute__")):
+            return None
+        children = tuple(m.children())
+        parts = [collect(child) for child in children]
+        if (any(part is None for part in parts) or hasattr(type(m),"is_train")
+                or any(key in vars(m) or getattr(type(m),key,None) is not getattr(base,key)
+                       for key in methods)):
+            return None
+        nodes = {id(m):m}
+        for part in parts:
+            nodes.update(part)
+        memo[id(m)] = nodes
+        return nodes
 
-    @wraps(original)
-    def train(mode=True):
-        flag = bool(mode)
-        if all(m.__dict__.get("is_train") is flag for m in nodes):
-            stats["unchanged"] += 1
-            return model
-        stats["transitions"] += 1
-        return original(flag)
+    def bind(root, nodes):
+        original = root.train
+        @wraps(original)
+        def train(mode=True):
+            flag = bool(mode)
+            if all(m.__dict__.get("is_train") is flag for m in nodes):
+                stats["unchanged"] += 1
+                return root
+            stats["transitions"] += 1
+            return original(flag)
+        return train
 
-    with _override(model, "train", train):
+    if base.train is standard_train:
+        collect(model)
+    descendants = set()
+    for key,part in memo.items():
+        if part:
+            descendants.update(k for k in part if k != key)
+    included = set()
+    with ExitStack() as stack:
+        for key,part in memo.items():
+            if not part or key in descendants:
+                continue
+            root = part[key]
+            stack.enter_context(_override(root, "train", bind(root, tuple(part.values()))))
+            stats["roots"] += 1
+            included.update(part)
+        stats["nodes"] = len(included)
+        stats["unsupported"] = int(not included)
         yield stats

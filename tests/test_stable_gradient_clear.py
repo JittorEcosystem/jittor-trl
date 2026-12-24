@@ -273,6 +273,15 @@ def test_stable_mode_flags_and_custom_calls():
         other.train()
         other.train()
         assert stats["unsupported"] and calls.count("custom")==2
+    branch=Node(Node(),Node())
+    outer=Custom(branch)
+    with _stable_mode(outer,Node,Node.train) as stats:
+        outer.train()
+        outer.train()
+        assert calls.count("custom")==4 and stats["unchanged"]==1
+        assert stats["roots"]==1 and stats["nodes"]==3
+        assert "train" not in vars(outer)
+    assert "train" not in vars(branch)
     with pytest.raises(RuntimeError):
         with _stable_mode(root,Node,Node.train):
             root.train=lambda:None
