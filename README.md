@@ -143,3 +143,5 @@ jittor_trl_cuda.prefix.frozen_features 仅在调用方显式声明确定性且�
 可显式使用 stable_trainer(trainer, fixed_topology=True, fixed_trainability=True) 仅对可训练参数清空梯度和计算梯度范数。调用方须保证作用域内训练标记不变，冻结参数始终没有梯度。动态解冻或手工写入梯度时保留默认选项。退出检查无法检测临时变更。
 
 在模块树及其遍历方法固定的单设备训练中，stable_trainer 可选 fixed_children=True。只缓存标准 children 和 dfs 实现的直接子模块顺序，仍执行原有 train 方法。动态模块树须保持关闭。
+
+偏好训练和分组训练的验证脚本同时指定 --public-gates 与 --public-expansions 时，调用支持 packed=True 的 jittor-transformers 安装包。仅合并已匹配门控层的两个投影，其余投影保持原状。输出层开关独立。不得仅凭传入开关认定命中。
