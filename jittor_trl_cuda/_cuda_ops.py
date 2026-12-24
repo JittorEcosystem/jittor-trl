@@ -96,7 +96,25 @@ CHECK(cudaGetLastError()==0);
             x, ids, norm, maxima = ctx.saved_tensors
             dx = _selected_backward(torch, jt, x, ids, norm, maxima, grad, causal, log_softmax, ctx.amp_score, tokenwise)
             return dx, None
-    return Selected.apply
+    if not (causal and ordered and not log_softmax):
+        return Selected.apply
+
+    def ordered_batch(x, ids):
+        if (getattr(x, "requires_grad", True) or x.dtype != torch.float32
+                or x.shape[-1] < 8192 or x.shape[-1] % 4):
+            return Selected.apply(x, ids)
+        # Frozen scoring does not need the backward context, which otherwise
+        # retains the full vocabulary tensor for every pending batch.
+        with torch.no_grad():
+            scores, _, invalid = selected_rows(jt, x.contiguous(), ids[:, 1:].contiguous(), shifted=True)
+            if invalid.max().item():
+                raise IndexError("Target token outside vocabulary")
+            total = sequence_sum(scores, torch, jt)
+            total.sync()
+            _count("detached_sequence_score")
+            return total.detach()
+
+    return ordered_batch
 
 
 
