@@ -294,7 +294,10 @@ def _chosen_nll(torch, shifted, target):
     from ._cuda_ops import _amp_score
     if _amp_score(torch, shifted):
         _count_compat("amp_chosen_nll")
-        shifted = shifted.float()
+        # Keep only one FP32 loss per token. In autocast the default mean
+        # may narrow the scalar before returning it to the caller.
+        each = torch.nn.CrossEntropyLoss(reduction="none")(shifted, target)
+        return each.float().sum() / (target != -100).sum()
     return torch.nn.CrossEntropyLoss()(shifted, target)
 
 
