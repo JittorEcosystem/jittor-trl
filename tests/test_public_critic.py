@@ -61,3 +61,47 @@ def test_recorder_guard(monkeypatch):
     assert not _inactive_recorders(owner,{0:hook,1:lambda:None},[])
     owner._active_collector.set({})
     assert not _inactive_recorders(owner,{0:hook},[])
+
+
+class ExplicitCache(Core):
+    def forward(self, *, use_cache=None, **kw):
+        self.last_cache = use_cache
+        out = super().forward(**kw)
+        if use_cache is not False:
+            out.past_key_values = object()
+        return out
+
+
+@pytest.mark.parametrize("case", ["same","true","past","vision","mode","auto","bad","empty","unknown"])
+def test_cache_free_full_sequence(monkeypatch, case):
+    monkeypatch.setitem(sys.modules, "torch", NS(Tensor=Tensor))
+    core = ExplicitCache()
+    kw = dict(input_ids=Tensor(b"ab"),attention_mask=Tensor(b"11"),output_hidden_states=True)
+    with critic_cache(core, core, step=lambda:0, state_token=lambda:1, cache_free=True) as counts:
+        initial = core.forward(**kw)
+        assert core.last_cache is False and counts["explicit_no_cache"] == 1
+        if case == "same": kw["use_cache"] = False
+        if case == "true": kw["use_cache"] = True
+        if case == "auto": kw["use_cache"] = None
+        if case == "empty": kw.update(pixel_values=None, inputs_embeds=None, past_key_values=None)
+        if case == "unknown": kw["other"] = None
+        if case == "bad": kw["use_cache"] = 0
+        if case == "past": kw["past_key_values"] = object()
+        if case == "vision": kw["pixel_values"] = object()
+        if case == "mode": core.config.use_cache = True
+        result = core.forward(**kw)
+        if case in ("same","auto","empty"):
+            assert result is initial and counts["hits"] == 1
+        else:
+            assert result is not initial and counts["bypass"] == 1
+            assert core.last_cache is kw.get("use_cache")
+
+
+def test_cache_free_rejects_unsupported(monkeypatch):
+    monkeypatch.setitem(sys.modules, "torch", NS(Tensor=Tensor))
+    for core in (Core(), ExplicitCache()):
+        if isinstance(core, ExplicitCache):
+            core.config.use_cache = True
+        with pytest.raises(ValueError):
+            with critic_cache(core, core, step=lambda:0, state_token=lambda:1, cache_free=True):
+                pass

@@ -25,7 +25,10 @@ def main():
     parser.add_argument("--public-critic",action="store_true")
     parser.add_argument("--trajectory", action="store_true")
     parser.add_argument("--public-no-policy-cache", action="store_true")
+    parser.add_argument("--public-no-critic-cache", action="store_true")
     opts = parser.parse_args()
+    if opts.public_no_critic_cache and not opts.public_critic:
+        parser.error("Explicit KV suppression requires the shared critic")
     if opts.public_no_policy_cache and not (opts.nonfla and opts.cuda_extension):
         parser.error("Policy scoring option requires the public candidate")
     if opts.trajectory and not opts.nonfla:
@@ -340,7 +343,7 @@ def main():
                 # and no sampling inside the backbone. Heads still run separately.
                 if getattr(text.config,"attention_dropout",None) != 0 or actor.model is reference.model:
                     raise RuntimeError("Unexpected stochastic or shared policy backbone")
-                reuse=stack.enter_context(critic_cache(reference.model,value.model,
+                reuse=stack.enter_context(critic_cache(reference.model,value.model,cache_free=opts.public_no_critic_cache,
                     step=lambda:len(losses),state_token=lambda:(opts.task,config.seed,config.fp16,config.bf16)))
             if jt and opts.nonfla:
                 from jittor_trl_cuda.online_memory import ppo_independent_forwards

@@ -51,7 +51,13 @@ def _inactive_recorders(module, hooks, snapshot):
     return True
 
 
-def _wrapper(core, torch, step, state_token, counts):
+_SCORE_FIELDS = frozenset(("input_ids", "attention_mask", "position_ids", "return_dict",
+                           "output_hidden_states", "use_cache"))
+_EMPTY_FIELDS = frozenset(("past_key_values", "inputs_embeds", "pixel_values",
+                           "pixel_attention_mask", "image_hidden_states"))
+
+
+def _wrapper(core, torch, step, state_token, counts, *, cache_free=False):
     original=core.forward
     # Hold original objects so replacing a parameter cannot reuse an old id.
     owners=tuple(core.modules())
@@ -82,6 +88,20 @@ def _wrapper(core, torch, step, state_token, counts):
             previous=result=versions=None
             counts["bypass"]+=1
             return original(*args,**kw)
+        if cache_free:
+            # The outer policy can disable caching while a nested decoder
+            # still defaults to enabling it when the argument is omitted.
+            if (getattr(getattr(core, "config", None), "use_cache", None) is not False
+                    or any(k not in _SCORE_FIELDS and (v is not None or k not in _EMPTY_FIELDS)
+                           for k, v in kw.items())
+                    or ("use_cache" in kw and kw["use_cache"] is not False
+                        and kw["use_cache"] is not None)):
+                previous=result=versions=None
+                counts["bypass"]+=1
+                return original(*args,**kw)
+            if kw.get("use_cache") is None:
+                kw["use_cache"] = False
+                counts["explicit_no_cache"] += 1
         try:
             stamp=state()
             effective={k:v for k,v in kw.items() if v is not None and k!="use_cache"}
@@ -111,12 +131,15 @@ def _wrapper(core, torch, step, state_token, counts):
 
 
 @contextmanager
-def critic_cache(reference, critic, *, step, state_token):
+def critic_cache(reference, critic, *, step, state_token, cache_free=False):
     """Share one frozen backbone within a step. Heads always execute.
 
     The two arguments must be the same backbone. Only use for deterministic
     calls with read-only hidden states. state_token() must describe all external
     state (including randomness and precision) that can influence the result.
+    cache_free is for full-sequence text scoring only. The caller must not
+    consume KV outputs. The shared backbone must declare use_cache=False.
+    Explicit cache requests and unsupported inputs keep the original path.
     """
     import torch
     if reference is not critic or "forward" in vars(reference):
@@ -124,7 +147,16 @@ def critic_cache(reference, critic, *, step, state_token):
     if not callable(step) or not callable(state_token):
         raise TypeError("Expected step and external state readers")
     counts=dict(hits=0,misses=0,bypass=0)
-    run=_wrapper(reference,torch,step,state_token,counts)
+    if type(cache_free) is not bool:
+        raise ValueError("Expected a boolean cache_free option")
+    if cache_free:
+        from inspect import Parameter, signature
+        param = signature(reference.forward).parameters.get("use_cache")
+        if (param is None or param.kind not in (Parameter.KEYWORD_ONLY, Parameter.POSITIONAL_OR_KEYWORD)
+                or getattr(getattr(reference, "config", None), "use_cache", None) is not False):
+            raise ValueError("Expected a cache-disabled scoring backbone with use_cache support")
+        counts["explicit_no_cache"] = 0
+    run=_wrapper(reference,torch,step,state_token,counts,cache_free=cache_free)
     reference.forward=run
     try:
         yield counts
