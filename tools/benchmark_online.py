@@ -36,6 +36,8 @@ def main():
     parser.add_argument("--public-online-suffix", action="store_true")
     parser.add_argument("--public-scoring-only", action="store_true",
                         help="Restrict shared frozen features to paired text scoring")
+    parser.add_argument("--public-output-only", action="store_true",
+                        help="Declare the named fields output-only in cache-free text scoring")
     parser.add_argument("--public-score-metadata", action="append", default=[])
     parser.add_argument("--public-paired-decode", action="store_true")
     parser.add_argument("--public-prefill", action="store_true")
@@ -47,6 +49,9 @@ def main():
     if opts.public_prefill and (not opts.public_prefix or opts.public_score_metadata
                                 or opts.task not in ("xpo", "nash_md")):
         parser.error("Paired prefill requires a plain shared completion prefix")
+    if opts.public_output_only and (not opts.public_score_metadata or not opts.public_prefix
+                                    or not opts.nonfla or not opts.cuda_extension):
+        parser.error("Output-only fields require named metadata in isolated CUDA prefix scoring")
     if opts.public_score_metadata and (not opts.public_prefix or opts.task not in ("xpo", "nash_md", "online_dpo")):
         parser.error("Read-only metadata requires an isolated completion scoring scope")
     if opts.compare_tail and not opts.nonfla:
@@ -413,7 +418,7 @@ def main():
                         state_token=lambda core:(config.seed,config.bf16,config.fp16),
                         capacity=2, enabled=gate, prefill=prefill, verify_pair=bool(opts.public_score_metadata),
                         shared_metadata=tuple(opts.public_score_metadata),
-                        output_only=bool(opts.public_score_metadata and task=="online_dpo")))
+                        output_only=bool(opts.public_score_metadata and (opts.public_output_only or task=="online_dpo"))))
                     coverage["shared_prefix"]=stats
                 if jt and not opts.nonfla:
                     from online_pair import online_pair
