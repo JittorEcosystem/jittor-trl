@@ -26,15 +26,47 @@ def _verify(owner, module, expected, name, digest):
     return method
 
 
+def _ppo_policy_scores(policy, torch, counts):
+    """Disable unused KV outputs only on the pinned PPO full-sequence call."""
+    original = policy.forward
+    parameter = signature(original).parameters.get("use_cache")
+    if parameter is None or parameter.kind not in (Parameter.KEYWORD_ONLY, Parameter.POSITIONAL_OR_KEYWORD):
+        raise ValueError("Policy must expose use_cache")
+    fields = {"input_ids", "attention_mask", "position_ids", "return_dict", "output_hidden_states"}
+
+    @wraps(original)
+    def forward(*args, **kw):
+        if (not args and kw.keys() == fields and kw["return_dict"] is True
+                and kw["output_hidden_states"] is True and torch.is_grad_enabled()
+                and getattr(policy.config, "use_cache", None) is False):
+            counts["disabled"] += 1
+            kw["use_cache"] = False
+        else:
+            counts["unchanged"] += 1
+        return original(*args, **kw)
+    return forward
+
+
 @contextmanager
-def ppo_independent_forwards(trainer):
+def ppo_independent_forwards(trainer, *, no_policy_cache=False):
     """Keep original PPO math without retaining automatic inference graphs."""
     import jittor as jt
     from trl.experimental.ppo import ppo_trainer as module
     _verify(trainer, module, module.PPOTrainer, "train",
             "6564892eb4422586ece3a000d83177f5ae39309e950d6258a70386174f269738")
+    if type(no_policy_cache) is not bool:
+        raise ValueError("Expected a boolean policy cache option")
     with jt.flag_scope(auto_graph_replay=0):
-        yield
+        if not no_policy_cache:
+            yield
+            return
+        import torch
+        policy = trainer.policy_model
+        if type(trainer.model) is not module.PolicyAndValueWrapper or trainer.model.policy is not policy:
+            raise ValueError("Expected the original unsharded PPO policy")
+        counts = dict(disabled=0, unchanged=0)
+        with _override(policy, "forward", _ppo_policy_scores(policy, torch, counts)):
+            yield counts
 
 
 @contextmanager

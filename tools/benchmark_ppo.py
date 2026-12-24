@@ -24,7 +24,10 @@ def main():
     parser.add_argument("--public-clear", action="store_true")
     parser.add_argument("--public-critic",action="store_true")
     parser.add_argument("--trajectory", action="store_true")
+    parser.add_argument("--public-no-policy-cache", action="store_true")
     opts = parser.parse_args()
+    if opts.public_no_policy_cache and not (opts.nonfla and opts.cuda_extension):
+        parser.error("Policy scoring option requires the public candidate")
     if opts.trajectory and not opts.nonfla:
         parser.error("Full trajectories require isolated arms")
     observed = 15 if opts.trajectory else 3
@@ -341,7 +344,10 @@ def main():
                     step=lambda:len(losses),state_token=lambda:(opts.task,config.seed,config.fp16,config.bf16)))
             if jt and opts.nonfla:
                 from jittor_trl_cuda.online_memory import ppo_independent_forwards
-                stack.enter_context(ppo_independent_forwards(trainer))
+                cache_stats = stack.enter_context(ppo_independent_forwards(
+                    trainer, no_policy_cache=opts.public_no_policy_cache))
+                if opts.public_no_policy_cache:
+                    coverage["policy_cache"] = cache_stats
                 coverage["auto_graph_replay"]=int(jt.flags.auto_graph_replay)
                 assert coverage["auto_graph_replay"]==0
             trainer.train()
