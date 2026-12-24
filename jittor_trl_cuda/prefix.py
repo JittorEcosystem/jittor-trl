@@ -88,7 +88,7 @@ def _paired_fields(pairs, names, torch, limit, output_only=False):
 
 
 @contextmanager
-def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None, output_only=False, prefill=None, score_epoch=None, recording=None, auxiliary_scores=False, groups=None, training_groups=None):
+def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None, output_only=False, prefill=None, score_epoch=None, recording=None, auxiliary_scores=False, groups=None, training_groups=None, frozen_body=False):
     """Opt in for copies of one deterministic text backbone sharing frozen state.
 
     Only the final norm may differ. Supply the actual modules and a callback
@@ -235,7 +235,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             except (ValueError,AttributeError,TypeError,RuntimeError):
                 return bypass()
             if training_groups is not None:
-                if not core.training or not torch.is_grad_enabled():
+                if not core.training or (not frozen_body and not torch.is_grad_enabled()):
                     return bypass()
                 if kw.get("use_cache") is not False:
                     config = getattr(core, "config", None)
@@ -358,6 +358,21 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             except (ValueError,AttributeError,TypeError,RuntimeError):
                 cache.clear()
             return result
+        if frozen_body:
+            import inspect
+            first = next(iter(inspect.signature(original).parameters), None)
+            @wraps(original)
+            def frozen(*args, **kw):
+                if (any(p.requires_grad for p in core.parameters())
+                        or any(isinstance(x, torch.Tensor) and x.requires_grad
+                               for x in (*args, *kw.values()))):
+                    stats["bypass"] += 1
+                    return original(*args, **kw)
+                with torch.no_grad():
+                    if len(args) == 1 and first == "input_ids" and "input_ids" not in kw:
+                        return run(input_ids=args[0], **kw)
+                    return run(*args, **kw)
+            return frozen
         return run
 
     installed=[]
@@ -651,7 +666,7 @@ def _training_inputs(trainer, batch, layout):
 
 @contextmanager
 def training_features(trainer, backbone, final_norm, *, size, state_token,
-                      deterministic_order=False, independent=False, layout="text"):
+                      deterministic_order=False, independent=False, layout="text", frozen_body=False):
     """Group only frozen feature extraction in a sequential single-device epoch.
 
     The loader must be deterministic, independent of training and free of
@@ -668,6 +683,8 @@ def training_features(trainer, backbone, final_norm, *, size, state_token,
             or getattr(trainer,"is_deepspeed_enabled",False) or getattr(trainer,"is_fsdp_enabled",False)
             or not any(p is final_norm.weight for p in backbone.parameters())):
         raise ValueError("Expected deterministic unsharded frozen training")
+    if type(frozen_body) is not bool or (frozen_body and any(p.requires_grad for p in backbone.parameters())):
+        raise ValueError("Expected a fully frozen backbone for head-only updates")
     if layout not in ("text", "cpo", "orpo") or (layout != "text" and (
             trainer.is_encoder_decoder or trainer.aux_loss_enabled)):
         raise ValueError("Expected decoder-only text or paired inputs")
@@ -705,7 +722,8 @@ def training_features(trainer, backbone, final_norm, *, size, state_token,
     try:
         with _override(trainer, "get_batch_samples", samples), _shared(
                 backbone, backbone, final_norm, final_norm, step=lambda:0,
-                state_token=state_token, history=False, capacity=1, training_groups=groups) as stats:
+                state_token=state_token, history=False, capacity=1, training_groups=groups,
+                frozen_body=frozen_body) as stats:
             yield dict(prefix=stats, batching=groups.stats)
     finally:
         groups._active = None

@@ -52,26 +52,42 @@ class TrainingTests(unittest.TestCase):
                 return Result(last_hidden_state=self.norm(x))
         import copy
         torch.manual_seed(17)
-        for size in (2,3,5):
+        for size in (2,3,5,4):
             owner=Trainer()
             owner.state=NS(global_step=0,max_steps=7)
             net=Net()
+            frozen = size == 4
+            if frozen:
+                net.requires_grad_(False)
             ref=copy.deepcopy(net)
             opts=[torch.optim.SGD(m.parameters(),lr=.01,momentum=.9) for m in (net,ref)]
+            heads=[torch.nn.Linear(3,1,bias=False) for _ in range(2)]
+            heads[1].load_state_dict(heads[0].state_dict())
+            if frozen:
+                opts=[torch.optim.SGD(h.parameters(),lr=.01,momentum=.9) for h in heads]
             data=[dict(input_ids=torch.arange(6).view(2,3)+i,attention_mask=torch.ones(2,3),use_cache=False) for i in range(8)]
             stream=iter(data)
             with training_features(owner, net, net.norm, size=size, state_token=lambda m:1,
-                                   independent=True, deterministic_order=True) as stats:
+                                   independent=True, deterministic_order=True, frozen_body=frozen) as stats:
                 for i in range(7):
                     owner.state.global_step=i
                     (b,),n=owner.get_batch_samples(stream,1,None)
                     self.assertTrue(b is data[i] and n==4)
-                    for o,m in zip(opts,(net,ref)):
+                    for o,m,h in zip(opts,(net,ref),heads):
                         o.zero_grad()
-                        m(**b).last_hidden_state.sum().backward()
+                        if frozen:
+                            y=m(b["input_ids"], attention_mask=b["attention_mask"], use_cache=False)
+                            self.assertFalse(y.last_hidden_state.requires_grad)
+                            h(y.last_hidden_state).sum().backward()
+                        else:
+                            m(**b).last_hidden_state.sum().backward()
                         o.step()
                     self.assertTrue(torch.equal(net.norm.weight,ref.norm.weight))
-                    self.assertTrue(torch.equal(net.norm.weight.grad,ref.norm.weight.grad))
+                    if frozen:
+                        self.assertTrue(torch.equal(heads[0].weight,heads[1].weight))
+                        self.assertTrue(torch.equal(heads[0].weight.grad,heads[1].weight.grad))
+                    else:
+                        self.assertTrue(torch.equal(net.norm.weight.grad,ref.norm.weight.grad))
                 self.assertEqual(stats['batching']['served'],6 if size in (2,3) else 7)
             self.assertIs(next(stream),data[7])
             self.assertNotIn("get_batch_samples",vars(owner))

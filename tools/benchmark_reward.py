@@ -67,7 +67,11 @@ def main():
     p.add_argument("--public-clear", action="store_true")
     from nonfla_guard import add_roster_options, validate_roster_options
     add_roster_options(p)
+    p.add_argument("--public-training-groups", type=int, default=0)
     a = p.parse_args()
+    if a.public_training_groups and not (a.cuda_extension and a.nonfla and
+            a.public_training_groups >= 2 and 5 % a.public_training_groups == 0):
+        p.error("Frozen training groups must align with the warmup and measured intervals")
     validate_roster_options(p, a)
     if (a.public_blocks or a.public_norms or a.public_nonexpanding or a.public_expansions or a.public_readout or a.public_scaled or a.public_power or a.public_clear or a.public_roster) and not (a.cuda_extension and a.nonfla):
         p.error("Public model optimizations require the isolated CUDA candidate")
@@ -214,7 +218,8 @@ def main():
                 return original_forward(*args,**kwargs)
             with torch.no_grad():
                 return original_forward(*args,**kwargs)
-        backbone.forward=frozen
+        if not a.public_training_groups:
+            backbone.forward=frozen
         import os
         from real_model_classification import model_fingerprints as fingerprints
         state0=fingerprints(model)
@@ -322,13 +327,24 @@ def main():
         elif jt and not a.nonfla and not a.plain_projections:
             from frozen_norms import frozen_norms
             body = frozen_norms(backbone, torch, jt)
+        group_scope = nullcontext()
+        if a.public_training_groups:
+            from jittor_trl_cuda.prefix import training_features
+            text = getattr(backbone, "language_model", backbone)
+            group_scope = training_features(
+                trainer, backbone, text.norm, size=a.public_training_groups,
+                state_token=lambda core:(args.seed,args.fp16,args.bf16,torch.is_autocast_enabled()),
+                deterministic_order=True, independent=True, frozen_body=True)
         assert set(head) == ({"weight", "bias"} if prm else {"weight"})
         with (
             fixed_training(trainer, model, trainer.optimizer, tuple(head.values())) if jt and not a.nonfla else nullcontext(),
             body if jt else nullcontext() as projection_hits,
             original_delta(model, blocks=a.public_blocks, norms=a.public_norms, expansions=a.public_expansions, nonexpanding=a.public_nonexpanding, readout=a.public_readout, scaled=a.public_scaled, power=a.public_power, clear=a.public_clear, fixed_children=a.public_fixed_children, stable_mode=a.public_mode, static_roster=a.public_static_roster, roster=trainer if a.public_roster else None) if a.nonfla else short_delta(model) if jt and config.model_type == 'qwen3_5' else nullcontext() as coverage,
+            group_scope as features,
         ):
             outcome = trainer.train()
+            if features is not None:
+                coverage["training_groups"] = features
         sync()
         save('final',flat())
         changed=sorted(k for k,v in fingerprints(model).items() if state0[k]!=v)
