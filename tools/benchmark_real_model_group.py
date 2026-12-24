@@ -38,8 +38,8 @@ def main():
     validate_roster_options(parser, opts)
     if opts.public_mode and not opts.public_roster:
         parser.error("--public-mode requires --public-roster")
-    if opts.public_gates and (not opts.cuda_extension or not opts.nonfla or opts.public_expansions):
-        parser.error("Gated product requires isolated CUDA execution and ordinary projections")
+    if opts.public_gates and (not opts.cuda_extension or not opts.nonfla):
+        parser.error("Gated product requires isolated CUDA execution")
     if opts.trajectory and not opts.nonfla:
         parser.error("Full trajectories require isolated arms")
     observed = 15 if opts.trajectory else 3

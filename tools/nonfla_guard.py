@@ -78,7 +78,10 @@ def original_delta(model, *, count_public=True, blocks=False, norms=False, expan
             if blocks or norms or expansions or readout or scaled or power or short or gates:
                 import jittor_transformers_cuda as transformers_cuda
                 if gates:
-                    stats["gates"]=stack.enter_context(transformers_cuda.frozen_gates(model))
+                    gate_scope = transformers_cuda.frozen_gates(model, packed=True) if expansions else transformers_cuda.frozen_gates(model)
+                    stats["gates"]=stack.enter_context(gate_scope)
+                    # Packed gates own both projections. Leave unmatched layers alone.
+                    expansions=False
                 if short:
                     stats["short"]=stack.enter_context(transformers_cuda.short_attention(model))
                 if blocks:
