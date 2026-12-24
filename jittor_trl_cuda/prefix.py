@@ -569,6 +569,8 @@ class ReferenceGroups:
         if self._active is None or self.stats["rejected"]:
             return None
         batches, index, saved = self._active
+        if callable(batches):
+            batches = self._active[0] = batches()
         self._active[1] += 1
         ids, mask = kw.get("input_ids"), kw.get("attention_mask")
         if (args or index >= len(batches) or len(batches) == 1 or torch.is_grad_enabled()
@@ -636,9 +638,20 @@ class ReferenceGroups:
         return saved[2], saved[3][index*unit:(index+1)*unit].clone()
 
 
+def _training_inputs(trainer, batch, layout):
+    if layout == "text":
+        return batch["input_ids"], batch["attention_mask"]
+    # Reuse the trainer's padding and chosen/rejected ordering. Only the
+    # frozen forward consumes these tensors. Labels stay with the trainer.
+    padding = trainer.pad_token_id if layout == "cpo" else trainer.padding_value
+    joined = trainer.concatenated_inputs(batch, is_encoder_decoder=False,
+                                         padding_value=padding, device=trainer.accelerator.device)
+    return joined["concatenated_input_ids"], joined["concatenated_attention_mask"]
+
+
 @contextmanager
 def training_features(trainer, backbone, final_norm, *, size, state_token,
-                      deterministic_order=False, independent=False):
+                      deterministic_order=False, independent=False, layout="text"):
     """Group only frozen feature extraction in a sequential single-device epoch.
 
     The loader must be deterministic, independent of training and free of
@@ -655,6 +668,9 @@ def training_features(trainer, backbone, final_norm, *, size, state_token,
             or getattr(trainer,"is_deepspeed_enabled",False) or getattr(trainer,"is_fsdp_enabled",False)
             or not any(p is final_norm.weight for p in backbone.parameters())):
         raise ValueError("Expected deterministic unsharded frozen training")
+    if layout not in ("text", "cpo", "orpo") or (layout != "text" and (
+            trainer.is_encoder_decoder or trainer.aux_loss_enabled)):
+        raise ValueError("Expected decoder-only text or paired inputs")
     groups = ReferenceGroups(size, independent=independent)
     original = trainer.get_batch_samples
     pending = deque()
@@ -679,8 +695,11 @@ def training_features(trainer, backbone, final_norm, *, size, state_token,
                 pending.append(result)
             if not pending:
                 return [], None
-            planned = tuple((entry[0][0]["input_ids"],entry[0][0]["attention_mask"]) for entry in pending)
-            groups._active = [planned, 0, None]
+            batches = tuple(entry[0][0] for entry in pending)
+            # Materialize at the first measured forward, not during prefetch.
+            def plan():
+                return tuple(_training_inputs(trainer, batch, layout) for batch in batches)
+            groups._active = [plan, 0, None]
         return pending.popleft()
 
     try:

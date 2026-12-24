@@ -52,9 +52,9 @@ def main():
     parser.add_argument("--public-training-groups", type=int, default=0)
     opts = parser.parse_args()
     if opts.public_training_groups and not (
-            opts.task == "sft" and opts.nonfla and opts.cuda_extension
+            opts.task in ("sft", "cpo", "orpo") and opts.nonfla and opts.cuda_extension
             and opts.public_training_groups >= 2 and 5 % opts.public_training_groups == 0):
-        parser.error("Frozen SFT groups must align with the warmup and measured intervals")
+        parser.error("Frozen training groups must align with the warmup and measured intervals")
     if opts.public_reference_groups and not (
             2 <= opts.public_reference_groups <= opts.public_reference_features
             and opts.task in ("dpo","mpo","bco","kto") and not opts.public_reference_mode):
@@ -414,6 +414,7 @@ def main():
             from jittor_trl_cuda.prefix import training_features
             feature_scope = training_features(
                 trainer, model.model, text.norm, size=opts.public_training_groups,
+                layout="text" if task == "sft" else task,
                 state_token=lambda core:(args.seed,args.fp16,args.bf16,torch.is_autocast_enabled()),
                 deterministic_order=True, independent=True)
         if opts.public_reference_features:

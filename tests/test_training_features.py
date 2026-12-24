@@ -21,6 +21,19 @@ class TrainingTests(unittest.TestCase):
                                    deterministic_order=True, independent=True):
                 pass
 
+    def test_pair_layout(self):
+        from jittor_trl_cuda.prefix import _training_inputs
+        def join(batch, *, padding_value, device, is_encoder_decoder):
+            self.assertEqual(device, "cpu")
+            self.assertFalse(is_encoder_decoder)
+            return dict(concatenated_input_ids=batch["chosen"] + batch["rejected"],
+                        concatenated_attention_mask=padding_value)
+        owner = NS(pad_token_id=4, padding_value=7, accelerator=NS(device="cpu"),
+                   concatenated_inputs=join)
+        for layout, pad in (("cpo",4), ("orpo",7)):
+            self.assertEqual(_training_inputs(owner, dict(chosen=[2,3], rejected=[1,0]), layout),
+                             ([2,3,1,0], pad))
+
     def test_trajectory(self):
         try:
             import torch
