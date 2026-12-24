@@ -49,7 +49,12 @@ def main():
     parser.add_argument("--public-kl-mode", action="store_true")
     parser.add_argument("--public-reference-features", type=int, default=0)
     parser.add_argument("--public-reference-groups", type=int, default=0)
+    parser.add_argument("--public-training-groups", type=int, default=0)
     opts = parser.parse_args()
+    if opts.public_training_groups and not (
+            opts.task == "sft" and opts.nonfla and opts.cuda_extension
+            and opts.public_training_groups >= 2 and 5 % opts.public_training_groups == 0):
+        parser.error("Frozen SFT groups must align with the warmup and measured intervals")
     if opts.public_reference_groups and not (
             2 <= opts.public_reference_groups <= opts.public_reference_features
             and opts.task in ("dpo","mpo","bco","kto") and not opts.public_reference_mode):
@@ -405,6 +410,12 @@ def main():
         if opts.public_reference_groups:
             from jittor_trl_cuda.prefix import ReferenceGroups
             groups = ReferenceGroups(opts.public_reference_groups, independent=True)
+        if opts.public_training_groups:
+            from jittor_trl_cuda.prefix import training_features
+            feature_scope = training_features(
+                trainer, model.model, text.norm, size=opts.public_training_groups,
+                state_token=lambda core:(args.seed,args.fp16,args.bf16,torch.is_autocast_enabled()),
+                deterministic_order=True, independent=True)
         if opts.public_reference_features:
             from jittor_trl_cuda.prefix import reference_features
             if unpaired:
@@ -487,6 +498,8 @@ def main():
                 coverage["kto_kl_mode"]=kl_mode
             else:
                 result=trainer.train()
+            if opts.public_training_groups:
+                coverage["training_groups"] = features
             if task=="dpo":
                 assert np.shape(pairs_log)==(30,11) and np.isfinite(pairs_log).all()
                 np.save(out/"pair_metrics.npy", np.asarray(pairs_log))

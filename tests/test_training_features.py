@@ -1,0 +1,69 @@
+from types import SimpleNamespace as NS
+import unittest
+from jittor_trl_cuda.prefix import training_features
+
+
+class Trainer:
+    args = NS(dataloader_num_workers=0, gradient_accumulation_steps=1,gradient_checkpointing=False)
+    accelerator = NS(num_processes=1)
+
+    def get_batch_samples(self, epoch_iterator, num_batches, device):
+        batch = next(epoch_iterator, None)
+        return ([batch], 4) if batch is not None else ([], None)
+
+
+class TrainingTests(unittest.TestCase):
+    def test_unsafe(self):
+        trainer = Trainer()
+        trainer.accelerator = NS(num_processes=2)
+        with self.assertRaises(ValueError):
+            with training_features(trainer, None, None, size=3, state_token=lambda _: 1,
+                                   deterministic_order=True, independent=True):
+                pass
+
+    def test_trajectory(self):
+        try:
+            import torch
+            from jittor_transformers_cuda import projection_microbatches
+        except ImportError:
+            self.skipTest("Requires native Torch and Transformers extension")
+        class Result(dict):
+            __getattr__ = dict.__getitem__
+        class Net(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.fc = torch.nn.Linear(3,3,bias=False).requires_grad_(False)
+                self.norm = torch.nn.LayerNorm(3,bias=False)
+            def forward(self, input_ids, attention_mask, use_cache=False):
+                x = self.fc(input_ids.float().unsqueeze(-1).expand(-1,-1,3))
+                return Result(last_hidden_state=self.norm(x))
+        import copy
+        torch.manual_seed(17)
+        for size in (2,3,5):
+            owner=Trainer()
+            owner.state=NS(global_step=0,max_steps=7)
+            net=Net()
+            ref=copy.deepcopy(net)
+            opts=[torch.optim.SGD(m.parameters(),lr=.01,momentum=.9) for m in (net,ref)]
+            data=[dict(input_ids=torch.arange(6).view(2,3)+i,attention_mask=torch.ones(2,3),use_cache=False) for i in range(8)]
+            stream=iter(data)
+            with training_features(owner, net, net.norm, size=size, state_token=lambda m:1,
+                                   independent=True, deterministic_order=True) as stats:
+                for i in range(7):
+                    owner.state.global_step=i
+                    (b,),n=owner.get_batch_samples(stream,1,None)
+                    self.assertTrue(b is data[i] and n==4)
+                    for o,m in zip(opts,(net,ref)):
+                        o.zero_grad()
+                        m(**b).last_hidden_state.sum().backward()
+                        o.step()
+                    self.assertTrue(torch.equal(net.norm.weight,ref.norm.weight))
+                    self.assertTrue(torch.equal(net.norm.weight.grad,ref.norm.weight.grad))
+                self.assertEqual(stats['batching']['served'],6 if size in (2,3) else 7)
+            self.assertIs(next(stream),data[7])
+            self.assertNotIn("get_batch_samples",vars(owner))
+            self.assertNotIn("forward",vars(net))
+
+
+if __name__=="__main__":
+    unittest.main()

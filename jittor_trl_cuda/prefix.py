@@ -88,7 +88,7 @@ def _paired_fields(pairs, names, torch, limit, output_only=False):
 
 
 @contextmanager
-def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None, output_only=False, prefill=None, score_epoch=None, recording=None, auxiliary_scores=False, groups=None):
+def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None, output_only=False, prefill=None, score_epoch=None, recording=None, auxiliary_scores=False, groups=None, training_groups=None):
     """Opt in for copies of one deterministic text backbone sharing frozen state.
 
     Only the final norm may differ. Supply the actual modules and a callback
@@ -234,6 +234,23 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                         valid = valid and origin is core and _valid_metadata(metadata, core, torch, ids.numel())
             except (ValueError,AttributeError,TypeError,RuntimeError):
                 return bypass()
+            if training_groups is not None:
+                if not core.training or not torch.is_grad_enabled():
+                    return bypass()
+                if kw.get("use_cache") is not False:
+                    config = getattr(core, "config", None)
+                    text_config = getattr(config, "get_text_config", lambda: None)()
+                    if (kw.get("use_cache") is not None or getattr(config,"use_cache",None) is not False
+                            or getattr(text_config,"use_cache",None) is not False):
+                        return bypass()
+                with torch.no_grad():
+                    group = training_groups._get(core, original, norm, args, kw, stamp, before, torch)
+                if group is None:
+                    return bypass()
+                cls, hidden = group
+                stats["hits"] += 1
+                _count("training_features")
+                return cls(last_hidden_state=norm(hidden))
             # Cross-owner reuse requires an independent forward under the same
             # state. The input is part of the cache key, not the attestation.
             candidate = None
@@ -617,3 +634,60 @@ class ReferenceGroups:
         self.stats["served"] += 1
         _count("reference_group")
         return saved[2], saved[3][index*unit:(index+1)*unit].clone()
+
+
+@contextmanager
+def training_features(trainer, backbone, final_norm, *, size, state_token,
+                      deterministic_order=False, independent=False):
+    """Group only frozen feature extraction in a sequential single-device epoch.
+
+    The loader must be deterministic, independent of training and free of
+    side effects. Each step runs the live norm, loss, backward and update.
+    The first forward in each group pays for feature extraction. Report
+    total elapsed time over complete groups alongside raw step timings.
+    """
+    from collections import deque
+    from .training import _override
+    args = trainer.args
+    if (deterministic_order is not True or independent is not True
+            or trainer.accelerator.num_processes != 1 or args.dataloader_num_workers
+            or args.gradient_accumulation_steps != 1 or args.gradient_checkpointing
+            or getattr(trainer,"is_deepspeed_enabled",False) or getattr(trainer,"is_fsdp_enabled",False)
+            or not any(p is final_norm.weight for p in backbone.parameters())):
+        raise ValueError("Expected deterministic unsharded frozen training")
+    groups = ReferenceGroups(size, independent=independent)
+    original = trainer.get_batch_samples
+    pending = deque()
+    owner = None
+
+    @wraps(original)
+    def samples(epoch_iterator, num_batches, device):
+        nonlocal owner
+        if num_batches != 1:
+            raise ValueError("Expected one microbatch per update")
+        if owner is not epoch_iterator:
+            if pending:
+                raise RuntimeError("Epoch changed during frozen feature prefetch")
+            owner = epoch_iterator
+        if not pending:
+            groups._active = None
+            remaining = trainer.state.max_steps - trainer.state.global_step
+            for _ in range(min(size, remaining)):
+                result = original(epoch_iterator, num_batches, device)
+                if not result[0]:
+                    break
+                pending.append(result)
+            if not pending:
+                return [], None
+            planned = tuple((entry[0][0]["input_ids"],entry[0][0]["attention_mask"]) for entry in pending)
+            groups._active = [planned, 0, None]
+        return pending.popleft()
+
+    try:
+        with _override(trainer, "get_batch_samples", samples), _shared(
+                backbone, backbone, final_norm, final_norm, step=lambda:0,
+                state_token=state_token, history=False, capacity=1, training_groups=groups) as stats:
+            yield dict(prefix=stats, batching=groups.stats)
+    finally:
+        groups._active = None
+        pending.clear()
