@@ -294,8 +294,22 @@ def _chosen_nll(torch, shifted, target):
     from ._cuda_ops import _amp_score
     if _amp_score(torch, shifted):
         _count_compat("amp_chosen_nll")
-        # Keep only one FP32 loss per token. In autocast the default mean
-        # may narrow the scalar before returning it to the caller.
+        # PyTorch 2.8 CUDA cross entropy rounds log probabilities in the
+        # input dtype, then reduces NLL in FP32. Select only the target
+        # positions so neither pass materializes a dense FP32 vocabulary.
+        if (target.dtype == torch.int64 and shifted.ndim == 2 and target.ndim == 1
+                and shifted.shape[0] == target.shape[0] and shifted.is_contiguous()
+                and 0 < shifted.numel() <= 2**31 - 512):
+            import jittor as jt
+            from ._cuda_ops import operation
+            valid = target != -100
+            ids = torch.where(valid, target, 0).view(1, -1)
+            select = operation(torch, jt, log_softmax=True)
+            with torch.autocast(device_type="cuda", enabled=False):
+                picked = select(shifted.view(1, -1, shifted.shape[-1]), ids)
+                values = torch.where(valid, picked.view(-1).float(), 0.)
+                _count_compat("amp_selected_nll")
+                return -values.sum() / valid.sum()
         each = torch.nn.CrossEntropyLoss(reduction="none")(shifted, target)
         return each.float().sum() / (target != -100).sum()
     return torch.nn.CrossEntropyLoss()(shifted, target)
