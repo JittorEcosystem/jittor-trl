@@ -213,3 +213,23 @@ def test_fixed_children_preserves_custom_train_and_shared_visits(monkeypatch):
         with _fixed_children(root):
             raise LookupError
     assert all("children" not in vars(m) for m in root.modules())
+
+
+def test_shared_roster_cli_contract():
+    from argparse import ArgumentParser
+    from tools.nonfla_guard import add_roster_options, validate_roster_options
+    p=ArgumentParser()
+    add_roster_options(p)
+    p.set_defaults(backend="jittor",nonfla=True,cuda_extension=True,public_clear=False)
+    empty=p.parse_args([])
+    validate_roster_options(p,empty)
+    assert not empty.public_roster and not empty.public_fixed_children and not empty.public_static_roster
+    for flag in ("--public-fixed-children","--public-static-roster"):
+        with pytest.raises(SystemExit):
+            validate_roster_options(p,p.parse_args([flag]))
+        for key,bad in (("backend","native"),("nonfla",False),("cuda_extension",False),("public_clear",True)):
+            opts=p.parse_args(["--public-roster",flag])
+            validate_roster_options(p,opts)
+            setattr(opts,key,bad)
+            with pytest.raises(SystemExit):
+                validate_roster_options(p,opts)

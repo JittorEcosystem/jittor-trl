@@ -8,6 +8,24 @@ import inspect
 import sys
 
 
+def add_roster_options(parser):
+    """Declare independent opt-ins, with all optimizations off by default."""
+    parser.add_argument("--public-roster", action="store_true")
+    parser.add_argument("--public-static-roster", action="store_true")
+    parser.add_argument("--public-fixed-children", action="store_true")
+
+
+def validate_roster_options(parser, opts):
+    if opts.public_fixed_children or opts.public_static_roster:
+        if not opts.public_roster:
+            parser.error("Static trainability and fixed children require --public-roster")
+    if opts.public_roster:
+        if opts.public_clear:
+            parser.error("--public-roster already owns gradient clearing")
+        if not (opts.nonfla and opts.cuda_extension and opts.backend == "jittor"):
+            parser.error("--public-roster requires the isolated CUDA candidate")
+
+
 def _reference(m, fn, attr):
     name = "torch_" + attr
     digest = {"torch_chunk_gated_delta_rule": "1066875a52cdd601582d9b3b8ebb31aa6a3d563de5dc34eb500ae860febbc7d0",

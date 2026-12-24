@@ -38,19 +38,15 @@ def main():
     parser.add_argument("--public-scaled", action="store_true")
     parser.add_argument("--public-power", action="store_true")
     parser.add_argument("--public-clear", action="store_true")
-    parser.add_argument("--public-fixed-children", action="store_true")
-    parser.add_argument("--public-static-roster", action="store_true")
-    parser.add_argument("--public-roster", action="store_true")
+    from nonfla_guard import add_roster_options, validate_roster_options
+    add_roster_options(parser)
     parser.add_argument("--public-metrics",action="store_true")
     parser.add_argument("--public-reference-mode", action="store_true")
     parser.add_argument("--public-pair-order", action="store_true")
     parser.add_argument("--public-paired", action="store_true")
     parser.add_argument("--public-kl-mode", action="store_true")
     opts = parser.parse_args()
-    if opts.public_fixed_children and not opts.public_roster:
-        parser.error("--public-fixed-children requires --public-roster")
-    if opts.public_static_roster and not opts.public_roster:
-        parser.error("--public-static-roster requires --public-roster")
+    validate_roster_options(parser, opts)
     if opts.public_kl_mode and (not opts.public_reference_mode or opts.task!="kto" or opts.kl_eager):
         parser.error("KL mode requires KTO shared reference mode without replay overrides")
     if opts.public_reference_mode and (not opts.cuda_extension or not opts.nonfla or opts.task not in ("dpo","mpo","bco","kto") or opts.public_blocks):

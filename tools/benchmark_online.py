@@ -28,9 +28,11 @@ def main():
     parser.add_argument("--public-power", action="store_true")
     parser.add_argument("--public-clear", action="store_true")
     parser.add_argument("--public-walk", action="store_true")
-    parser.add_argument("--public-roster", action="store_true")
+    from nonfla_guard import add_roster_options, validate_roster_options
+    add_roster_options(parser)
     parser.add_argument("--trajectory", action="store_true")
     opts = parser.parse_args()
+    validate_roster_options(parser, opts)
     if opts.trajectory and not opts.nonfla:
         parser.error("Full trajectories require isolated arms")
     observed = 15 if opts.trajectory else 3
@@ -350,7 +352,7 @@ def main():
                 stack.enter_context(patch.object(type(tokenizer), "__call__", padded))
                 if opts.nonfla:
                     from nonfla_guard import original_delta
-                    coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, roster=trainer if opts.public_roster else None))
+                    coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, fixed_children=opts.public_fixed_children, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None))
                     coverage["auxiliary"] = stack.enter_context(original_delta(reference, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, roster=trainer if opts.public_roster else None))
                 if jt and opts.nonfla and task == "online_dpo":
                     from jittor_trl_cuda.online_memory import independent_reference
