@@ -169,3 +169,13 @@ All switches default to off. Model operators require a compatible jittor-transfo
 For supplementary image preference screens, use `tools/benchmark_image_pair.py --model gemma --nonfla --position-source PATH` with a clean TRL 0.29.1 checkout at `0ceb18eaef59c98740ffe74601eb80e99fad64c3` first on the import path. This profile only forwards image positions at two call sites. All arms require the same profile and shape, e.g. `--image-shape 96 144`. Only scoring and answer suffix dispatch accept this additional source digest. Screening does not establish full training support.
 
 To rotate independent training timing runs, set `TRL_BENCH_DEFER_LOGITS=1` in all three processes. Share a fresh empty `--logit-scratch` directory and use native, base and jittor output directories under one parent in any order. Run `python tools/logit_comparison.py SCRATCH OUTPUT_PARENT` before the regular checks. Budget temporary space for all three FP32 dumps. This only applies to benchmarks using record_logits. Native PyTorch remains the reference.
+
+For single-owner Online DPO with CUDA extensions enabled, enter
+`jittor_trl_cuda.online_memory.online_suffix(trainer, causal_suffix=True)`
+before other trainer wrappers. Both the policy and the independent reference must
+honor integer `logits_to_keep` as an exact suffix. Text scoring keeps the entire
+context, projects the last completion length plus one positions, and drops the
+last position for causal alignment. Generation is unchanged. Vision inputs,
+fewer than two retained prompt tokens and unsupported signatures use full projection.
+Changing projection row counts may change rounding. Keep this option off when
+observers require full position outputs.

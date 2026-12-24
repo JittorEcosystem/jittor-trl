@@ -166,3 +166,10 @@ print(counts)
 图文偏好附加测试可通过 `tools/benchmark_image_pair.py --model gemma --nonfla --position-source PATH` 指定 TRL 0.29.1 的独立源码目录（提交 `0ceb18eaef59c98740ffe74601eb80e99fad64c3`，需在导入路径首位）。该版本仅在两处转发图像位置。三组须使用同一版本及相同图像尺寸，例如 `--image-shape 96 144`。仅评分与回答后缀入口接受该额外源码摘要。初筛不代表完整训练验收。
 
 独立进程的训练计时复测可在三组都设置 `TRL_BENCH_DEFER_LOGITS=1`，使用同一个空的临时目录作为 `--logit-scratch`，输出到同一父目录下的 native、base、jittor。三组可任意轮换。结束后先执行 `python tools/logit_comparison.py SCRATCH OUTPUT_PARENT`，再运行原有检查。此模式会同时保留三组 FP32 输出，须提前检查临时空间，只适用于调用 record_logits 的测试。参考组始终为原生 PyTorch。
+
+在已启用 CUDA 扩展的独占 Online DPO 训练中，可在其他训练器包装之前进入
+`jittor_trl_cuda.online_memory.online_suffix(trainer, causal_suffix=True)`。
+仅当策略与独立参考模型都保证整数 `logits_to_keep` 返回完全对应的末尾位置时使用。
+纯文本评分保留完整上下文，只投影回答长度加一的末尾位置，再去掉最后一项完成因果对齐。
+不会修改生成。视觉输入、截断后提示词不足两个或接口不匹配时保留完整投影。
+改变投影行数可能改变浮点舍入。需要全位置输出的观察者不应开启此选项。

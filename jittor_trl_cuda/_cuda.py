@@ -324,10 +324,22 @@ def _online_forward(original, apply, torch):
             for name in ("pixel_values", "pixel_attention_mask", "image_sizes", "image_grid_thw"):
                 if name in vision_inputs:
                     kwargs[name] = vision_inputs[name]
-        logits = model(tokens, **kwargs).logits
         length = prompt.size(1)
-        if length:
-            logits = logits[:, length-1:-1]
+        from .online_memory import _tail_request
+        tail = _tail_request(self, model, length, completion_ids.size(1), vision_inputs)
+        if tail is None:
+            logits = model(tokens, **kwargs).logits
+            if length:
+                logits = logits[:, length-1:-1]
+        else:
+            keep, counts = tail
+            logits = model(tokens, logits_to_keep=keep, **kwargs).logits
+            if logits.ndim != 3 or tuple(logits.shape[:2]) != (tokens.shape[0], keep):
+                raise RuntimeError("Online DPO model did not honor logits_to_keep")
+            logits = logits[:, :-1]
+            counts["calls"] += 1
+            counts["skipped_rows"] += tokens.shape[0] * (length - 1)
+            _count_compat("online_suffix")
         if not _eligible(logits, completion_ids, torch):
             return torch.take_along_dim(logits.log_softmax(dim=-1), completion_ids.unsqueeze(-1), dim=2).squeeze(-1)
         return apply(logits, completion_ids)

@@ -1,6 +1,7 @@
 """Bound temporary storage for source-pinned TRL online scoring."""
 from contextlib import contextmanager
 from contextvars import ContextVar
+from inspect import signature, Parameter
 from functools import wraps
 from hashlib import sha256
 from pathlib import Path
@@ -124,3 +125,43 @@ def compact_completion_scores(trainer):
 
     with _override(trainer, "_compute_logprobs", run):
         yield counts
+
+
+
+_tail_scope = ContextVar("online_tail_scope", default=None)
+
+
+def _tail_request(owner, model, length, completion, vision):
+    scope = _tail_scope.get()
+    if scope is None or scope[0] is not owner:
+        return None
+    _, policy, reference, counts = scope
+    if ((model is policy and owner.model is policy) or
+            (model is reference and owner.ref_model is reference)):
+        if vision is None and length > 1 and completion > 0:
+            try:
+                param = signature(model.forward).parameters.get("logits_to_keep")
+            except (TypeError, ValueError, AttributeError):
+                param = None
+            if param and param.kind in (Parameter.POSITIONAL_OR_KEYWORD, Parameter.KEYWORD_ONLY):
+                return completion + 1, counts
+    counts["fallback"] += 1
+    return None
+
+
+@contextmanager
+def online_suffix(trainer, *, causal_suffix=False):
+    """Only for text models whose integer logits_to_keep selects the exact causal tail."""
+    from trl.experimental.online_dpo import online_dpo_trainer as module
+    from ._cuda import TARGETS
+    _verify(trainer, module, module.OnlineDPOTrainer, "training_step", TARGETS[module.__name__])
+    if (causal_suffix is not True or _tail_scope.get() is not None or
+            trainer.ref_model is None or trainer.model is trainer.ref_model or
+            not getattr(type(trainer)._forward, "_jittor_trl_cuda", False)):
+        raise ValueError("Expected isolated Online DPO scoring and separate causal models")
+    counts = dict(calls=0, skipped_rows=0, fallback=0)
+    token = _tail_scope.set((trainer, trainer.model, trainer.ref_model, counts))
+    try:
+        yield counts
+    finally:
+        _tail_scope.reset(token)

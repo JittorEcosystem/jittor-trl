@@ -31,7 +31,13 @@ def main():
     from nonfla_guard import add_roster_options, validate_roster_options
     add_roster_options(parser)
     parser.add_argument("--trajectory", action="store_true")
+    parser.add_argument("--compare-tail", action="store_true")
+    parser.add_argument("--public-online-suffix", action="store_true")
     opts = parser.parse_args()
+    if opts.compare_tail and (not opts.nonfla or opts.task != "online_dpo"):
+        parser.error("Effective tail comparison requires isolated Online DPO")
+    if opts.public_online_suffix and not (opts.compare_tail and opts.cuda_extension):
+        parser.error("Public suffix requires candidate and matched tail comparison")
     validate_roster_options(parser, opts)
     if opts.trajectory and not opts.nonfla:
         parser.error("Full trajectories require isolated arms")
@@ -163,7 +169,12 @@ def main():
 
         def post_observer(role):
             def after(module, args, output):
-                record_logits(take(output.logits),opts.logit_scratch,out,len(indices),backend)
+                logits = output.logits
+                if opts.compare_tail and not policy_generation:
+                    keep = config.max_new_tokens + 1
+                    assert logits.shape[1] == (keep if opts.public_online_suffix else config.max_length)
+                    logits = logits[:, -keep:]
+                record_logits(take(logits),opts.logit_scratch,out,len(indices),backend)
                 indices.append([steps[0],role,calls[role]])
                 calls[role] += 1
             return after
@@ -355,6 +366,9 @@ def main():
                     coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None))
                     coverage["auxiliary"] = stack.enter_context(original_delta(reference, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, roster=trainer if opts.public_roster else None))
                 if jt and opts.nonfla and task == "online_dpo":
+                    if opts.public_online_suffix:
+                        from jittor_trl_cuda.online_memory import online_suffix
+                        coverage["online_suffix"] = stack.enter_context(online_suffix(trainer, causal_suffix=True))
                     from jittor_trl_cuda.online_memory import independent_reference
                     coverage["reference_memory"] = stack.enter_context(independent_reference(trainer))
                     from jittor_trl_cuda.paired import online_pair_slices
@@ -439,6 +453,9 @@ def main():
         if jt and opts.nonfla and task == "online_dpo":
             assert coverage["reference_memory"]["no_replay"] == trainer.state.global_step
             assert coverage["pair_slices"] == dict(slices=2*trainer.state.global_step, fallback=0)
+        if opts.public_online_suffix:
+            assert coverage["online_suffix"]["calls"] == 2 * trainer.state.global_step
+            assert not coverage["online_suffix"]["fallback"]
         assert np.array_equal(initial,reference_weight.detach().cpu().numpy())
         final=selected.detach().cpu().numpy().copy()
         assert np.isfinite(final).all() and np.any(initial!=final)
@@ -448,6 +465,8 @@ def main():
             assert coverage['used']>0
         assert sorted(inputs[f'{i}/row'] for i in range(15))==list(range(15))
         expected=dict(rows=[r['idx'] for r in rows],batches=indices,checks=inputs)
+        if opts.compare_tail:
+            expected["scoring_tail"] = config.max_new_tokens + 1
         assert all(calls.values())
         sync(torch,jt)
         after=jt.core.backend_fallback_count() if jt else None
