@@ -47,7 +47,7 @@ def _reference(m, fn, attr):
 
 
 @contextmanager
-def original_delta(model, *, count_public=True, blocks=False, norms=False, expansions=False, readout=False, scaled=False, power=False, clear=False, roster=None, short=False, static_roster=False, fixed_children=False):
+def original_delta(model, *, count_public=True, blocks=False, norms=False, expansions=False, readout=False, scaled=False, power=False, clear=False, roster=None, short=False, static_roster=False, fixed_children=False, gates=False):
     from transformers.models.qwen3_5 import modeling_qwen3_5 as m
     stats = dict(used=0, original=0, recurrent=0)
     layers = [x for x in model.modules() if isinstance(x, m.Qwen3_5GatedDeltaNet)]
@@ -75,8 +75,10 @@ def original_delta(model, *, count_public=True, blocks=False, norms=False, expan
                 setattr(layer, attr, wrapper)
         from contextlib import ExitStack
         with ExitStack() as stack:
-            if blocks or norms or expansions or readout or scaled or power or short:
+            if blocks or norms or expansions or readout or scaled or power or short or gates:
                 import jittor_transformers_cuda as transformers_cuda
+                if gates:
+                    stats["gates"]=stack.enter_context(transformers_cuda.frozen_gates(model))
                 if short:
                     stats["short"]=stack.enter_context(transformers_cuda.short_attention(model))
                 if blocks:

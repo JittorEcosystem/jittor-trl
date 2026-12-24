@@ -40,6 +40,7 @@ def main():
     parser.add_argument("--public-clear", action="store_true")
     from nonfla_guard import add_roster_options, validate_roster_options
     add_roster_options(parser)
+    parser.add_argument("--public-gates",action="store_true")
     parser.add_argument("--public-metrics",action="store_true")
     parser.add_argument("--public-reference-mode", action="store_true")
     parser.add_argument("--public-pair-order", action="store_true")
@@ -47,6 +48,8 @@ def main():
     parser.add_argument("--public-kl-mode", action="store_true")
     opts = parser.parse_args()
     validate_roster_options(parser, opts)
+    if opts.public_gates and (not opts.cuda_extension or not opts.nonfla or opts.public_expansions):
+        parser.error("Gated product requires isolated CUDA execution and ordinary projections")
     if opts.public_kl_mode and (not opts.public_reference_mode or opts.task!="kto" or opts.kl_eager):
         parser.error("KL mode requires KTO shared reference mode without replay overrides")
     if opts.public_reference_mode and (not opts.cuda_extension or not opts.nonfla or opts.task not in ("dpo","mpo","bco","kto") or opts.public_blocks):
@@ -389,7 +392,7 @@ def main():
               _temporary(entries) if jt and not opts.nonfla else nullcontext(),
               projection_scope as hits,
               fixed_training(trainer, model, optimizer, selected) if jt and not opts.nonfla else nullcontext(),
-              original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, fixed_children=opts.public_fixed_children, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage):
+              original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, gates=opts.public_gates, fixed_children=opts.public_fixed_children, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage):
             reference_seconds = None
             if reference_run:
                 context = nullcontext()
