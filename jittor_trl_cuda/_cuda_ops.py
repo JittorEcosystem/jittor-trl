@@ -25,6 +25,17 @@ def operation(torch, jt, *, causal=False, ordered=False, log_softmax=False):
 __global__ void trl_logp(const in0_type *x,const long long *ids,out0_type *y,
                          float *norm,float *maxima,int *invalid,int width,int length) {
     int r=blockIdx.x,t=threadIdx.x;
+    // One target per block. A skipped row must initialize every output
+    // before the uniform return, including scratch used by autograd.
+    long long idx=ids[r];
+    if(idx<0 || idx>=width){
+        if(t==0){
+            invalid[r]=!(SHIFTED && idx==-100);
+            y[r]=out0_type(0.f);
+            norm[r]=maxima[r]=0.f;
+        }
+        return;
+    }
     const in0_type *row=x+(SHIFTED ? r+r/(length-1) : r)*width;
     __shared__ float a[256];
     float mx=-INFINITY;
@@ -49,11 +60,9 @@ __global__ void trl_logp(const in0_type *x,const long long *ids,out0_type *y,
         float l=logf(a[0]);
         norm[r]=FP32_MODE ? mx+l : l;
         maxima[r]=mx;
-        long long idx=ids[r];
-        bool bad=idx<0 || idx>=width;
-        invalid[r]=bad && !(SHIFTED && idx==-100);
-        float s=bad ? 0.f : float(row[idx]);
-        y[r]=out0_type(bad ? 0.f : FP32_MODE ? s-(mx+l) : (s-mx)-l);
+        invalid[r]=0;
+        float s=float(row[idx]);
+        y[r]=out0_type(FP32_MODE ? s-(mx+l) : (s-mx)-l);
     }
 }
 trl_logp<<<in1->num,THREADS>>>(in0_p,in1_p,out0_p,out1_p,out2_p,out3_p,in0->shape[2],in0->shape[1]);
