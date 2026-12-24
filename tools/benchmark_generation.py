@@ -26,8 +26,10 @@ def main(recurrence=None):
     parser.add_argument("--public-power", action="store_true")
     parser.add_argument("--public-clear", action="store_true")
     parser.add_argument("--public-decode", action="store_true")
+    parser.add_argument("--public-walk", action="store_true",
+                        help="Reuse public module traversal for this fixed evaluation tree")
     opts = parser.parse_args()
-    if (opts.public_decode or opts.public_blocks or opts.public_norms or opts.public_nonexpanding or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear) and not (opts.cuda_extension and opts.nonfla):
+    if (opts.public_walk or opts.public_decode or opts.public_blocks or opts.public_norms or opts.public_nonexpanding or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.nonfla and any((opts.grouped_decode,opts.decode_norm,opts.static_generation,opts.short_delta,recurrence)):
         parser.error("Private options disabled for isolated comparison")
@@ -123,6 +125,12 @@ def main(recurrence=None):
             if opts.nonfla:
                 from nonfla_guard import original_delta
                 coverage=stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear))
+            if opts.public_walk:
+                from jittor_trl_cuda.training import stable_module_walk
+                if model.training:
+                    raise RuntimeError("Expected a frozen evaluation topology")
+                coverage["generation_walk"] = stack.enter_context(
+                    stable_module_walk(model, fixed_topology=True))
             if opts.public_decode:
                 from jittor_transformers_cuda import grouped_decode as public_decode
                 coverage["decode"] = stack.enter_context(public_decode(model))

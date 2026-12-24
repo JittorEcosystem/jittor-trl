@@ -30,6 +30,12 @@ def compare(folder, dataset):
         require(row["backend"]==("jittor" if i else "native"),"backend")
         require(row["nonfla"] is True and row["cuda_extension"] is (i==2),"wrong arm")
         require(row["delta"]["used"]==0 and not row["static_generation"],"private fast path")
+        if "generation_walk" in row["delta"]:
+            walk = row["delta"]["generation_walk"]
+            require(i == 2 and isinstance(walk, dict), "unexpected traversal")
+            require(all(type(walk.get(k)) is int and walk[k] > 0 for k in ("hits", "count"))
+                    and type(walk.get("fallback")) is int and walk["fallback"] == 0,
+                    "invalid traversal evidence")
         require(not row["grouped_hits"] and not row["norm_calls"],"private dispatch")
         if "qwen" in row["checkpoint"].lower():
             require(row["delta"]["original"]>0 and row["delta"]["recurrent"]>0,"missing reference")

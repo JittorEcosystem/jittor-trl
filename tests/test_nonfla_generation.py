@@ -44,3 +44,20 @@ def test_hidden_token_difference(tmp_path):
     path.write_text(json.dumps(row))
     r=compare(tmp_path,data)
     assert not r["generated_match"] and r["different_batches"]=={"base":[13],"jittor":[]}
+
+
+@pytest.mark.parametrize("arm,hits,fallback,ok", [
+    ("native", 2, 0, False), ("base", 2, 0, False), ("jittor", 0, 0, False),
+    ("jittor", True, 0, False), ("jittor", 2, 1, False), ("jittor", 2, 0, True),
+])
+def test_fixed_evaluation_walk(tmp_path, arm, hits, fallback, ok):
+    data = sample(tmp_path)
+    path = tmp_path / arm / "result.json"
+    row = json.loads(path.read_text())
+    row["delta"]["generation_walk"] = dict(hits=hits, fallback=fallback, count=12)
+    path.write_text(json.dumps(row))
+    if ok:
+        assert compare(tmp_path, data)["generated_match"]
+    else:
+        with pytest.raises(ValueError, match="traversal"):
+            compare(tmp_path, data)
