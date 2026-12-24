@@ -37,8 +37,8 @@ def main():
     opts = parser.parse_args()
     if opts.public_score_metadata and (not opts.public_prefix or opts.task not in ("xpo", "nash_md")):
         parser.error("Read-only metadata requires an isolated completion scoring scope")
-    if opts.compare_tail and (not opts.nonfla or opts.task != "online_dpo"):
-        parser.error("Effective tail comparison requires isolated Online DPO")
+    if opts.compare_tail and not opts.nonfla:
+        parser.error("Effective tail comparison requires isolated scoring")
     if opts.public_online_suffix and not (opts.compare_tail and opts.cuda_extension):
         parser.error("Public suffix requires candidate and matched tail comparison")
     validate_roster_options(parser, opts)
@@ -254,7 +254,7 @@ def main():
                 assert 'logits_processor' not in kwargs
                 nonlocal policy_generation
                 previous = policy_generation
-                policy_generation = task == "online_dpo"
+                policy_generation = opts.compare_tail or task == "online_dpo"
                 try:
                     output = original(*args, logits_processor=LogitsProcessorList([Constrain(role)]), **kwargs)
                 finally:
@@ -378,7 +378,8 @@ def main():
                     coverage["pair_slices"] = stack.enter_context(online_pair_slices(trainer))
                 if jt and opts.nonfla and task in ("nash_md", "xpo"):
                     from jittor_trl_cuda.online_memory import compact_completion_scores
-                    coverage["compact_scores"] = stack.enter_context(compact_completion_scores(trainer))
+                    coverage["compact_scores"] = stack.enter_context(
+                        compact_completion_scores(trainer, causal_suffix=opts.public_online_suffix))
                 if opts.public_walk:
                     from jittor_trl_cuda.training import stable_module_walks
                     owners = [model, reference]
@@ -450,7 +451,9 @@ def main():
                     del mixture.set_experts_implementation
 
         if jt and opts.nonfla and task in ("xpo","nash_md"):
-            assert coverage["compact_scores"] == dict(compact=trainer.state.global_step * (4 if task=="xpo" else 2), fallback=0)
+            compact = coverage["compact_scores"]
+            assert compact["compact"] == trainer.state.global_step * (4 if task=="xpo" else 2)
+            assert compact["fallback"] == 0
         if jt and opts.nonfla and task in ("xpo","nash_md") and not opts.cuda_extension:
             counts = coverage["public_calls"]
             assert counts.get("vector_logp") == trainer.state.global_step * (4 if task == "xpo" else 2), counts
@@ -459,8 +462,10 @@ def main():
             assert coverage["reference_memory"]["no_replay"] == trainer.state.global_step
             assert coverage["pair_slices"] == dict(slices=2*trainer.state.global_step, fallback=0)
         if opts.public_online_suffix:
-            assert coverage["online_suffix"]["calls"] == 2 * trainer.state.global_step
-            assert not coverage["online_suffix"]["fallback"]
+            suffix = (coverage["online_suffix"] if task == "online_dpo"
+                      else coverage["compact_scores"]["suffix"])
+            assert suffix["calls"] == (4 if task == "xpo" else 2) * trainer.state.global_step
+            assert not suffix["fallback"] and suffix["skipped_rows"] > 0
         assert np.array_equal(initial,reference_weight.detach().cpu().numpy())
         final=selected.detach().cpu().numpy().copy()
         assert np.isfinite(final).all() and np.any(initial!=final)

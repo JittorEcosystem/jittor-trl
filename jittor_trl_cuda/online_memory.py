@@ -94,9 +94,75 @@ def _scoring_scope(trainer):
         _scoring.reset(token)
 
 
+class _CompletionRows:
+    """Translate only the pinned scoring slice. Never expose a fake full tensor."""
+    def __init__(self, logits, start):
+        self._values = logits
+        self.start = start
+
+    @property
+    def logits(self):
+        return self
+
+    def __getitem__(self, key):
+        if key != (slice(None), slice(self.start, -1)):
+            raise RuntimeError("Unexpected completion scoring slice")
+        return self._values[:, :-1]
+
+
+def _completion_call(pair, owner, policy, reference, context, counts, torch, data):
+    """Use the original XPO/Nash-MD loss inputs, masking and return order."""
+    from types import SimpleNamespace
+    from . import _count
+
+    def supports(net):
+        try:
+            param = signature(net.forward).parameters.get("logits_to_keep")
+        except (TypeError, ValueError, AttributeError):
+            return False
+        return param is not None and param.kind in (
+            Parameter.KEYWORD_ONLY, Parameter.POSITIONAL_OR_KEYWORD)
+
+    def valid(batch):
+        ids, mask = batch["input_ids"], batch["attention_mask"]
+        return (ids is not None and mask is not None and ids.ndim == 2
+                and ids.dtype == torch.int64 and ids.device.type == "cuda"
+                and mask.shape == ids.shape and mask.device == ids.device
+                and ids.shape[0] > 0 and context < ids.shape[1])
+
+    if (type(context) is not int or context <= 1 or policy is not owner.model
+            or reference is None or reference is policy or owner.ref_model is not reference
+            or not all(map(supports, (policy, reference))) or not all(map(valid, data))):
+        counts["fallback"] += 1
+        return pair(owner, policy, *data, context)
+
+    start = context - 1
+
+    def wrap(net):
+        def forward(ids, *, attention_mask):
+            keep = ids.shape[1] - start
+            result = net(ids, attention_mask=attention_mask, logits_to_keep=keep)
+            if (result.logits.ndim != 3 or tuple(result.logits.shape[:2]) != (ids.shape[0], keep)):
+                raise RuntimeError("Model did not honor logits_to_keep")
+            counts["calls"] += 1
+            counts["skipped_rows"] += ids.shape[0] * start
+            _count("completion_suffix")
+            return _CompletionRows(result.logits, start)
+        return forward
+
+    return pair(SimpleNamespace(ref_model=wrap(reference)), wrap(policy), *data, context)
+
+
 @contextmanager
-def compact_completion_scores(trainer):
-    """Materialize completion scores before the next full forward in XPO or Nash-MD."""
+def compact_completion_scores(trainer, *, causal_suffix=False):
+    """Materialize XPO or Nash-MD scores before the next forward.
+
+    Opt in only when both causal models honor integer logits_to_keep exactly,
+    with no hooks or other consumers requiring full prompt logits. The pinned
+    scoring method sees the same completion slice. Generation remains untouched.
+    """
+    if type(causal_suffix) is not bool:
+        raise ValueError("Expected a boolean causal_suffix")
     import torch
     import jittor as jt
     from ._cuda import TARGETS
@@ -112,6 +178,10 @@ def compact_completion_scores(trainer):
     if not (getattr(score, "_jittor_trl_vector", False) or getattr(score, "_jittor_trl_cuda", False)):
         raise ValueError("Expected registered online scoring")
     counts = dict(compact=0, fallback=0)
+    if causal_suffix:
+        policy, reference = trainer.model, trainer.ref_model
+        binding = signature(original)
+        counts["suffix"] = dict(calls=0, skipped_rows=0, fallback=0)
 
     @wraps(original)
     def run(*a, **kw):
@@ -121,6 +191,14 @@ def compact_completion_scores(trainer):
         pair = FunctionType(fn.__code__, scope, fn.__name__, fn.__defaults__, fn.__closure__)
         pair.__kwdefaults__ = fn.__kwdefaults__
         with jt.flag_scope(auto_graph_replay=0), _scoring_scope(trainer):
+            if causal_suffix:
+                bound = binding.bind(*a, **kw)
+                model, *data, context = bound.args
+                if model is not policy:
+                    counts["suffix"]["fallback"] += 1
+                else:
+                    return _completion_call(pair, trainer, model, reference, context,
+                                            counts["suffix"], torch, data)
             return pair(trainer, *a, **kw)
 
     with _override(trainer, "_compute_logprobs", run):
