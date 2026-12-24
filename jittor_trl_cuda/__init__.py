@@ -39,7 +39,9 @@ def _count(name):
 
 
 def enable_score_compatibility(*, task="grpo"):
-    """Use ordinary torch primitives for FP32 GRPO, DPO, XPO, Nash-MD or RLOO scoring without row iteration.
+    """Use ordinary torch primitives for compatible CUDA scores.
+
+    Vectorize FP32 and preserve row-wise log_softmax via indexing for FP16/BF16.
 
     For an independent baseline process only. Do not combine with enable().
     """

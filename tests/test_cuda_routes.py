@@ -142,7 +142,7 @@ def test_compatibility_vector_score():
             return self.size
         def unsqueeze(self, axis):
             return np.expand_dims(self, axis)
-    torch = NS(float32=np.float32, float16=np.float16, bfloat16=None, int64=np.int64,
+    torch = NS(float32=np.float32, float16=np.float16, bfloat16=object(), int64=np.int64,
                gather=lambda x,d,i: np.take_along_axis(x,i,axis=d),
                logsumexp=lambda x,d: np.logaddexp.reduce(x,axis=d))
     x = np.arange(60,dtype="f").reshape(3,4,5).view(Tensor)
@@ -333,3 +333,32 @@ def test_online_tail_requires_explicit_forward_keyword():
         assert stats["fallback"] == 1
     finally:
         _tail_scope.reset(token)
+
+
+def test_low_precision_score_avoids_tensor_iteration():
+    import numpy as np
+
+    class Tensor(np.ndarray):
+        device = NS(type="cuda")
+        def __iter__(self):
+            raise AssertionError("iteration calls unbind")
+        def numel(self):
+            return self.size
+        def unsqueeze(self, axis):
+            return np.expand_dims(self, axis)
+        def gather(self, dim, index):
+            return np.take_along_axis(self, index, axis=dim)
+
+    def log_softmax(x, dim):
+        assert x.ndim == 2
+        return x - np.logaddexp.reduce(x, axis=dim, keepdims=True)
+
+    torch = NS(float32=np.float32, float16=np.float16, bfloat16=None,
+               int64=np.int64, nn=NS(functional=NS(log_softmax=log_softmax)),
+               stack=np.stack)
+    fn = _cuda._vector_score(lambda *_: None, torch)
+    x = np.arange(60, dtype=np.float16).reshape(3, 4, 5).view(Tensor)
+    ids = (np.arange(12).reshape(3, 4) % 5).astype(np.int64).view(Tensor)
+    assert fn(x, ids[:2]) is None
+    ref = np.take_along_axis(np.asarray(x), np.asarray(ids)[..., None], -1)[..., 0]
+    np.testing.assert_array_equal(fn(x, ids), ref - np.logaddexp.reduce(np.asarray(x), -1))

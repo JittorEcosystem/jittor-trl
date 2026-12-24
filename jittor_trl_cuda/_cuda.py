@@ -107,11 +107,24 @@ def _reference_score(logits, index, torch):
     return torch.cat(scores, dim=0).reshape(b,n)
 
 
+def _low_precision_score(logits, index, torch):
+    # Tensor iteration uses unbind, whose backward can misroute row gradients.
+    targets = index.unsqueeze(-1)
+    values = []
+    for i in range(logits.shape[0]):
+        lp = torch.nn.functional.log_softmax(logits[i], dim=-1)
+        values.append(lp.gather(dim=-1, index=targets[i]))
+    return torch.stack(values).squeeze(-1)
+
+
 def _vector_score(original, torch, *, index_views=False):
     @wraps(original)
     def selected(logits, index):
-        if logits.dtype != torch.float32 or not _eligible(logits, index, torch):
+        if not _eligible(logits, index, torch):
             return original(logits, index)
+        if logits.dtype != torch.float32:
+            _count_compat("indexed_low_logp")
+            return _low_precision_score(logits, index, torch)
         _count_compat("vector_logp")
         # A short completion may be a view of a full prompt-sized logits tensor.
         if index_views and logits.requires_grad and logits.is_contiguous():
