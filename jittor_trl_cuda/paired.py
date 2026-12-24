@@ -346,12 +346,8 @@ class _UnpairedView:
 
 
 def _unsafe_hooks(model, observers):
-    return any(any(getattr(m, name, None) for name in ("_backward_hooks", "_backward_pre_hooks",
-                                                          "_input_backward_hooks", "_output_backward_hooks"))
-               or any(not any(fn is allowed for allowed in observers)
-                      for attr in ("_forward_pre_hooks", "_forward_hooks")
-                      for fn in (getattr(m, attr, None) or {}).values())
-               for m in model.modules())
+    from ._state import unsafe_hooks
+    return unsafe_hooks(model.modules(), observers)
 
 
 def _unsafe_unpaired(owner, model, torch, observers):

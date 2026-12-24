@@ -1,6 +1,73 @@
 """Validate a frozen module tree without three recursive enumerations per lookup."""
 
 
+_BACKWARD = ("_full_backward_hooks", "_backward_hooks", "_backward_pre_hooks", "_input_backward_hooks", "_output_backward_hooks")
+_FORWARD = ("_forward_pre_hooks", "_forward_hooks")
+_FIELDS = _BACKWARD + _FORWARD + ("p", "config")
+
+
+def _plain_type(cls):
+    """Only use direct fields for ordinary objects or standard Jittor tables."""
+    import sys
+    from types import GetSetDescriptorType
+    if type(cls) is not type or cls.__getattribute__ is not object.__getattribute__:
+        return False
+    core = getattr(sys.modules.get("jittor._core.module"), "Module", None)
+    shim = sys.modules.get("jittor.compat.torch.installers.nn.module_methods")
+    missing = getattr(cls, "__getattr__", None)
+    standard = core is not None and core in cls.__mro__
+    if missing is not None:
+        if not standard or shim is None or missing is not getattr(shim, "_getattr", None):
+            return False
+        if getattr(shim, "_ORIG_MODULE_GETATTR", None) is not core.__getattr__:
+            return False
+    for base in cls.__mro__:
+        namespace = vars(base)
+        if "__dict__" in namespace and type(namespace["__dict__"]) is not GetSetDescriptorType:
+            return False
+        if base is core:
+            # The four properties call _hooks(..., create=True). Reading them
+            # via getattr would allocate empty tables and mark the module.
+            for name in _FORWARD + ("_backward_hooks", "_backward_pre_hooks"):
+                prop = namespace.get(name)
+                if (type(prop) is not property or getattr(prop.fget, "__module__", None) != core.__module__
+                        or prop.fget.__name__ != name):
+                    return False
+            if any(k in namespace for k in ("p","config","_input_backward_hooks",
+                                             "_output_backward_hooks","_full_backward_hooks")):
+                return False
+        elif any(name in namespace for name in _FIELDS) or "_hooks" in namespace:
+            return False
+    return True
+
+
+def _live_fields(modules):
+    """Cache only the lookup method per class per scan, never a hook value."""
+    ordinary = {}
+    for m in modules:
+        cls = type(m)
+        key = id(cls)
+        plain = ordinary.get(key)
+        if plain is None:
+            plain = ordinary[key] = _plain_type(cls)
+        if plain and hasattr(m, "__dict__") and "_hooks" not in vars(m):
+            yield m, vars(m).get
+        else:
+            yield m, lambda name, default=None, owner=m: getattr(owner, name, default)
+
+
+def unsafe_hooks(modules, observers):
+    for _, get in _live_fields(modules):
+        if (get("_full_backward_hooks") or get("_backward_hooks") or get("_backward_pre_hooks")
+                or get("_input_backward_hooks") or get("_output_backward_hooks")):
+            return True
+        for key in _FORWARD:
+            hooks = get(key)
+            if hooks and any(not any(fn is allowed for allowed in observers) for fn in hooks.values()):
+                return True
+    return False
+
+
 def _layout(modules, norm, root=None, dynamic_fields=()):
     # This Jittor facility is optional. Match its result to the public views
     # before using it, and compare names, roles and tensor identity on each call.
@@ -50,14 +117,14 @@ def unchanged(core, modules, params, buffers, norm=None, *, forward_observers=No
             return False
         if any(t.requires_grad for t in params+buffers):
             return False
-        for m in modules:
-            hooks=getattr(m,"_forward_hooks",None)
+        for m, get in _live_fields(modules):
+            hooks=get("_forward_hooks")
             if hooks and (forward_observers is None or not forward_observers(m,hooks)):
                 return False
-            if (getattr(m,"_forward_pre_hooks",None)
-                    or getattr(m,"_backward_hooks",None) or getattr(m,"_input_backward_hooks",None)
-                    or getattr(m,"_output_backward_hooks",None) or getattr(m,"p",0)
-                    or getattr(getattr(m,"config",None),"attention_dropout",0)):
+            if (get("_forward_pre_hooks") or get("_full_backward_hooks") or get("_backward_pre_hooks")
+                    or get("_backward_hooks") or get("_input_backward_hooks")
+                    or get("_output_backward_hooks") or get("p",0)
+                    or getattr(get("config"),"attention_dropout",0)):
                 return False
         return True
     check.single_pass=initial is not None
