@@ -18,6 +18,7 @@ def main():
     parser.add_argument("--public-blocks", action="store_true")
     parser.add_argument("--public-norms", action="store_true")
     parser.add_argument("--public-expansions", action="store_true")
+    parser.add_argument("--public-nonexpanding", action="store_true")
     parser.add_argument("--public-readout", action="store_true")
     parser.add_argument("--public-scaled", action="store_true")
     parser.add_argument("--public-power", action="store_true")
@@ -40,7 +41,7 @@ def main():
     if opts.trajectory and not opts.nonfla:
         parser.error("Full trajectories require isolated arms")
     observed = 15 if opts.trajectory else 3
-    if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear or opts.public_roster) and not (opts.cuda_extension and opts.nonfla):
+    if (opts.public_blocks or opts.public_norms or opts.public_nonexpanding or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear or opts.public_roster) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.cuda_extension and opts.backend != "jittor":
         parser.error("CUDA adapter requires Jittor")
@@ -257,7 +258,7 @@ def main():
             stack.callback(setattr,model,"generate",generate)
             if opts.nonfla:
                 from nonfla_guard import original_delta
-                coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None))
+                coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None))
             if opts.public_walk:
                 from jittor_trl_cuda.training import stable_module_walks
                 coverage["module_walk"] = stack.enter_context(

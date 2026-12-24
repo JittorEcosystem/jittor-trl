@@ -60,6 +60,7 @@ def main():
     p.add_argument("--public-blocks", action="store_true")
     p.add_argument("--public-norms", action="store_true")
     p.add_argument("--public-expansions", action="store_true")
+    p.add_argument("--public-nonexpanding", action="store_true")
     p.add_argument("--public-readout", action="store_true")
     p.add_argument("--public-scaled", action="store_true")
     p.add_argument("--public-power", action="store_true")
@@ -68,7 +69,7 @@ def main():
     add_roster_options(p)
     a = p.parse_args()
     validate_roster_options(p, a)
-    if (a.public_blocks or a.public_norms or a.public_expansions or a.public_readout or a.public_scaled or a.public_power or a.public_clear or a.public_roster) and not (a.cuda_extension and a.nonfla):
+    if (a.public_blocks or a.public_norms or a.public_nonexpanding or a.public_expansions or a.public_readout or a.public_scaled or a.public_power or a.public_clear or a.public_roster) and not (a.cuda_extension and a.nonfla):
         p.error("Public model optimizations require the isolated CUDA candidate")
     if a.nonfla and (a.trajectory_delta or a.flat_expansions):
         p.error("Private options disabled for isolated comparison")
@@ -325,7 +326,7 @@ def main():
         with (
             fixed_training(trainer, model, trainer.optimizer, tuple(head.values())) if jt and not a.nonfla else nullcontext(),
             body if jt else nullcontext() as projection_hits,
-            original_delta(model, blocks=a.public_blocks, norms=a.public_norms, expansions=a.public_expansions, readout=a.public_readout, scaled=a.public_scaled, power=a.public_power, clear=a.public_clear, fixed_children=a.public_fixed_children, stable_mode=a.public_mode, static_roster=a.public_static_roster, roster=trainer if a.public_roster else None) if a.nonfla else short_delta(model) if jt and config.model_type == 'qwen3_5' else nullcontext() as coverage,
+            original_delta(model, blocks=a.public_blocks, norms=a.public_norms, expansions=a.public_expansions, nonexpanding=a.public_nonexpanding, readout=a.public_readout, scaled=a.public_scaled, power=a.public_power, clear=a.public_clear, fixed_children=a.public_fixed_children, stable_mode=a.public_mode, static_roster=a.public_static_roster, roster=trainer if a.public_roster else None) if a.nonfla else short_delta(model) if jt and config.model_type == 'qwen3_5' else nullcontext() as coverage,
         ):
             outcome = trainer.train()
         sync()
