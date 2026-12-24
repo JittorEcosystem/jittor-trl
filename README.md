@@ -162,3 +162,5 @@ print(counts)
 ```
 
 所有开关默认关闭。模型算子需要兼容的 jittor-transformers CUDA 扩展。打开 gates 和 expansions 时只打包匹配的冻结门控对，其他扩展投影保持原样。只选 expansions 时可处理独立的冻结宽投影。请遵守对应算子的精度、梯度及存储限制。开启前后应按实际输入复核数值、显存和速度，命中不保证加速。该接口不改变 DeltaNet、采样或数据，也不代替评分算子的注册。作用域内须独占模型及相关方法。
+
+图文偏好附加测试可通过 `tools/benchmark_image_pair.py --model gemma --nonfla --position-source PATH` 指定 TRL 0.29.1 的独立源码目录（提交 `0ceb18eaef59c98740ffe74601eb80e99fad64c3`，需在导入路径首位）。该版本仅在两处转发图像位置。三组须使用同一版本及相同图像尺寸，例如 `--image-shape 96 144`。仅评分与回答后缀入口接受该额外源码摘要。初筛不代表完整训练验收。

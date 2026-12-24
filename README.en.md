@@ -165,3 +165,5 @@ print(counts)
 ```
 
 All switches default to off. Model operators require a compatible jittor-transformers CUDA extension. Selecting gates and expansions together packs matched frozen gate pairs only. Selecting expansions alone also handles standalone frozen wide projections. Respect the precision, gradient and storage restrictions of each operator. Compare numerical results, memory and time on actual inputs. Hits do not guarantee acceleration. This interface leaves DeltaNet, sampling and data unchanged. Register scoring separately. Keep exclusive ownership of the model and related methods during the scope.
+
+For supplementary image preference screens, use `tools/benchmark_image_pair.py --model gemma --nonfla --position-source PATH` with a clean TRL 0.29.1 checkout at `0ceb18eaef59c98740ffe74601eb80e99fad64c3` first on the import path. This profile only forwards image positions at two call sites. All arms require the same profile and shape, e.g. `--image-shape 96 144`. Only scoring and answer suffix dispatch accept this additional source digest. Screening does not establish full training support.

@@ -84,12 +84,12 @@ def preference_suffix(trainer):
     import jittor as jt
     from jittor.compat.torch.publication import namespace_owner
     from trl.trainer import dpo_trainer
-    from ._cuda import TARGETS
+    from ._cuda import _score_source
     original=trainer._compute_loss
     source=Path(dpo_trainer.__file__).resolve()
     if (namespace_owner(torch) is not jt or type(trainer) is not dpo_trainer.DPOTrainer
             or trainer.accelerator.device.type!="cuda"
-            or sha256(source.read_bytes()).hexdigest()!=TARGETS[dpo_trainer.__name__]
+            or not _score_source(dpo_trainer.__name__, sha256(source.read_bytes()).hexdigest())
             or any(k in vars(trainer) for k in ("_compute_loss","_truncate_inputs"))
             or Path(original.__code__.co_filename).resolve()!=source
             or Path(trainer._truncate_inputs.__code__.co_filename).resolve()!=source):

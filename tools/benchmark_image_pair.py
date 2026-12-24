@@ -19,6 +19,23 @@ def training_config(Config,task,out):
     return args,lr
 
 
+def validate_positions(batch,height,width):
+    """Keep processor padding and check both answers against the source grid."""
+    import numpy as np
+    xy=batch['image_position_ids']
+    pixels=batch['pixel_values']
+    n=(height//16)*(width//16)
+    if (xy.shape!=(2,630,2) or pixels.shape!=(2,630,768)
+            or batch['mm_token_type_ids'].shape!=batch['input_ids'].shape
+            or xy.dtype.kind!='i' or not np.array_equal(xy[0],xy[1])
+            or not np.array_equal(pixels[0],pixels[1])
+            or not np.isfinite(pixels).all() or (xy[:,n:]!=-1).any()):
+        raise ValueError("Invalid image pair or padding")
+    grid=np.indices((height//16,width//16))[::-1].reshape(2,-1).T
+    if not np.array_equal(xy[0,:n],grid):
+        raise ValueError("Unexpected image coordinate order")
+
+
 def main():
     from pathlib import Path
     from contextlib import nullcontext
@@ -26,7 +43,8 @@ def main():
     import torch,numpy as np
     import argparse
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--model',choices=('smol','qwen'),required=True)
+    parser.add_argument('--model',choices=('smol','qwen','gemma'),required=True)
+    parser.add_argument('--position-source',type=Path,help="Clean TRL 0ceb18ea checkout for image coordinates")
     parser.add_argument('--task',choices=('mpo','dpo'),required=True)
     parser.add_argument('--backend',choices=('native','jittor'),required=True)
     parser.add_argument('--checkpoint',type=Path,required=True)
@@ -52,7 +70,14 @@ def main():
         parser.error("Legacy fixture uses a fixed image")
     name,task,backend,out=opts.model,opts.task,opts.backend,opts.output
     checkpoint=opts.checkpoint.resolve(strict=True)
-    projection={'qwen':'model.visual.merger.linear_fc2.weight','smol':'model.connector.modality_projection.proj.weight'}
+    if name=='gemma':
+        if not opts.position_source or not opts.nonfla or opts.grid_compat or opts.public_vision:
+            parser.error("Gemma requires --position-source and --nonfla without grid or vision reuse")
+        if height%48 or width%48 or height*width>630*16*16:
+            parser.error("Use whole 48-pixel pooling groups within the 630-patch budget")
+    elif opts.position_source:
+        parser.error("Unexpected source profile")
+    projection={'gemma':'model.embed_vision.embedding_projection.weight','qwen':'model.visual.merger.linear_fc2.weight','smol':'model.connector.modality_projection.proj.weight'}
     out.mkdir(parents=True)
     repo=Path(__file__).resolve().parents[1]
     from real_model_classification import verify_transformers
@@ -61,7 +86,13 @@ def main():
     import trl
     assert importlib.metadata.version('trl')=='0.29.1' and importlib.metadata.version('transformers')=='5.9.0'
     verify_transformers()
-    assert payload_hashes(Path(trl.__file__).parent)=={k:v for k,v in json.loads((repo/'upstream/lock.json').read_text())['files'].items() if k.startswith('trl/')}
+    profile=None
+    if opts.position_source:
+        from types import SimpleNamespace
+        from real_model_vision_trajectory import verify_sources,POSITION_COMMIT
+        profile=verify_sources(SimpleNamespace(trl_source=opts.position_source,trl_commit=POSITION_COMMIT))
+    else:
+        assert payload_hashes(Path(trl.__file__).parent)=={k:v for k,v in json.loads((repo/'upstream/lock.json').read_text())['files'].items() if k.startswith('trl/')}
     jt=None
     if backend=='jittor':
         import jittor as jt,jittor_trl
@@ -91,6 +122,9 @@ def main():
     processor=AutoProcessor.from_pretrained(checkpoint,local_files_only=True,trust_remote_code=False)
     if name=='smol':
         processor.image_processor.do_image_splitting=False
+    if name=='gemma':
+        processor.image_processor.max_soft_tokens=70
+        processor.image_processor.do_resize=False
     image=np.zeros((height,width,3),np.uint8)
     side=min(height,width)//2
     y,x=(height-side)//2,(width-side)//2
@@ -113,6 +147,8 @@ def main():
         if opts.nonfla:
             assert batch.pop('source_sha').item()==image_sha
     assert {'pixel_values','attention_mask','input_ids','completion_mask'}<=batch.keys()
+    if name=='gemma':
+        validate_positions(batch,height,width)
     assert batch['input_ids'].shape[0]==2 and batch['input_ids'].shape[1]<=256
     expected={k:[list(v.shape),str(v.dtype),hashlib.sha256(v.tobytes()).hexdigest()] for k,v in batch.items()}
     with jt.runtime.scope(use_cuda=1,backend_fallback='error') if jt else nullcontext():
@@ -194,7 +230,7 @@ def main():
             peak_allocated_bytes=timing['measured_memory']['peak_allocated_bytes'],inputs=expected,
             fallback_before=before,fallback_after=after,adapter_sha256=variant,paired_dpo_sha256=adapter,l4_accepted=False)
         if opts.nonfla:
-            info.update(grid_compat=opts.grid_compat,nonfla=True,delta=delta,cuda_extension=opts.cuda_extension,
+            info.update(position_profile=profile,grid_compat=opts.grid_compat,nonfla=True,delta=delta,cuda_extension=opts.cuda_extension,
                         image_sha=image_sha,image_shape=[height,width])
         (out/'result.json').write_text(json.dumps(info,indent=2))
 

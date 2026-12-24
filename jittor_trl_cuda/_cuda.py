@@ -23,6 +23,17 @@ TARGETS = {
 _UTILS = "e1a6acd42c169f731056bb02b14f0096008c6def977822f325c1a7bf1f645d1f"
 
 
+# TRL 0.29.1 + only the two image_position_ids forwards in 0ceb18ea.
+# Do not widen the source contract for other trainer transformations.
+_DPO_POSITIONS = "98b4a4568c81ef98d22a82bf35b9d0feae616bb22715f08ee3f4811a4ed32e6d"
+
+
+def _score_source(name, digest):
+    return (name in TARGETS and digest == TARGETS[name]) or (
+        name == "trl.trainer.dpo_trainer" and digest == _DPO_POSITIONS
+    )
+
+
 def _eligible(x, ids, torch):
     return (x.ndim == 3 and min(x.shape) > 0 and x.device.type == "cuda"
             and x.dtype in (torch.float32, torch.float16, torch.bfloat16)
@@ -157,7 +168,7 @@ def patch(module, *, _replace=None, _compat=False):
     if namespace_owner(torch) is not jt:
         return False
     if (version("trl") != "0.29.1" or version("transformers") not in ("4.56.2", "5.9.0")
-            or sha256(Path(module.__file__).read_bytes()).hexdigest() != TARGETS.get(module.__name__)
+            or not _score_source(module.__name__, sha256(Path(module.__file__).read_bytes()).hexdigest())
             or sha256(Path(utils.__file__).read_bytes()).hexdigest() != _UTILS):
         raise RuntimeError("Unexpected TRL CUDA sources")
     if _replace is None:

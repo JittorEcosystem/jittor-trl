@@ -27,6 +27,12 @@ def compare(folder):
         if i and row.get('grid_compat'):
             g=row['delta']['patch_grid']
             check(g['grid']>0 and not g['fallback'],'grid compatibility missing')
+        if row['model']=='gemma':
+            from real_model_vision_trajectory import POSITION_COMMIT
+            profile=row.get('position_profile') or {}
+            check(profile==ref.get('position_profile') and profile.get('trl_source_commit')==POSITION_COMMIT
+                  and profile.get('dpo_source_sha256')=='98b4a4568c81ef98d22a82bf35b9d0feae616bb22715f08ee3f4811a4ed32e6d'
+                  and {'image_position_ids','mm_token_type_ids'}<=row['inputs'].keys(),'position profile')
         if row['model']=='qwen':
             check(row['delta']['original']>0,'no reference DeltaNet')
         if i:
