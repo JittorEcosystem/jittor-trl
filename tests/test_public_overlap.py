@@ -49,3 +49,115 @@ def test_invalidate(change):
 def test_no_dynamic_prefetch(invalid):
     with pytest.raises(ValueError):
         setup(**invalid)
+
+
+@pytest.mark.parametrize("warmup", [0, 1, 3])
+def test_request_state_change_before_return(warmup):
+    scope, state, ns, records, calls, _ = setup(warmup=warmup, period=1, steps=5)
+    async def change(value):
+        state[0] += 1
+        return value
+    ns["request"] = change
+    with pytest.raises(RuntimeError, match="state changed"):
+        with scope:
+            records.append(asyncio.run(ns["request"]([3])))
+            scope.after_record(0)
+    assert not records and not scope.times and ns["request"] is change
+
+
+def test_stale_request_after_exit():
+    scope, state, ns, records, calls, request = setup(steps=2, warmup=0, period=1)
+    with pytest.raises(LookupError):
+        with scope:
+            handler = ns["request"]
+            raise LookupError
+    with pytest.raises(RuntimeError, match="inactive"):
+        asyncio.run(handler([0]))
+    assert not calls and ns["request"] is request
+
+
+def test_concurrent_requests_are_rejected_before_io():
+    scope, state, ns, records, calls, _ = setup(steps=1, warmup=0, period=1)
+    async def main():
+        entered, resume = asyncio.Event(), asyncio.Event()
+        async def wait(value):
+            calls.append(value)
+            entered.set()
+            await resume.wait()
+            return value
+        ns["request"] = wait
+        with scope:
+            first = asyncio.create_task(ns["request"]([0]))
+            await entered.wait()
+            try:
+                with pytest.raises(RuntimeError, match="in progress"):
+                    await asyncio.wait_for(ns["request"]([0]), 0.5)
+            finally:
+                resume.set()
+                records.append(await first)
+            scope.after_record(0)
+        assert calls == records == [[0]] and ns["request"] is wait
+    asyncio.run(main())
+
+
+@pytest.mark.parametrize("mutation", ["request", "records", "binding"])
+def test_mutation_during_request(mutation):
+    scope, state, ns, records, calls, _ = setup(steps=1, warmup=0, period=1)
+    caller_input = [0]
+    async def other(value):
+        return value
+    async def change(value):
+        if mutation == "request":
+            caller_input.append(1)
+        elif mutation == "records":
+            records.append(1)
+        else:
+            ns["request"] = other
+        return value
+    ns["request"] = change
+    with pytest.raises(RuntimeError, match="changed"):
+        with scope:
+            records.append(asyncio.run(ns["request"](caller_input)))
+    assert not scope.times
+    assert ns["request"] is (other if mutation == "binding" else change)
+
+
+def test_exception_from_prefetch_restores_handler():
+    scope, state, ns, records, calls, _ = setup(steps=2, warmup=0, period=1)
+    async def request(value):
+        calls.append(value)
+        if len(calls) > 1:
+            raise LookupError("service error")
+        return value
+    ns["request"] = request
+    with pytest.raises(LookupError, match="service error"):
+        with scope:
+            records.append(asyncio.run(ns["request"]([2])))
+            scope.after_record(0)
+            asyncio.run(ns["request"]([2]))
+    assert ns["request"] is request and len(scope.times) == 1
+    assert len(calls) == 2 and records == [[2]]
+
+
+def test_nested_request_defaults_do_not_leak_across_warmup():
+    scope, state, ns, records, calls, _ = setup(steps=6, warmup=2, period=2)
+    async def request(item, *, options):
+        body = item.copy()
+        params = body["responses_create_params"]
+        assert "temperature" not in params
+        params.setdefault("max_output_tokens", 8)
+        params["temperature"] = options["temperature"]
+        calls.append(body)
+        return len(calls), body
+    ns["request"] = request
+    items = [{"responses_create_params": {"input": [i]}} for i in (0,1)]
+    with scope:
+        for i in range(6):
+            result = asyncio.run(ns["request"](items[i%2], options={"temperature": 0.1}))
+            records.append(result)
+            scope.after_record(i)
+    assert items == [{"responses_create_params": {"input": [i]}} for i in (0,1)]
+    assert [i for i,_ in records] == list(range(1,7))
+    assert [v["responses_create_params"]["input"] for _,v in records] == [[0],[1]]*3
+    assert all(v["responses_create_params"]["temperature"] == 0.1 for _,v in records)
+    assert all(elapsed >= 0 and wait >= 0 for _,elapsed,wait in scope.times)

@@ -9,6 +9,7 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from time import perf_counter
+from threading import Lock
 
 
 from . import _count
@@ -33,6 +34,8 @@ class FixedRolloutOverlap:
         self.times = []
         self._pending = self._pool = None
         self._key = key
+        self._busy = Lock()
+        self._active = False
 
     def __enter__(self):
         if self._pool is not None or self._records:
@@ -44,9 +47,25 @@ class FixedRolloutOverlap:
         self._pool = ThreadPoolExecutor(max_workers=1)
         self._handler = self._consume
         self._ns[self._key] = self._handler
+        self._active = True
         return self
 
+    def _check_owner(self):
+        if not self._active:
+            raise RuntimeError("Rollout handler is inactive")
+        if self._ns.get(self._key) is not self._handler:
+            raise RuntimeError("Request handler changed during training")
+
     async def _consume(self, *args, **kwargs):
+        self._check_owner()
+        if not self._busy.acquire(blocking=False):
+            raise RuntimeError("Rollout request already in progress")
+        try:
+            return await self._consume_one(*args, **kwargs)
+        finally:
+            self._busy.release()
+
+    async def _consume_one(self, *args, **kwargs):
         if self._token() != self._initial:
             raise RuntimeError("Rollout state changed")
         index = len(self._records)
@@ -59,14 +78,22 @@ class FixedRolloutOverlap:
             raise ValueError("Request changed during a fixed rollout")
         start = perf_counter()
         if index <= self.warmup:
-            result = await self._request(*args, **kwargs)
+            # NeMo fills nested generation options in place. Isolate the
+            # request exactly as in the worker, keeping the caller's data live.
+            local_args, local_kwargs = deepcopy(self._specs[slot])
+            result = await self._request(*local_args, **local_kwargs)
             elapsed = perf_counter() - start
         else:
             if self._pending is None:
                 raise RuntimeError("Missing request for the current step")
             result, elapsed = await asyncio.wrap_future(self._pending)
-            if self._token() != self._initial:
-                raise RuntimeError("Rollout state changed")
+        # Revalidate synchronous warmup responses as well as prefetched ones.
+        self._check_owner()
+        if self._token() != self._initial:
+            raise RuntimeError("Rollout state changed")
+        if len(self._records) != index or self._specs[slot] != (args, kwargs):
+            raise RuntimeError("Rollout input or record changed while waiting")
+        if index > self.warmup:
             _count("rollout_prefetched")
             self._pending = None
         self.times.append((index, elapsed, perf_counter() - start))
@@ -82,6 +109,7 @@ class FixedRolloutOverlap:
 
     def after_record(self, step):
         """Call immediately after the synchronous rollout appended a record."""
+        self._check_owner()
         if (self._pending is not None or self._pool is None or step < 0
                 or len(self._records) != step + 1 or len(self.times) != step + 1):
             raise RuntimeError("Unexpected rollout step")
@@ -91,6 +119,7 @@ class FixedRolloutOverlap:
             self._pending = self._pool.submit(self._fetch, step + 1)
 
     def __exit__(self, exc_type, exc, tb):
+        self._active = False
         self._pool.shutdown(wait=True)
         if self._ns.get(self._key) is not self._handler:
             raise RuntimeError("Request handler changed during training")
