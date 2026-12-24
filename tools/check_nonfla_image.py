@@ -60,6 +60,11 @@ def compare(folder):
     if reuse is not None:
         check(reuse['calls']>0 and reuse['images_saved']==reuse['calls'] and not reuse['fallback'],
               'expected one paired image per vision call')
+        if 'trimmed_patches' in reuse:
+            h,w=ref['image_shape'][:2]
+            expected=ref['inputs']['image_position_ids'][0][1]-(h//16)*(w//16)
+            check(expected>0 and reuse['trimmed_patches']==expected*reuse['calls']
+                  and not reuse['untrimmed'],'incorrect trim count')
     return dict(screen_only=True,vision_reuse=reuse,ms=times,A_over_C=times[0]/times[2],B_over_C=times[1]/times[2],
                 peak_C_over_A=rows[2]['peak_allocated_bytes']/ref['peak_allocated_bytes'],
                 outside=errors,public_calls=rows[2]['delta'].get('public_calls',{}))

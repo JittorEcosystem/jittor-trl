@@ -51,6 +51,7 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--batch',type=Path,required=True,help="Offline NPZ from --backend native")
     parser.add_argument('--nonfla',action='store_true')
+    parser.add_argument('--trim-padding',action='store_true')
     parser.add_argument('--public-vision',action='store_true')
     parser.add_argument('--public-suffix',action='store_true')
     parser.add_argument('--grid-compat',action='store_true')
@@ -70,6 +71,8 @@ def main():
         parser.error("Legacy fixture uses a fixed image")
     name,task,backend,out=opts.model,opts.task,opts.backend,opts.output
     checkpoint=opts.checkpoint.resolve(strict=True)
+    if opts.trim_padding and not (opts.public_vision and name=="gemma"):
+        parser.error("This fixture requires coordinate-based reuse for trimming")
     if opts.public_vision and name=='qwen':
         parser.error("The Qwen fixture does not expose a paired mask or coordinate encoder")
     if name=='gemma':
@@ -198,7 +201,7 @@ def main():
                 if opts.public_vision:
                     from jittor_transformers_cuda import paired_vision
                     if name=='gemma':
-                        scope=paired_vision(model.model.vision_tower,packed_positions=True)
+                        scope=paired_vision(model.model.vision_tower,packed_positions=True,trim_padding=opts.trim_padding)
                     else:
                         scope=paired_vision(model.model.vision_model)
                     delta["vision_reuse"]=stack.enter_context(scope)
