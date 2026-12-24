@@ -128,6 +128,7 @@ def test_runner_requires_every_node_and_restores_default_device(tmp_path, monkey
     node = "tests/test_utils.py::TestPad::test_pad_1_dim_left"
     device_state = {"current": "cpu"}
     torch = SimpleNamespace(
+        Tensor=Tensor,
         get_default_device=lambda: device_state["current"],
         set_default_device=lambda value: device_state.update(current=value),
     )
