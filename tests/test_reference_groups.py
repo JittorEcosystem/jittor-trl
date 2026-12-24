@@ -19,6 +19,35 @@ class GroupTests(unittest.TestCase):
                     pass
         self.assertIsNone(g._active)
 
+    def test_replay_scope_rollback(self):
+        from contextlib import contextmanager
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        changes = []
+        @contextmanager
+        def scope(auto_graph_replay):
+            changes.append(auto_graph_replay)
+            try:
+                yield
+            finally:
+                changes.append("restore")
+        jt = SimpleNamespace(flag_scope=scope)
+        published = SimpleNamespace(namespace_owner=lambda t: jt)
+        groups = ReferenceGroups(2, independent=True)
+        with patch.dict(sys.modules, {"torch": object(), "jittor": jt,
+                                     "jittor.compat.torch.publication": published}):
+            with self.assertRaises(RuntimeError):
+                with groups.window([1,2]):
+                    self.assertEqual(changes, [0])
+                    raise RuntimeError("reference failed")
+            self.assertIsNone(groups._active)
+            self.assertEqual(changes, [0, "restore"])
+            published.namespace_owner = lambda t: None
+            with groups.window([1,2]):
+                pass
+            self.assertEqual(changes, [0, "restore"])
+
     def test_native_reference(self):
         try:
             import torch

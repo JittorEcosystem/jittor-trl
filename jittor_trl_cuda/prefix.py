@@ -518,11 +518,23 @@ class ReferenceGroups:
     def window(self, inputs):
         if self._active is not None or not 0 < len(inputs) <= self.size:
             raise ValueError("Expected one bounded nonempty reference group")
-        self._active = [tuple(inputs), 0, None]
-        try:
-            yield
-        finally:
-            self._active = None
+        # Recording is stateful. A replay can skip the Python callback or
+        # repeat it while specializing a shape. Scope this to scoring only.
+        from contextlib import nullcontext
+        import sys
+        context = nullcontext()
+        jt = sys.modules.get("jittor")
+        publication = sys.modules.get("jittor.compat.torch.publication")
+        if jt is not None and publication is not None:
+            import torch
+            if publication.namespace_owner(torch) is jt:
+                context = jt.flag_scope(auto_graph_replay=0)
+        with context:
+            self._active = [tuple(inputs), 0, None]
+            try:
+                yield
+            finally:
+                self._active = None
 
     def _get(self, core, original, norm, args, kw, stamp, before, torch):
         if self._active is None or self.stats["rejected"]:
