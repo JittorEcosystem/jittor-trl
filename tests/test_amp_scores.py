@@ -71,3 +71,36 @@ def test_chosen_nll_split_precision(monkeypatch, dtype):
     monkeypatch.setattr(_cuda_ops, "operation", operation)
     assert _chosen_nll(torch, x, tensor([-100, 4, 6])) == 2.5
     assert state[0]
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+@pytest.mark.parametrize("device", ["cuda", "cpu"])
+@pytest.mark.parametrize("fail", [True, False])
+def test_orpo_odds_autocast_restored(enabled, device, fail):
+    from contextlib import contextmanager
+    from jittor_trl_cuda._cuda import _orpo_odds
+    state = [enabled]
+    @contextmanager
+    def autocast(device_type, enabled):
+        assert device_type == "cuda" and not enabled
+        previous, state[0] = state[0], False
+        try:
+            yield
+        finally:
+            state[0] = previous
+    torch = NS(autocast=autocast, is_autocast_enabled=lambda: state[0])
+    owner = object()
+    x, y = NS(device=NS(type=device)), NS(device=NS(type=device))
+    def original(self, a, b):
+        assert self is owner and a is x and b is y
+        assert state[0] == (enabled and device != "cuda")
+        if fail:
+            raise ValueError("expected")
+        return 42
+    loss = _orpo_odds(original, torch)
+    if fail:
+        with pytest.raises(ValueError, match="expected"):
+            loss(owner, x, y)
+    else:
+        assert loss(owner, policy_chosen_logps=x, policy_rejected_logps=y) == 42
+    assert state == [enabled]

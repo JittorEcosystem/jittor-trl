@@ -43,13 +43,15 @@ def enable_score_compatibility(*, task="grpo"):
 
     Vectorize FP32 and preserve row-wise log_softmax via indexing for FP16/BF16.
 
+    ORPO keeps the original odds ratio loss in FP32 under CUDA autocast.
     For an independent baseline process only. Do not combine with enable().
     """
     from jittor.compat.module_patcher import install_module_patches, register_module_patch
     from jittor_trl import arm
     from ._cuda import compatibility_patch
     arm()
-    targets={"nash_md":"trl.experimental.nash_md.nash_md_trainer",
+    targets={"orpo":"trl.experimental.orpo.orpo_trainer",
+             "nash_md":"trl.experimental.nash_md.nash_md_trainer",
              "xpo":"trl.experimental.xpo.xpo_trainer","rloo":"trl.trainer.rloo_trainer","grpo":"trl.trainer.grpo_trainer", "dpo":"trl.trainer.dpo_trainer"}
     if task not in targets:
         raise ValueError("Expected grpo, dpo, xpo, nash_md or rloo")

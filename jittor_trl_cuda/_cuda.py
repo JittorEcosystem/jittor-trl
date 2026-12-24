@@ -161,8 +161,23 @@ def _bounded_entropy(original, torch):
     return compute
 
 
+def _orpo_odds(original, torch):
+    """Keep TRL's explicit FP32 log1mexp branch through the backward pass."""
+    @wraps(original)
+    def loss(self, policy_chosen_logps, policy_rejected_logps):
+        if (policy_chosen_logps.device.type == "cuda"
+                and policy_rejected_logps.device == policy_chosen_logps.device
+                and torch.is_autocast_enabled()):
+            _count_compat("orpo_fp32_odds")
+            with torch.autocast(device_type="cuda", enabled=False):
+                return original(self, policy_chosen_logps, policy_rejected_logps)
+        return original(self, policy_chosen_logps, policy_rejected_logps)
+    loss._jittor_trl_cuda = True
+    return loss
+
+
 def compatibility_patch(module, *, _replace=None):
-    if module.__name__ not in ("trl.trainer.grpo_trainer","trl.trainer.dpo_trainer","trl.trainer.rloo_trainer","trl.experimental.xpo.xpo_trainer",
+    if module.__name__ not in ("trl.experimental.orpo.orpo_trainer","trl.trainer.grpo_trainer","trl.trainer.dpo_trainer","trl.trainer.rloo_trainer","trl.experimental.xpo.xpo_trainer",
                                 "trl.experimental.nash_md.nash_md_trainer"):
         raise RuntimeError("Unexpected compatibility target")
     return patch(module, _replace=_replace, _compat=True)
@@ -186,6 +201,17 @@ def patch(module, *, _replace=None, _compat=False):
         raise RuntimeError("Unexpected TRL CUDA sources")
     if _replace is None:
         from jittor.compat.module_patcher import patch_method as _replace
+    if module.__name__ == "trl.experimental.orpo.orpo_trainer":
+        cls = module.ORPOTrainer
+        odds = cls.odds_ratio_loss
+        changed = not getattr(odds, "_jittor_trl_cuda", False)
+        if changed:
+            if (odds.__module__ != module.__name__
+                    or Path(odds.__code__.co_filename).resolve() != Path(module.__file__).resolve()):
+                raise RuntimeError("Unexpected ORPO odds loss owner")
+            _replace(cls, "odds_ratio_loss", _orpo_odds(odds, torch), expected=odds)
+        if _compat:
+            return changed
     if module.__name__ == "trl.experimental.online_dpo.online_dpo_trainer":
         from ._cuda_ops import operation
         cls = module.OnlineDPOTrainer
