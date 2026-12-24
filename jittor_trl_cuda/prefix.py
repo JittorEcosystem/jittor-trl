@@ -10,13 +10,16 @@ from ._state import unchanged
 
 
 class PairedPrefill:
-    """One shared prompt per generation pair, never decode or scoring entries.
+    """Share prompts and optionally matching full decoding inputs within a pair.
 
     Only for deterministic, cache-free evaluation with equivalent frozen
     backbones. The first matching pair must produce byte-identical features.
     Use a separate instance per trainer and prefix scope.
     """
-    def __init__(self):
+    def __init__(self, *, shared_decode=False):
+        if type(shared_decode) is not bool:
+            raise TypeError("shared_decode must be a bool")
+        self.shared_decode = shared_decode
         self._window = ContextVar("paired_prefill", default=None)
 
     @contextmanager
@@ -118,7 +121,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
     score_cache=OrderedDict() if entries is None else entries
     prompt_verified = None
     if prefill is not None:
-        stats.update(prefill_hits=0, prefill_checks=0, prefill_rejected=0, decode_skipped=0)
+        stats.update(prefill_hits=0, prefill_checks=0, prefill_rejected=0, decode_skipped=0, decode_hits=0)
     verified = None
     if verify_pair:
         stats.update(pair_checks=0, pair_rejected=0)
@@ -143,7 +146,8 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             cache = score_cache
             if window is not None:
                 seen_owners, cache = window
-                if id(core) in seen_owners:
+                repeated = id(core) in seen_owners
+                if repeated and not prefill.shared_decode:
                     stats["decode_skipped"] += 1
                     return original(*args, **kw)
                 seen_owners.add(id(core))
@@ -208,7 +212,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                     valid = False
             if valid:
                 if window is not None:
-                    stats["prefill_hits"] += 1
+                    stats["decode_hits" if repeated else "prefill_hits"] += 1
                 stats["hits"]+=1
                 cache.move_to_end(key)
                 _count("rollout_history" if history else "shared_prefix")
@@ -249,6 +253,11 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                             return result
                     metadata = _metadata(result, core, torch, ids.numel()) if owner_metadata else {}
                     hidden=seen[0][0][0].detach()
+                    if (window is not None and prefill.shared_decode
+                            and getattr(torch, "is_inference", lambda _: False)(hidden)):
+                        # Keep a private versioned copy for inference-only callers.
+                        with torch.inference_mode(False):
+                            hidden = hidden.clone()
                     if candidate is not None:
                         previous, old_version, old_cls = candidate
                         stats["prefill_checks" if window is not None else "pair_checks"] += 1
@@ -341,7 +350,8 @@ def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token
     Pair verification is mandatory for this mode.
     prefill optionally checks the first no-grad call of each owner in a
     PairedPrefill window. Both must explicitly request use_cache=False.
-    Subsequent decoding never looks up or replaces the prompt entry.
+    Subsequent calls bypass reuse unless shared_decode explicitly enables
+    the same full-input checks for deterministic paired decoding.
     output_only permits owner-specific integer values or explicit None (omitted
     from the returned mapping). Only use for fields proven irrelevant to the
     hidden state in a gated scoring scope. Changes in values require rechecking.

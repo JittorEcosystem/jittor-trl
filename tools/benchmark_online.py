@@ -34,8 +34,11 @@ def main():
     parser.add_argument("--compare-tail", action="store_true")
     parser.add_argument("--public-online-suffix", action="store_true")
     parser.add_argument("--public-score-metadata", action="append", default=[])
+    parser.add_argument("--public-paired-decode", action="store_true")
     parser.add_argument("--public-prefill", action="store_true")
     opts = parser.parse_args()
+    if opts.public_paired_decode and not opts.public_prefill:
+        parser.error("Paired decoding requires paired prefill")
     if opts.public_prefill and (not opts.public_prefix or opts.public_score_metadata
                                 or opts.task not in ("xpo", "nash_md")):
         parser.error("Paired prefill requires a plain shared completion prefix")
@@ -383,7 +386,7 @@ def main():
                 prefill = None
                 if opts.public_prefill:
                     from jittor_trl_cuda.prefix import PairedPrefill
-                    prefill = PairedPrefill()
+                    prefill = PairedPrefill(shared_decode=opts.public_paired_decode)
                 if jt and opts.nonfla and task in ("nash_md", "xpo"):
                     from jittor_trl_cuda.online_memory import compact_completion_scores
                     coverage["compact_scores"] = stack.enter_context(

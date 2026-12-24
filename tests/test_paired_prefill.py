@@ -48,3 +48,24 @@ def test_nested_generation_cleans_up():
         with w.generation(), w.generation():
             pass
     assert w._window.get() is None
+
+
+def test_decode_requires_matching_full_input(monkeypatch):
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(Tensor=Tensor, is_grad_enabled=lambda:False))
+    with pytest.raises(TypeError):
+        PairedPrefill(shared_decode=1)
+    w, weight = PairedPrefill(shared_decode=True), Tensor(b"weight")
+    a,b = Model(weight,2),Model(weight,3)
+    with shared_prefix(a,b,a.body.norm,b.body.norm,step=lambda:0,state_token=lambda m:0,
+                       capacity=2, prefill=w, enabled=lambda:False) as stats:
+        with w.generation():
+            for first, second in [(b"ab",b"ab"), (b"abc",b"abc"), (b"abcd",b"abce")]:
+                a.forward(Tensor(first),use_cache=False)
+                out=b.forward(Tensor(second),use_cache=False)
+                assert out.last_hidden_state == second*3
+            assert len(w._window.get()[1]) <= 2
+        with w.generation():
+            before=b.calls
+            b.forward(Tensor(b"abc"),use_cache=False)
+            assert b.calls == before+1
+        assert stats["decode_hits"] == stats["prefill_checks"] == 1
