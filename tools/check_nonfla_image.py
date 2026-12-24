@@ -56,6 +56,12 @@ def compare(folder):
             if key=='first_grad':
                 check(np.any(b),'empty gradient')
             errors[arm][key]=int(np.count_nonzero(np.abs(a-b)>1e-5+1e-4*np.abs(a)))
+    check(all("image_roster" not in row["delta"] for row in rows[:2]), "unexpected roster")
+    roster = rows[2]["delta"].get("image_roster")
+    if roster is not None:
+        calls = rows[2]["delta"]["public_calls"]
+        check(calls.get("stable_gradient_clear", 0) >= 15, "roster not used")
+        check(roster["mode"]["unchanged"] > 0, "no mode reuse")
     reuse=rows[2]['delta'].get('vision_reuse')
     if reuse is not None:
         check(reuse['calls']>0 and reuse['images_saved']==reuse['calls'] and not reuse['fallback'],
@@ -65,7 +71,7 @@ def compare(folder):
             expected=ref['inputs']['image_position_ids'][0][1]-(h//16)*(w//16)
             check(expected>0 and reuse['trimmed_patches']==expected*reuse['calls']
                   and not reuse['untrimmed'],'incorrect trim count')
-    return dict(screen_only=True,vision_reuse=reuse,ms=times,A_over_C=times[0]/times[2],B_over_C=times[1]/times[2],
+    return dict(screen_only=True,image_roster=roster,vision_reuse=reuse,ms=times,A_over_C=times[0]/times[2],B_over_C=times[1]/times[2],
                 peak_C_over_A=rows[2]['peak_allocated_bytes']/ref['peak_allocated_bytes'],
                 outside=errors,public_calls=rows[2]['delta'].get('public_calls',{}))
 

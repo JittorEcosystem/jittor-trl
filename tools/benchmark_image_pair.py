@@ -53,12 +53,13 @@ def main():
     parser.add_argument('--nonfla',action='store_true')
     parser.add_argument('--trim-padding',action='store_true')
     parser.add_argument('--public-vision',action='store_true')
+    parser.add_argument('--public-roster',action='store_true')
     parser.add_argument('--public-suffix',action='store_true')
     parser.add_argument('--grid-compat',action='store_true')
     parser.add_argument('--cuda-extension',action='store_true')
     parser.add_argument('--image-shape',type=int,nargs=2,default=[64,64],metavar=('HEIGHT','WIDTH'))
     opts=parser.parse_args()
-    if (opts.public_suffix or opts.public_vision) and not opts.cuda_extension:
+    if (opts.public_roster or opts.public_suffix or opts.public_vision) and not opts.cuda_extension:
         parser.error("Optional training paths require the public CUDA extension")
     if opts.grid_compat and not opts.nonfla:
         parser.error("Grid compatibility requires --nonfla")
@@ -226,7 +227,17 @@ def main():
                 variant=stack.enter_context(vision_preference(trainer,torch))
             if opts.nonfla:
                 np.save(out/'initial.npy',selected.detach().cpu().numpy().copy())
+            if opts.public_roster:
+                from jittor_trl_cuda.training import stable_trainer
+                trainable = [p for p in model.parameters() if p.requires_grad]
+                assert trainer.model is model and len(trainable) == 1 and trainable[0] is selected
+                delta["image_roster"] = stack.enter_context(stable_trainer(
+                    trainer, fixed_topology=True, fixed_trainability=True, stable_mode=True))
             result=trainer.train()
+            if opts.public_roster:
+                trainable = [p for p in model.parameters() if p.requires_grad]
+                assert len(trainable) == 1 and trainable[0] is selected
+                assert delta["public_calls"].get("stable_gradient_clear", 0) >= 15
         sync(torch,jt)
         np.save(out/'final.npy',selected.detach().cpu().numpy().copy())
         after=jt.core.backend_fallback_count() if jt else None
