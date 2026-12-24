@@ -33,8 +33,31 @@ def _valid_metadata(info, core, torch, limit):
                for name, (value, version, fingerprint) in info.items())
 
 
+def _input_key(args, kw, ids, torch, axes):
+    positions = kw.get("position_ids")
+    limit = ids.numel()
+    if not axes or not isinstance(positions, torch.Tensor) or positions.numel() <= limit:
+        return _key((args, kw), torch, limit)
+    if (positions.dtype not in (torch.int32, torch.int64) or positions.ndim != 3
+            or tuple(positions.shape) != (axes, *ids.shape)):
+        raise ValueError("Unexpected position layout")
+    rest = {k: v for k, v in kw.items() if k != "position_ids"}
+    return ("position_ids", _key(positions, torch, axes * limit), _key((args, rest), torch, limit))
+
+
+def _paired_fields(pairs, names, torch, limit):
+    """Snapshot both owners, retaining no output object from the other model."""
+    snapshots = []
+    for model, _ in pairs:
+        fields = {k: vars(model).get(k) for k in names}
+        snapshots.append(_metadata(fields, model, torch, limit))
+    if any(snapshots[0][k][2] != snapshots[1][k][2] for k in names):
+        raise ValueError("Metadata differs between backbones")
+    return snapshots
+
+
 @contextmanager
-def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None):
+def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=()):
     """Opt in for copies of one deterministic text backbone sharing frozen state.
 
     Only the final norm may differ. Supply the actual modules and a callback
@@ -105,16 +128,22 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 return bypass()
             try:
                 before=stamp()
-                key=before,_key((args,kw),torch,ids.numel())
+                if before is None:
+                    raise ValueError("Prefix state changed")
+                if shared_metadata:
+                    snapshots = _paired_fields(pairs, shared_metadata, torch, ids.numel())
+                    before += (tuple((id(t), version, data) for snapshot in snapshots
+                                     for t, version, data in snapshot.values()),)
+                key = before, _input_key(args, kw, ids, torch, position_axes)
                 valid=before is not None and key in cache
                 if valid:
                     hidden,version,cls,origin,metadata=cache[key]
                     valid=hidden._version==version and not hidden.requires_grad
-                    if metadata:
+                    if shared_metadata:
+                        metadata = snapshots[0 if core is policy else 1]
+                    elif metadata:
                         valid = valid and origin is core and _valid_metadata(metadata, core, torch, ids.numel())
             except (ValueError,AttributeError,TypeError,RuntimeError):
-                return bypass()
-            if before is None:
                 return bypass()
             # Cross-owner reuse requires an independent forward under the same
             # state. The input is part of the cache key, not the attestation.
@@ -144,8 +173,17 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 hook.remove()
             try:
                 if (len(seen)==1 and len(seen[0][0])==1 and not seen[0][0][0].requires_grad
-                        and (owner_metadata or set(result.keys())=={"last_hidden_state"})
-                        and result.last_hidden_state is seen[0][1] and stamp()==before):
+                        and (owner_metadata or set(result.keys()) == {"last_hidden_state", *shared_metadata})
+                        and result.last_hidden_state is seen[0][1]
+                        and stamp() == (before[:-1] if shared_metadata else before)):
+                    if shared_metadata:
+                        if (not all(_valid_metadata(snapshot, model, torch, ids.numel())
+                                    for snapshot, (model, _) in zip(snapshots, pairs))
+                                or any(result[name] is not vars(core)[name] for name in shared_metadata)):
+                            cache.clear()
+                            verified = None
+                            stats["pair_rejected"] += 1
+                            return result
                     metadata = _metadata(result, core, torch, ids.numel()) if owner_metadata else {}
                     hidden=seen[0][0][0].detach()
                     if candidate is not None:
@@ -186,7 +224,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             raise RuntimeError("Backbone ownership changed")
 
 
-def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1,verify_pair=False,owner_metadata=False, enabled=None):
+def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1,verify_pair=False,owner_metadata=False, enabled=None, position_axes=None, shared_metadata=()):
     """Share frozen deterministic computation within one step, up to the final norm.
 
     Both owners must have equivalent mode-independent prefixes. Caller supplies
@@ -194,7 +232,20 @@ def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token
     verify_pair checks the first matching pair of frozen activations byte for
     byte on the host. It does not establish equivalence for arbitrary inputs.
     If enabled() does not return True, clear entries and run the original model.
+    position_axes opts into integer [axes, batch, length] position_ids.
+    shared_metadata declares read-only integer outputs already owned by each
+    backbone. Only use in a side-effect-free scope, outside generation updates.
+    Both owners must return their own named fields unchanged on every call.
+    Pair verification is mandatory for this mode.
     """
+    if position_axes is not None and (type(position_axes) is not int or position_axes <= 0):
+        raise ValueError("Expected a positive position axis count")
+    if (type(shared_metadata) is not tuple
+            or any(type(k) is not str or not k.isidentifier() or k.startswith("_")
+                   or k == "last_hidden_state" for k in shared_metadata)
+            or len(set(shared_metadata)) != len(shared_metadata)
+            or (shared_metadata and (not verify_pair or owner_metadata))):
+        raise ValueError("Expected distinct read-only fields and verified model pair")
     if type(capacity) is not int or capacity<=0:
         raise ValueError("capacity must be a positive number of entries")
     if enabled is not None and not callable(enabled):
@@ -205,7 +256,8 @@ def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token
         raise ValueError("Pair verification requires distinct owners and a boolean flag")
     return _shared(policy,reference,policy_norm,reference_norm,step=step,
                    state_token=state_token,history=False,capacity=capacity,verify_pair=verify_pair,
-                   owner_metadata=owner_metadata, enabled=enabled)
+                   owner_metadata=owner_metadata, enabled=enabled,
+                   position_axes=position_axes, shared_metadata=shared_metadata)
 
 
 def rollout_history(backbone,final_norm,*,state_token,capacity=16):

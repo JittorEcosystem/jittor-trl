@@ -33,7 +33,10 @@ def main():
     parser.add_argument("--trajectory", action="store_true")
     parser.add_argument("--compare-tail", action="store_true")
     parser.add_argument("--public-online-suffix", action="store_true")
+    parser.add_argument("--public-score-metadata", action="append", default=[])
     opts = parser.parse_args()
+    if opts.public_score_metadata and (not opts.public_prefix or opts.task not in ("xpo", "nash_md")):
+        parser.error("Read-only metadata requires an isolated completion scoring scope")
     if opts.compare_tail and (not opts.nonfla or opts.task != "online_dpo"):
         parser.error("Effective tail comparison requires isolated Online DPO")
     if opts.public_online_suffix and not (opts.compare_tail and opts.cuda_extension):
@@ -390,7 +393,8 @@ def main():
                         model.model,reference.model,getattr(model.model,body).norm,
                         getattr(reference.model,body).norm,step=lambda: steps[0],
                         state_token=lambda core:(config.seed,config.bf16,config.fp16),
-                        capacity=2, enabled=gate))
+                        capacity=2, enabled=gate, verify_pair=bool(opts.public_score_metadata),
+                        shared_metadata=tuple(opts.public_score_metadata)))
                     coverage["shared_prefix"]=stats
                 if jt and not opts.nonfla:
                     from online_pair import online_pair
