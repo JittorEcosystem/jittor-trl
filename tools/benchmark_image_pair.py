@@ -58,7 +58,10 @@ def main():
     parser.add_argument('--grid-compat',action='store_true')
     parser.add_argument('--cuda-extension',action='store_true')
     parser.add_argument('--image-shape',type=int,nargs=2,default=[64,64],metavar=('HEIGHT','WIDTH'))
+    parser.add_argument("--trajectory-scratch", type=Path)
     opts=parser.parse_args()
+    if opts.trajectory_scratch and not opts.nonfla:
+        parser.error("Trace requires the isolated benchmark")
     if (opts.public_roster or opts.public_suffix or opts.public_vision) and not opts.cuda_extension:
         parser.error("Optional training paths require the public CUDA extension")
     if opts.grid_compat and not opts.nonfla:
@@ -175,8 +178,18 @@ def main():
                     if key in entries[0]:
                         result[key]=torch.tensor([entries[0][key]],dtype=torch.float32)
                 return result
+        trace = None
+        if opts.trajectory_scratch:
+            from image_pair_trace import Trace
+            trace = Trace(opts.trajectory_scratch, out, batch["completion_mask"], jt)
         class Timer(StepTimer,TrainerCallback):
+            def on_optimizer_step(self,args,state,control,**kwargs):
+                if trace:
+                    trace.post(state.global_step, selected, kwargs["optimizer"])
+
             def on_pre_optimizer_step(self,args,state,control,**kwargs):
+                if trace:
+                    trace.pre(state.global_step, selected, kwargs["optimizer"])
                 if state.global_step==0:
                     assert selected.grad.device.type=='cuda'
                     grad=selected.grad.detach().cpu().numpy().copy()
@@ -233,7 +246,8 @@ def main():
                 assert trainer.model is model and len(trainable) == 1 and trainable[0] is selected
                 delta["image_roster"] = stack.enter_context(stable_trainer(
                     trainer, fixed_topology=True, fixed_trainability=True, stable_mode=True))
-            result=trainer.train()
+            with trace.observe(trainer) if trace else nullcontext():
+                result=trainer.train()
             if opts.public_roster:
                 trainable = [p for p in model.parameters() if p.requires_grad]
                 assert len(trainable) == 1 and trainable[0] is selected
@@ -249,6 +263,8 @@ def main():
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],
             peak_allocated_bytes=timing['measured_memory']['peak_allocated_bytes'],inputs=expected,
             fallback_before=before,fallback_after=after,adapter_sha256=variant,paired_dpo_sha256=adapter,l4_accepted=False)
+        if trace:
+            info["status"] = "trajectory_only"
         if opts.nonfla:
             info.update(position_profile=profile,grid_compat=opts.grid_compat,nonfla=True,delta=delta,cuda_extension=opts.cuda_extension,
                         image_sha=image_sha,image_shape=[height,width])

@@ -62,6 +62,8 @@ def compare(folder):
         calls = rows[2]["delta"]["public_calls"]
         check(calls.get("stable_gradient_clear", 0) >= 15, "roster not used")
         check(roster["mode"]["unchanged"] > 0, "no mode reuse")
+        check(roster["trainable"] == 1 and not roster["fallback"]
+              and roster["hits"] == calls["stable_gradient_clear"], "invalid roster")
     reuse=rows[2]['delta'].get('vision_reuse')
     if reuse is not None:
         check(reuse['calls']>0 and reuse['images_saved']==reuse['calls'] and not reuse['fallback'],
@@ -71,6 +73,13 @@ def compare(folder):
             expected=ref['inputs']['image_position_ids'][0][1]-(h//16)*(w//16)
             check(expected>0 and reuse['trimmed_patches']==expected*reuse['calls']
                   and not reuse['untrimmed'],'incorrect trim count')
+    if ref["status"] == "trajectory_only":
+        from image_pair_trace import compare_trace
+        check(all(row["status"] == "trajectory_only" for row in rows), "mixed trace")
+        return dict(trajectory_only=True, trajectory_outside=compare_trace(root),
+                    outside=errors, image_roster=roster, vision_reuse=reuse,
+                    public_calls=rows[2]["delta"].get("public_calls", {}))
+    check(all(row["status"] == "screening_completed" for row in rows), "mixed timing")
     return dict(screen_only=True,image_roster=roster,vision_reuse=reuse,ms=times,A_over_C=times[0]/times[2],B_over_C=times[1]/times[2],
                 peak_C_over_A=rows[2]['peak_allocated_bytes']/ref['peak_allocated_bytes'],
                 outside=errors,public_calls=rows[2]['delta'].get('public_calls',{}))
