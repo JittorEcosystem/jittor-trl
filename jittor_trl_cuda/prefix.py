@@ -88,7 +88,7 @@ def _paired_fields(pairs, names, torch, limit, output_only=False):
 
 
 @contextmanager
-def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None, output_only=False, prefill=None, recording=None, auxiliary_scores=False):
+def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None, output_only=False, prefill=None, recording=None, auxiliary_scores=False, groups=None):
     """Opt in for copies of one deterministic text backbone sharing frozen state.
 
     Only the final norm may differ. Supply the actual modules and a callback
@@ -257,10 +257,16 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             stats["misses"]+=1
             if recording is not None and not collecting and candidate is None:
                 return original(*args, **kw)
+            grouped = None
+            if collecting and groups is not None:
+                grouped = groups._get(core, original, norm, args, kw, stamp, before, torch)
             seen=[]
             hook=norm.register_forward_hook(lambda m,x,y:seen.append((x,y)))
             try:
-                result=original(*args,**kw)
+                if grouped is None:
+                    result=original(*args,**kw)
+                else:
+                    result=grouped[0](last_hidden_state=norm(grouped[1]))
             finally:
                 hook.remove()
             try:
@@ -470,7 +476,7 @@ def frozen_features(backbone, final_norm, *, state_token, deterministic=False,
 
 
 def reference_features(backbone, final_norm, *, recording, state_token,
-                       capacity, deterministic=False, auxiliary_scores=False):
+                       capacity, deterministic=False, auxiliary_scores=False, groups=None):
     """Reuse a reference batch once when training a live final normalization.
 
     Only for a single owner with a pure, mode-independent text prefix, no
@@ -491,4 +497,99 @@ def reference_features(backbone, final_norm, *, recording, state_token,
         raise ValueError("Expected an owned final normalization weight")
     return _shared(backbone, backbone, final_norm, final_norm, step=lambda: 0,
                    state_token=state_token, capacity=capacity, verify_pair=True,
-                   history=False, recording=recording, auxiliary_scores=auxiliary_scores)
+                   history=False, recording=recording, auxiliary_scores=auxiliary_scores, groups=groups)
+
+
+class ReferenceGroups:
+    """Coalesce adjacent independent text prefixes, leaving scoring per batch.
+
+    Use a fresh instance per owner. Inputs must be independent across rows
+    and invariant to grouping. A byte check is a guard, not proof of purity.
+    """
+    def __init__(self, size, *, independent=False):
+        if independent is not True or type(size) is not int or size < 2:
+            raise ValueError("Declare independent batches and a group size >= 2")
+        self.size = size
+        self.stats = dict(groups=0, checked=0, rejected=0, served=0, split=0, bypass=0)
+        self._active = None
+        self._verified = None
+
+    @contextmanager
+    def window(self, inputs):
+        if self._active is not None or not 0 < len(inputs) <= self.size:
+            raise ValueError("Expected one bounded nonempty reference group")
+        self._active = [tuple(inputs), 0, None]
+        try:
+            yield
+        finally:
+            self._active = None
+
+    def _get(self, core, original, norm, args, kw, stamp, before, torch):
+        if self._active is None or self.stats["rejected"]:
+            return None
+        batches, index, saved = self._active
+        self._active[1] += 1
+        ids, mask = kw.get("input_ids"), kw.get("attention_mask")
+        if (args or index >= len(batches) or len(batches) == 1 or torch.is_grad_enabled()
+                or kw.get("use_cache") is not False or ids is None or mask is None
+                or any(v is not None for k,v in kw.items()
+                       if k not in ("input_ids", "attention_mask", "use_cache"))):
+            self.stats["bypass"] += 1
+            return None
+        unit = ids.shape[0]
+        if (not unit or not ids.numel() or tuple(mask.shape) != tuple(ids.shape)
+                or not ids.is_contiguous() or not mask.is_contiguous()):
+            return None
+        key = _key(kw, torch, ids.numel())
+        if index == 0:
+            planned = []
+            for pair in batches:
+                if any(t.shape != ref.shape or t.device != ref.device or t.dtype != ref.dtype
+                       or t.requires_grad or not t.is_contiguous()
+                       for t,ref in zip(pair,(ids,mask),strict=True)):
+                    return None
+                planned.append(_key(dict(kw, input_ids=pair[0], attention_mask=pair[1]), torch, ids.numel()))
+            if planned[0] != key:
+                return None
+            from jittor_transformers_cuda import projection_microbatches
+            joined = dict(kw, input_ids=torch.cat([p[0] for p in batches], dim=0),
+                          attention_mask=torch.cat([p[1] for p in batches], dim=0))
+            def capture(inputs):
+                seen = []
+                handle = norm.register_forward_hook(lambda m,x,y: seen.append((x,y)))
+                try:
+                    result = original(**inputs)
+                finally:
+                    handle.remove()
+                if (len(seen)!=1 or len(seen[0][0])!=1 or set(result.keys())!={"last_hidden_state"}
+                        or result.last_hidden_state is not seen[0][1] or seen[0][0][0].requires_grad):
+                    return None
+                return type(result), seen[0][0][0].detach()
+            with projection_microbatches(core, unit, independent=True) as counts:
+                packed = capture(joined)
+            self.stats["split"] += counts["split"]
+            if (packed is None or tuple(packed[1].shape[:2]) != tuple(joined["input_ids"].shape)
+                    or not packed[1].is_contiguous() or stamp()!=before):
+                self.stats["rejected"] += 1
+                return None
+            cls, hidden = packed
+            shape = (id(core), before, tuple(ids.shape), len(batches), ids.dtype, mask.dtype, ids.device)
+            if self._verified != shape:
+                single = capture(kw)
+                self.stats["checked"] += 1
+                if (single is None or single[0] is not cls or stamp()!=before
+                        or single[1].shape != hidden[:unit].shape or single[1].dtype != hidden.dtype
+                        or single[1].device != hidden.device
+                        or single[1].cpu().numpy().tobytes()!=hidden[:unit].cpu().numpy().tobytes()):
+                    self.stats["rejected"] += 1
+                    return None
+                self._verified = shape
+            self.stats["groups"] += 1
+            saved = self._active[2] = (before, planned, cls, hidden, hidden._version, unit)
+        if (saved is None or before != saved[0] or key != saved[1][index]
+                or saved[3]._version != saved[4] or saved[5] != unit):
+            self.stats["bypass"] += 1
+            return None
+        self.stats["served"] += 1
+        _count("reference_group")
+        return saved[2], saved[3][index*unit:(index+1)*unit].clone()

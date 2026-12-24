@@ -1,0 +1,68 @@
+import unittest
+from jittor_trl_cuda.prefix import ReferenceGroups, reference_features
+
+
+class GroupTests(unittest.TestCase):
+    def test_requirements(self):
+        for size in (-1, 1, True, 0, 2.5):
+            with self.assertRaises(ValueError):
+                ReferenceGroups(size, independent=True)
+        with self.assertRaises(ValueError):
+            ReferenceGroups(2)
+        g = ReferenceGroups(2, independent=True)
+        with self.assertRaises(ValueError):
+            with g.window([1,2,3]):
+                pass
+        with g.window([1,2]):
+            with self.assertRaises(ValueError):
+                with g.window([3]):
+                    pass
+        self.assertIsNone(g._active)
+
+    def test_native_reference(self):
+        try:
+            import torch
+            from jittor_transformers_cuda import projection_microbatches
+        except ImportError:
+            self.skipTest("Optional native torch and transformer extension")
+        class Result(dict):
+            __getattr__ = dict.__getitem__
+        class Net(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.fc = torch.nn.Linear(3, 3, bias=False).requires_grad_(False)
+                self.norm = torch.nn.LayerNorm(3, bias=False)
+            def forward(self, input_ids, attention_mask, use_cache=False):
+                x = self.fc((input_ids * attention_mask).float().unsqueeze(2).expand(-1,-1,3))
+                if trial == "coupled" and x.shape[0] > 2:
+                    x = x + 1
+                return Result(last_hidden_state=self.norm(x))
+        for trial in ("plain", "changed", "order", "coupled"):
+            torch.manual_seed(17)
+            core = Net()
+            g = ReferenceGroups(3, independent=True)
+            pairs = [(torch.arange(6).reshape(2,3)+i, torch.ones((2,3),dtype=torch.long)) for i in range(3)]
+            def run(pair):
+                return core(input_ids=pair[0], attention_mask=pair[1], use_cache=False).last_hidden_state
+            recording = True
+            with reference_features(core,core.norm,recording=lambda:recording,state_token=lambda m:1,
+                                    capacity=3,deterministic=True,groups=g) as stats:
+                with torch.no_grad(), g.window(pairs):
+                    for i in range(3):
+                        if i==1 and trial=="changed":
+                            core.fc.weight.add_(1)
+                        pair = pairs[2] if i==1 and trial=="order" else pairs[i]
+                        y = run(pair)
+                        assert torch.equal(y,core.norm(core.fc(pair[0].float().unsqueeze(2).expand(-1,-1,3))))
+                recording = False
+                if trial=="plain":
+                    for pair in pairs:
+                        run(pair).sum().backward()
+                    assert stats["hits"] == 2 and core.norm.weight.grad is not None
+                assert g.stats["served"] == {"plain":3,"changed":1,"order":2,"coupled":0}[trial],g.stats
+                assert g.stats["rejected"] == int(trial=="coupled")
+        assert "forward" not in vars(core.fc)
+
+
+if __name__ == "__main__":
+    unittest.main()

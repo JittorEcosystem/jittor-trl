@@ -26,17 +26,33 @@ def pair_batch(rows, pad, length, torch):
     return result
 
 
-def precompute(trainer, collate, fingerprint, out, jt):
+def precompute(trainer, collate, fingerprint, out, jt, groups=None):
     """Compare reference outputs independently. Exclude setup from step timing."""
     import numpy as np
     start = time.monotonic()
     refs, masks = [], []
-    for row in trainer.train_dataset:
-        batch = collate([row])
-        masks.append(fingerprint({k: v.numpy() for k, v in batch.items()}))
-        with jt.flag_scope(auto_graph_replay=0) if jt else nullcontext():
-            a, b = trainer.compute_ref_log_probs({k: v.to("cuda") for k, v in batch.items()})
-        refs.append([a.item(), b.item()])
+    if groups is None:
+        for row in trainer.train_dataset:
+            batch = collate([row])
+            masks.append(fingerprint({k: v.numpy() for k, v in batch.items()}))
+            with jt.flag_scope(auto_graph_replay=0) if jt else nullcontext():
+                a, b = trainer.compute_ref_log_probs({k: v.to("cuda") for k, v in batch.items()})
+            refs.append([a.item(), b.item()])
+    else:
+        from itertools import islice
+        rows = iter(trainer.train_dataset)
+        size = groups.size
+        while items := list(islice(rows, size)):
+            batches = []
+            for row in items:
+                batch = collate([row])
+                masks.append(fingerprint({k: v.numpy() for k, v in batch.items()}))
+                batches.append({k: v.to("cuda") for k, v in batch.items()})
+            with groups.window([(b["input_ids"], b["attention_mask"]) for b in batches]):
+                for batch in batches:
+                    with jt.flag_scope(auto_graph_replay=0) if jt else nullcontext():
+                        a, b = trainer.compute_ref_log_probs(batch)
+                    refs.append([a.item(), b.item()])
     seconds = time.monotonic() - start
     if len(refs) != 30 or not np.isfinite(refs).all():
         raise ValueError("Expected 30 finite reference pairs")

@@ -48,7 +48,12 @@ def main():
     parser.add_argument("--public-paired", action="store_true")
     parser.add_argument("--public-kl-mode", action="store_true")
     parser.add_argument("--public-reference-features", type=int, default=0)
+    parser.add_argument("--public-reference-groups", type=int, default=0)
     opts = parser.parse_args()
+    if opts.public_reference_groups and not (
+            2 <= opts.public_reference_groups <= opts.public_reference_features
+            and opts.task in ("dpo","mpo")):
+        parser.error("Group size must fit the reference feature capacity")
     if opts.public_reference_features and not (
             opts.public_reference_features > 0 and opts.cuda_extension and opts.nonfla
             and opts.task in ("dpo", "mpo", "bco", "kto")):
@@ -396,6 +401,10 @@ def main():
             paired_scope = paired_statistics(trainer, ordered=opts.public_pair_order)
         collecting = False
         feature_scope = nullcontext()
+        groups = None
+        if opts.public_reference_groups:
+            from jittor_trl_cuda.prefix import ReferenceGroups
+            groups = ReferenceGroups(opts.public_reference_groups, independent=True)
         if opts.public_reference_features:
             from jittor_trl_cuda.prefix import reference_features
             if unpaired:
@@ -405,7 +414,7 @@ def main():
             feature_scope = reference_features(
                 model.model, text.norm, recording=lambda: collecting,
                 state_token=lambda core: (args.seed, args.bf16, args.fp16, torch.is_autocast_enabled()),
-                deterministic=True, auxiliary_scores=task == "kto", capacity=opts.public_reference_features)
+                deterministic=True, auxiliary_scores=task == "kto", capacity=opts.public_reference_features, groups=groups)
         with (paired_scope as packed, preference_scores(trainer, torch, jt, task=task) if jt and not opts.nonfla and not opts.cuda_extension and not reference_run and not unpaired and not sft else nullcontext(),
               _temporary(entries) if jt and not opts.nonfla else nullcontext(),
               projection_scope as hits,
@@ -421,11 +430,13 @@ def main():
                 torch.cuda.reset_peak_memory_stats()
                 collecting = True
                 with context as refs_mode:
-                    masks, reference_seconds = precompute(trainer, collate, fingerprint, out, jt)
+                    masks, reference_seconds = precompute(trainer, collate, fingerprint, out, jt, groups=groups)
                 sync(torch,jt)
                 collecting = False
                 if opts.public_reference_features:
                     coverage["reference_features"] = features
+                if groups is not None:
+                    coverage["reference_groups"] = groups.stats
                 reference_peak = int(torch.cuda.max_memory_allocated())
                 if opts.public_reference_mode:
                     assert refs_mode == dict(calls=30, fallback=0), refs_mode
