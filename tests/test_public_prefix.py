@@ -248,3 +248,41 @@ def test_frozen_features_keeps_scale_live(monkeypatch,change):
             m.forward(x)
             assert m.calls==3
     assert "forward" not in vars(m)
+
+
+@pytest.mark.parametrize("change", ["token","params","hook","grad","step","ids"])
+def test_isolated_score_windows(monkeypatch, change):
+    from jittor_trl_cuda.prefix import score_pair_windows
+    monkeypatch.setitem(sys.modules,"torch",Obj(Tensor=Tensor))
+    weight=Tensor(b"w")
+    model=Model(weight,2)
+    ids=Tensor(b"abc")
+    step=[0]
+    token=[17]
+    with score_pair_windows(model,model.body.norm,step=lambda:step[0],
+                            state_token=lambda core:token[0]) as (window,stats):
+        model.forward(ids)
+        assert model.calls==1 and stats["bypass"]==1
+        with window():
+            assert model.forward(ids)==model.forward(ids)
+            assert model.calls==2 and stats["hits"]==1
+            with pytest.raises(RuntimeError),window():
+                pass
+        with pytest.raises(LookupError),window():
+            model.forward(ids)
+            assert model.calls==3
+            raise LookupError
+        with window():
+            model.forward(ids)
+            assert model.calls==4
+            if change=="token":token[0]+=1
+            if change=="params":weight._version+=1
+            if change=="hook":model._forward_hooks={0:object()}
+            if change=="grad":weight.requires_grad=True
+            if change=="step":step[0]+=1
+            if change=="ids":ids.data=b"def"
+            model.forward(ids)
+            assert model.calls==5 and stats["hits"]==1
+    assert "forward" not in vars(model)
+    with pytest.raises(RuntimeError),window():
+        pass

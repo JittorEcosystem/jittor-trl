@@ -57,7 +57,7 @@ def _paired_fields(pairs, names, torch, limit):
 
 
 @contextmanager
-def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=()):
+def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None):
     """Opt in for copies of one deterministic text backbone sharing frozen state.
 
     Only the final norm may differ. Supply the actual modules and a callback
@@ -87,7 +87,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             raise ValueError("Different prefix state")
         owners.append((modules,params,buffers))
     stats=dict(hits=0,misses=0,bypass=0)
-    cache=OrderedDict()
+    cache=OrderedDict() if entries is None else entries
     verified = None
     if verify_pair:
         stats.update(pair_checks=0, pair_rejected=0)
@@ -222,6 +222,42 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 changed=True
         if changed:
             raise RuntimeError("Backbone ownership changed")
+
+
+@contextmanager
+def score_pair_windows(backbone, norm, *, step, state_token):
+    """Prepare a single frozen backbone once for repeated old/current scores.
+
+    Pair with rollout_score_mode(prefix=window). The same model must own the
+    final norm throughout. Generation always takes the original path. A new
+    window starts empty, even for two pairs in one optimizer step. No cached
+    activation survives window exit. Live state checks remain per forward.
+    """
+    cache = OrderedDict()
+    active = False
+    installed = False
+
+    @contextmanager
+    def window():
+        nonlocal active
+        if active or not installed:
+            raise RuntimeError("Expected one active scoring window")
+        active = True
+        try:
+            yield
+        finally:
+            active = False
+            cache.clear()
+
+    with _shared(backbone, backbone, norm, norm, step=step, state_token=state_token,
+                 history=False, capacity=1, owner_metadata=True, entries=cache,
+                 enabled=lambda: active and installed) as stats:
+        installed = True
+        try:
+            yield window, stats
+        finally:
+            installed = False
+            cache.clear()
 
 
 def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1,verify_pair=False,owner_metadata=False, enabled=None, position_axes=None, shared_metadata=()):

@@ -27,8 +27,12 @@ def main():
     parser.add_argument("--trajectory", action="store_true")
     parser.add_argument("--public-old-score",action="store_true")
     parser.add_argument("--public-prefix",action="store_true")
+    parser.add_argument("--public-score-windows",action="store_true")
+    parser.add_argument("--public-walk",action="store_true")
     opts = parser.parse_args()
     validate_roster_options(parser, opts)
+    if (opts.public_score_windows or opts.public_walk) and not (opts.public_old_score and opts.public_prefix):
+        parser.error("Scoring windows and fixed traversal require paired prefix scoring")
     if (opts.public_old_score or opts.public_prefix) and (not opts.cuda_extension or not opts.nonfla or opts.public_blocks):
         parser.error("Requires a non-FLA candidate without frozen block overrides")
     if opts.trajectory and not opts.nonfla:
@@ -252,7 +256,16 @@ def main():
             if opts.nonfla:
                 from nonfla_guard import original_delta
                 coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None))
-            if opts.public_prefix:
+            if opts.public_walk:
+                from jittor_trl_cuda.training import stable_module_walks
+                coverage["module_walk"] = stack.enter_context(
+                    stable_module_walks((model, model.model), fixed_topology=True))
+            if opts.public_score_windows:
+                from jittor_trl_cuda.prefix import score_pair_windows
+                score_prefix, coverage["shared_prefix"] = stack.enter_context(
+                    score_pair_windows(model.model, text.norm, step=lambda:steps[0],
+                        state_token=lambda core:(args.seed,args.fp16,args.bf16,core.training)))
+            elif opts.public_prefix:
                 from contextlib import contextmanager
                 from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
                 @contextmanager
