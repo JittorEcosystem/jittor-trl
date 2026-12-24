@@ -144,4 +144,4 @@ jittor_trl_cuda.prefix.frozen_features 仅在调用方显式声明确定性且�
 
 在模块树及其遍历方法固定的单设备训练中，stable_trainer 可选 fixed_children=True。只缓存标准 children 和 dfs 实现的直接子模块顺序，仍执行原有 train 方法。动态模块树须保持关闭。
 
-在标准 Jittor 模块树和方法固定、训练标志无自定义写入副作用时，可对 stable_trainer 显式设置 stable_mode=True。仅处理完全使用标准实现的子树，保留外层自定义调用。每次读取子树中所有模块的实际训练标志，仅在已满足目标状态时跳过重复设置。自定义 train 或实际模式变更仍走原实现。
+在标准 Jittor 模块树和方法固定、训练标志无自定义写入副作用时，可对 stable_trainer 显式设置 stable_mode=True。仅处理完全使用标准实现的子树，保留外层自定义调用和容器遍历方法。每次读取子树中所有模块的实际训练标志，仅在已满足目标状态时跳过重复设置。自定义 train 或实际模式变更仍走原实现。

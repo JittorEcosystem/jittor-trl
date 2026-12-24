@@ -147,4 +147,4 @@ Use stable_trainer(trainer, fixed_topology=True, fixed_trainability=True) to cle
 
 For a fixed single-device module tree with immutable traversal methods, stable_trainer accepts fixed_children=True. It caches direct child order for standard children and dfs methods and keeps all train calls. Leave it disabled for dynamic trees.
 
-For fixed Jittor trees with immutable methods and no custom training flag side effects, opt into stable_mode=True on stable_trainer. Only wholly standard subtrees are eligible, preserving outer custom calls. Live flags within each subtree must already match the requested mode to skip repeated assignments. Custom train methods and actual transitions retain the original behavior.
+For fixed Jittor trees with immutable methods and no custom training flag side effects, opt into stable_mode=True on stable_trainer. Only wholly standard subtrees are eligible, preserving outer custom calls and container traversal methods. Live flags within each subtree must already match the requested mode to skip repeated assignments. Custom train methods and actual transitions retain the original behavior.

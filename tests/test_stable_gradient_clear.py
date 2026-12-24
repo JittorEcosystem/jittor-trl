@@ -282,6 +282,17 @@ def test_stable_mode_flags_and_custom_calls():
         assert stats["roots"]==1 and stats["nodes"]==3
         assert "train" not in vars(outer)
     assert "train" not in vars(branch)
+    class Container(Custom):
+        def dfs(self):pass
+        def modules(self):return (self,branch,*branch.kids)
+    container=Container(branch)
+    with _stable_mode(container,Node,Node.train) as stats:
+        container.train(False)
+        container.train(False)
+        assert stats["nodes"]==3 and stats["roots"]==1
+        assert stats["transitions"]==stats["unchanged"]==1
+        assert "train" not in vars(container) and calls.count("custom")==6
+    assert "train" not in vars(branch)
     with pytest.raises(RuntimeError):
         with _stable_mode(root,Node,Node.train):
             root.train=lambda:None

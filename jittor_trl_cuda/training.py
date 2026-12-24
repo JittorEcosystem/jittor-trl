@@ -299,7 +299,11 @@ def _stable_mode(model, base, standard_train):
         return train
 
     if base.train is standard_train:
-        collect(model)
+        # A container can own a custom traversal while its registered
+        # descendants use entirely standard training methods. Do not
+        # override that container or depend on its direct child reader.
+        for module in model.modules():
+            collect(module)
     descendants = set()
     for key,part in memo.items():
         if part:
