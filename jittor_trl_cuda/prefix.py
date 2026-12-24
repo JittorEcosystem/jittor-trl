@@ -88,7 +88,7 @@ def _paired_fields(pairs, names, torch, limit, output_only=False):
 
 
 @contextmanager
-def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None, output_only=False, prefill=None, recording=None):
+def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None, output_only=False, prefill=None, recording=None, auxiliary_scores=False):
     """Opt in for copies of one deterministic text backbone sharing frozen state.
 
     Only the final norm may differ. Supply the actual modules and a callback
@@ -123,6 +123,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
     if prefill is not None:
         stats.update(prefill_hits=0, prefill_checks=0, prefill_rejected=0, decode_skipped=0, decode_hits=0)
     verified = None
+    checked_modes = set()
     was_collecting = False
     if recording is not None:
         stats.update(stored=0, consumed=0, evicted=0)
@@ -176,9 +177,17 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                     cache.clear()
                     verified = None
                 was_collecting = collecting is True
-                if (type(collecting) is not bool or collecting == torch.is_grad_enabled()
+                grad_mode = torch.is_grad_enabled()
+                cache_off = kw.get("use_cache") is False
+                if kw.get("use_cache") is None:
+                    config = getattr(core, "config", None)
+                    text_config = getattr(config, "get_text_config", lambda: None)()
+                    cache_off = (getattr(config, "use_cache", None) is False and
+                                 getattr(text_config, "use_cache", None) is False)
+                if (type(collecting) is not bool or (collecting and grad_mode)
+                        or (not collecting and not grad_mode and not auxiliary_scores)
                         or not collecting and not core.training
-                        or kw.get("use_cache") is not False):
+                        or not cache_off):
                     verified = None
                     return bypass()
             if window is None and enabled is not None and enabled() is not True:
@@ -221,7 +230,10 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             if window is not None or verify_pair:
                 credential = prompt_verified if window is not None else verified
                 token = before[1:-1] + (signature,) if output_only else before[1:]
-                if valid and credential != token:
+                if recording is not None and credential != token:
+                    checked_modes.clear()
+                if valid and (credential != token or
+                              (recording is not None and grad_mode not in checked_modes)):
                     if recording is not None or origin is not core:
                         candidate = (hidden, version, cls)
                     valid = False
@@ -299,6 +311,8 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                             prompt_verified = token
                         else:
                             verified = token
+                            if recording is not None:
+                                checked_modes.add(grad_mode)
                     if recording is not None:
                         if not collecting:
                             return result
@@ -456,7 +470,7 @@ def frozen_features(backbone, final_norm, *, state_token, deterministic=False,
 
 
 def reference_features(backbone, final_norm, *, recording, state_token,
-                       capacity, deterministic=False):
+                       capacity, deterministic=False, auxiliary_scores=False):
     """Reuse a reference batch once when training a live final normalization.
 
     Only for a single owner with a pure, mode-independent text prefix, no
@@ -465,13 +479,16 @@ def reference_features(backbone, final_norm, *, recording, state_token,
     Training uses the exact input, layout and prefix version. The first match
     is recomputed and checked byte for byte before allowing later matches.
     state_token(core) covers external precision, configuration and adapters.
+    auxiliary_scores permits no-grad scoring during training. The first
+    matching batch is checked independently in each gradient mode. Omitted
+    use_cache requires both model and text configuration to disable caching.
     Limit capacity in batches according to the available activation memory.
     """
-    if (deterministic is not True or not callable(recording) or not callable(state_token)
+    if (type(auxiliary_scores) is not bool or deterministic is not True or not callable(recording) or not callable(state_token)
             or type(capacity) is not int or capacity < 1):
         raise ValueError("Declare a deterministic prefix, phase reader and positive capacity")
     if not any(p is final_norm.weight for p in backbone.parameters()):
         raise ValueError("Expected an owned final normalization weight")
     return _shared(backbone, backbone, final_norm, final_norm, step=lambda: 0,
                    state_token=state_token, capacity=capacity, verify_pair=True,
-                   history=False, recording=recording)
+                   history=False, recording=recording, auxiliary_scores=auxiliary_scores)

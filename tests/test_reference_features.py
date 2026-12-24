@@ -74,3 +74,34 @@ def test_reference_capacity(capacity):
     with pytest.raises(ValueError):
         reference_features(None, None, recording=lambda: True, state_token=lambda m: 1,
                            capacity=capacity, deterministic=True)
+
+
+@pytest.mark.parametrize("scenario", ["both", "disabled", "text_cache", "model_cache", "unknown", "mismatch"])
+def test_auxiliary_scores(monkeypatch, scenario):
+    active = [False]
+    collecting = [True]
+    monkeypatch.setitem(sys.modules, "torch", NS(Tensor=Tensor, is_grad_enabled=lambda: active[0]))
+
+    class Backbone(Model):
+        def forward(self, input_ids, **kw):
+            if scenario == "mismatch" and active[0]:
+                input_ids = Tensor(b"xyz")
+            return super().forward(input_ids, **kw)
+
+    core = Backbone(Tensor(b"w"), 2)
+    core.training = True
+    core.body.norm.weight.requires_grad = True
+    if scenario != "unknown":
+        core.config = NS(use_cache=scenario == "model_cache",
+                         get_text_config=lambda: NS(use_cache=scenario == "text_cache"))
+    with reference_features(core, core.body.norm, recording=lambda: collecting[0],
+                            state_token=lambda m: 1, deterministic=True, capacity=4,
+                            auxiliary_scores=scenario != "disabled") as stats:
+        for data in (b"abc", b"def", b"ghi", b"jkl"):
+            core.forward(Tensor(data))
+        collecting[0] = False
+        for active[0], data in [(False, b"abc"), (True, b"def"), (False, b"ghi"), (True, b"jkl")]:
+            core.forward(Tensor(data))
+        assert stats["hits"] == (2 if scenario == "both" else 0)
+        assert stats["pair_checks"] == (2 if scenario in ("both", "mismatch") else 0)
+        assert stats["pair_rejected"] == int(scenario == "mismatch")

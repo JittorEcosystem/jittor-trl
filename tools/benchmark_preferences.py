@@ -51,8 +51,8 @@ def main():
     opts = parser.parse_args()
     if opts.public_reference_features and not (
             opts.public_reference_features > 0 and opts.cuda_extension and opts.nonfla
-            and opts.task in ("dpo", "mpo")):
-        parser.error("Reference features require isolated precomputed DPO/MPO")
+            and opts.task in ("dpo", "mpo", "bco", "kto")):
+        parser.error("Reference features require isolated precomputed reference scores")
     validate_roster_options(parser, opts)
     if opts.public_gates and (not opts.cuda_extension or not opts.nonfla):
         parser.error("Gated product requires isolated CUDA execution")
@@ -398,11 +398,14 @@ def main():
         feature_scope = nullcontext()
         if opts.public_reference_features:
             from jittor_trl_cuda.prefix import reference_features
-            assert trainer.ref_model.model is model.model
+            if unpaired:
+                assert trainer.ref_model is None and trainer.model is model and trainer.precompute_ref_log_probs
+            else:
+                assert trainer.ref_model.model is model.model
             feature_scope = reference_features(
                 model.model, text.norm, recording=lambda: collecting,
                 state_token=lambda core: (args.seed, args.bf16, args.fp16, torch.is_autocast_enabled()),
-                deterministic=True, capacity=opts.public_reference_features)
+                deterministic=True, auxiliary_scores=task == "kto", capacity=opts.public_reference_features)
         with (paired_scope as packed, preference_scores(trainer, torch, jt, task=task) if jt and not opts.nonfla and not opts.cuda_extension and not reference_run and not unpaired and not sft else nullcontext(),
               _temporary(entries) if jt and not opts.nonfla else nullcontext(),
               projection_scope as hits,
@@ -439,8 +442,12 @@ def main():
                     from jittor_trl_cuda.paired import unpaired_reference_mode
                     context = unpaired_reference_mode(trainer, grad_independent=True, observers=(capture, observer))
                 start = time.monotonic()
+                collecting = True
                 with context as refs_mode:
                     trainer.get_train_dataloader()
+                collecting = False
+                if opts.public_reference_features:
+                    coverage["reference_features"] = features
                 reference_seconds = time.monotonic() - start
                 if opts.public_reference_mode:
                     assert refs_mode == dict(calls=15*(2 if task=="kto" else 1), fallback=0), refs_mode
