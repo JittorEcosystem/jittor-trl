@@ -33,8 +33,10 @@ def main():
     validate_roster_options(parser, opts)
     if (opts.public_score_windows or opts.public_walk) and not (opts.public_old_score and opts.public_prefix):
         parser.error("Scoring windows and fixed traversal require paired prefix scoring")
-    if (opts.public_old_score or opts.public_prefix) and (not opts.cuda_extension or not opts.nonfla or opts.public_blocks):
-        parser.error("Requires a non-FLA candidate without frozen block overrides")
+    if (opts.public_old_score or opts.public_prefix) and (not opts.cuda_extension or not opts.nonfla):
+        parser.error("Requires a non-FLA candidate")
+    if (opts.public_old_score or opts.public_prefix) and opts.public_blocks and not opts.public_score_windows:
+        parser.error("With frozen blocks, limit prefix reuse to the old/current scoring window")
     if opts.trajectory and not opts.nonfla:
         parser.error("Full trajectories require isolated arms")
     observed = 15 if opts.trajectory else 3
