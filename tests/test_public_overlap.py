@@ -161,3 +161,30 @@ def test_nested_request_defaults_do_not_leak_across_warmup():
     assert [v["responses_create_params"]["input"] for _,v in records] == [[0],[1]]*3
     assert all(v["responses_create_params"]["temperature"] == 0.1 for _,v in records)
     assert all(elapsed >= 0 and wait >= 0 for _,elapsed,wait in scope.times)
+
+
+@pytest.mark.parametrize("before,after", [
+    (1, True), (False, 0), (1, 1.0), (0.0, -0.0),
+    ({1: "x"}, {True: "x"}), ({"a": 1, "b": 2}, {"b": 2, "a": 1}),
+])
+def test_prefetch_rejects_changed_wire_values(before, after):
+    scope, _, ns, records, _, original = setup(warmup=0, steps=2, period=1)
+    with pytest.raises(ValueError, match="Request changed"):
+        with scope:
+            records.append(asyncio.run(ns["request"]([{"tool": before}])))
+            scope.after_record(0)
+            asyncio.run(ns["request"]([{"tool": after}]))
+    assert len(records) == len(scope.times) == 1
+    assert ns["request"] is original
+
+
+def test_prefetch_rejects_state_token_type_change():
+    scope, state, ns, records, _, original = setup(warmup=0, steps=2, period=1)
+    with pytest.raises(RuntimeError, match="Rollout state changed"):
+        with scope:
+            records.append(asyncio.run(ns["request"]("same")))
+            scope.after_record(0)
+            state[0] = True
+            asyncio.run(ns["request"]("same"))
+    assert len(records) == len(scope.times) == 1
+    assert ns["request"] is original

@@ -10,9 +10,30 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from time import perf_counter
 from threading import Lock
+from math import copysign
 
 
 from . import _count
+
+
+def _same_request(left, right):
+    """Compare nested request fields without Python numeric type coercion."""
+    if type(left) is not type(right):
+        return False
+    if type(left) in (list, tuple):
+        return len(left) == len(right) and all(
+            _same_request(a, b) for a, b in zip(left, right)
+        )
+    if type(left) is dict:
+        # Preserve key order too. A serialized tool definition can be part
+        # of the prompt, so even equal mappings need not produce equal text.
+        return len(left) == len(right) and all(
+            _same_request(k, other) and _same_request(left[k], right[other])
+            for k, other in zip(left, right)
+        )
+    if type(left) is float and left == right == 0:
+        return copysign(1, left) == copysign(1, right)
+    return left == right
 
 
 class FixedRolloutOverlap:
@@ -66,7 +87,7 @@ class FixedRolloutOverlap:
             self._busy.release()
 
     async def _consume_one(self, *args, **kwargs):
-        if self._token() != self._initial:
+        if not _same_request(self._token(), self._initial):
             raise RuntimeError("Rollout state changed")
         index = len(self._records)
         if index != len(self.times) or index >= self.steps:
@@ -74,7 +95,7 @@ class FixedRolloutOverlap:
         slot = index % len(self._specs)
         if self._specs[slot] is None:
             self._specs[slot] = deepcopy((args, kwargs))
-        if self._specs[slot] != (args, kwargs):
+        if not _same_request(self._specs[slot], (args, kwargs)):
             raise ValueError("Request changed during a fixed rollout")
         start = perf_counter()
         if index <= self.warmup:
@@ -89,9 +110,9 @@ class FixedRolloutOverlap:
             result, elapsed = await asyncio.wrap_future(self._pending)
         # Revalidate synchronous warmup responses as well as prefetched ones.
         self._check_owner()
-        if self._token() != self._initial:
+        if not _same_request(self._token(), self._initial):
             raise RuntimeError("Rollout state changed")
-        if len(self._records) != index or self._specs[slot] != (args, kwargs):
+        if len(self._records) != index or not _same_request(self._specs[slot], (args, kwargs)):
             raise RuntimeError("Rollout input or record changed while waiting")
         if index > self.warmup:
             _count("rollout_prefetched")
@@ -114,7 +135,7 @@ class FixedRolloutOverlap:
                 or len(self._records) != step + 1 or len(self.times) != step + 1):
             raise RuntimeError("Unexpected rollout step")
         if self.warmup <= step < self.steps - 1:
-            if self._token() != self._initial:
+            if not _same_request(self._token(), self._initial):
                 raise RuntimeError("Rollout state changed")
             self._pending = self._pool.submit(self._fetch, step + 1)
 
