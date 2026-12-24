@@ -57,7 +57,61 @@ _EMPTY_FIELDS = frozenset(("past_key_values", "inputs_embeds", "pixel_values",
                            "pixel_attention_mask", "image_hidden_states"))
 
 
-def _wrapper(core, torch, step, state_token, counts, *, cache_free=False):
+def _row_order(old, new, shape):
+    """Match whole input rows, including masks and positions, without re-sorting training data."""
+    from collections import defaultdict, deque
+    batch, length = shape
+    if batch < 2 or length <= 0 or old[0] is not dict or new[0] is not dict:
+        return None
+    left, right = old[1], new[1]
+    if len(left) != len(right):
+        return None
+    fields = []
+    for (name, a), (other, b) in zip(left, right):
+        if name != other:
+            return None
+        if name not in ("input_ids", "attention_mask", "position_ids"):
+            if a != b:
+                return None
+            continue
+        if (len(a) != 4 or len(b) != 4 or a[:3] != b[:3] or a[2] != tuple(shape)
+                or len(a[3]) != len(b[3]) or len(a[3]) % batch):
+            return None
+        fields.append((a[3], b[3], len(a[3]) // batch))
+    if not fields:
+        return None
+
+    def row(side, i):
+        return tuple(field[side][i*width:(i+1)*width] for field in fields for width in (field[2],))
+
+    positions = defaultdict(deque)
+    for i in range(batch):
+        positions[row(0, i)].append(i)
+    order = []
+    for i in range(batch):
+        choices = positions.get(row(1, i))
+        if not choices:
+            return None
+        order.append(choices.popleft())
+    return order
+
+
+def _take_rows(out, order, torch):
+    if set(out.keys()) != {"hidden_states", "last_hidden_state"} or type(out.hidden_states) is not tuple:
+        return None
+    last = out.last_hidden_state
+    tensors = (*out.hidden_states, last)
+    if any(not isinstance(t, torch.Tensor) or t.ndim != 3 or t.shape[0] != len(order)
+           or t.requires_grad or t.device != last.device for t in tensors):
+        return None
+    index = torch.tensor(order, dtype=torch.long, device=last.device)
+    rows = {id(t): t for t in tensors}
+    selected = {k: torch.index_select(t, 0, index) for k,t in rows.items()}
+    return type(out)(last_hidden_state=selected[id(last)],
+                     hidden_states=tuple(selected[id(t)] for t in out.hidden_states))
+
+
+def _wrapper(core, torch, step, state_token, counts, *, cache_free=False, independent_rows=False):
     original=core.forward
     # Hold original objects so replacing a parameter cannot reuse an old id.
     owners=tuple(core.modules())
@@ -111,6 +165,16 @@ def _wrapper(core, torch, step, state_token, counts, *, cache_free=False):
                 counts["hits"]+=1
                 _count("critic_reuse")
                 return result
+            if (independent_rows and previous is not None and stamp is not None
+                    and previous[0] == stamp and _versions(result) == versions):
+                order = _row_order(previous[1], key[1], ids.shape)
+                if order is not None:
+                    reordered = _take_rows(result, order, torch)
+                    if reordered is not None:
+                        counts["hits"] += 1
+                        counts["reordered"] += 1
+                        _count("critic_reuse")
+                        return reordered
         except (ValueError,RuntimeError,TypeError,AttributeError):
             stamp=None
         previous=result=versions=None
@@ -131,7 +195,7 @@ def _wrapper(core, torch, step, state_token, counts, *, cache_free=False):
 
 
 @contextmanager
-def critic_cache(reference, critic, *, step, state_token, cache_free=False):
+def critic_cache(reference, critic, *, step, state_token, cache_free=False, independent_rows=False):
     """Share one frozen backbone within a step. Heads always execute.
 
     The two arguments must be the same backbone. Only use for deterministic
@@ -139,6 +203,8 @@ def critic_cache(reference, critic, *, step, state_token, cache_free=False):
     state (including randomness and precision) that can influence the result.
     cache_free is for full-sequence text scoring only. The caller must not
     consume KV outputs. The shared backbone must declare use_cache=False.
+    Set independent_rows only for deterministic backbones whose outputs
+    permute with input rows and that have no cross-example operations.
     Explicit cache requests and unsupported inputs keep the original path.
     """
     import torch
@@ -147,6 +213,10 @@ def critic_cache(reference, critic, *, step, state_token, cache_free=False):
     if not callable(step) or not callable(state_token):
         raise TypeError("Expected step and external state readers")
     counts=dict(hits=0,misses=0,bypass=0)
+    if type(independent_rows) is not bool or (independent_rows and not cache_free):
+        raise ValueError("Independent scoring requires cache-free inputs")
+    if independent_rows:
+        counts["reordered"] = 0
     if type(cache_free) is not bool:
         raise ValueError("Expected a boolean cache_free option")
     if cache_free:
@@ -156,7 +226,7 @@ def critic_cache(reference, critic, *, step, state_token, cache_free=False):
                 or getattr(getattr(reference, "config", None), "use_cache", None) is not False):
             raise ValueError("Expected a cache-disabled scoring backbone with use_cache support")
         counts["explicit_no_cache"] = 0
-    run=_wrapper(reference,torch,step,state_token,counts,cache_free=cache_free)
+    run=_wrapper(reference,torch,step,state_token,counts,cache_free=cache_free,independent_rows=independent_rows)
     reference.forward=run
     try:
         yield counts

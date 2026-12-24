@@ -105,3 +105,30 @@ def test_cache_free_rejects_unsupported(monkeypatch):
         with pytest.raises(ValueError):
             with critic_cache(core, core, step=lambda:0, state_token=lambda:1, cache_free=True):
                 pass
+
+
+@pytest.mark.parametrize("field", ["same","mask","ids","position","dtype","multiplicity","constant"])
+def test_row_identity(field):
+    from jittor_trl_cuda.critic import _row_order
+    def inputs(ids, mask, pos, dtype="int", flag=True):
+        return dict, (("input_ids",("cpu",dtype,(3,2),ids)),
+                      ("attention_mask",("cpu","int",(3,2),mask)),
+                      ("position_ids",("cpu","int",(3,2),pos)),
+                      ("output_hidden_states",(bool,flag)))
+    base=inputs(b"ababcd", b"110111", b"010001")
+    opts=dict(ids=b"cdabab", mask=b"110111", pos=b"010001")
+    if field=="mask": opts["mask"]=b"111111"
+    if field=="ids": opts["ids"]=b"caabab"
+    if field=="position": opts["pos"]=b"000001"
+    if field=="dtype": opts["dtype"]="other"
+    if field=="multiplicity": opts.update(ids=b"cdcdab",mask=b"111111",pos=b"010101")
+    if field=="constant": opts["flag"]=False
+    assert _row_order(base,inputs(**opts),(3,2))==([2,1,0] if field=="same" else None)
+
+
+def test_reorder_requires_cache_free(monkeypatch):
+    monkeypatch.setitem(sys.modules,"torch",NS(Tensor=Tensor))
+    core=Core()
+    with pytest.raises(ValueError):
+        with critic_cache(core,core,step=lambda:0,state_token=lambda:1,independent_rows=True):
+            pass
