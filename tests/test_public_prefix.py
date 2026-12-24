@@ -303,3 +303,32 @@ def test_prefix_distinguishes_mask_strides(monkeypatch):
         assert (a.calls, b.calls, stats["hits"]) == (1, 1, 0)
         a.forward(x, attention_mask=b_mask)
         assert (a.calls, stats["hits"]) == (1, 1)
+
+
+def test_score_window_snapshots_plain_state_after_generation(monkeypatch):
+    from jittor_trl_cuda.prefix import score_pair_windows
+    monkeypatch.setitem(sys.modules,"torch",Obj(Tensor=Tensor))
+    model = Model(Tensor(b"w"),2)
+    norm = model.body.norm
+    fields = []
+    model._var_roles = lambda: [("weight", model.weight, "parameter"), *fields]
+    norm._var_roles = lambda: [("weight", norm.weight, "parameter")]
+    ids = Tensor(b"abc")
+    with score_pair_windows(model,norm,step=lambda:0,state_token=lambda m:0) as (window,stats):
+        fields.append(("metadata",Tensor(b"first"),"plain"))
+        with window():
+            model.forward(ids)
+            model.forward(ids)
+            assert stats["hits"] == 1
+            fields[0] = ("metadata",Tensor(b"next"),"plain")
+            model.forward(ids)
+            assert stats["bypass"] == 1
+        with window():
+            model.forward(ids)
+            model.forward(ids)
+            assert stats["hits"] == 2
+        model.weight = Tensor(b"other")
+        with window():
+            model.forward(ids)
+            model.forward(ids)
+        assert stats["hits"] == 2 and stats["bypass"] == 3

@@ -88,7 +88,7 @@ def _paired_fields(pairs, names, torch, limit, output_only=False):
 
 
 @contextmanager
-def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None, output_only=False, prefill=None, recording=None, auxiliary_scores=False, groups=None):
+def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None, output_only=False, prefill=None, score_epoch=None, recording=None, auxiliary_scores=False, groups=None):
     """Opt in for copies of one deterministic text backbone sharing frozen state.
 
     Only the final norm may differ. Supply the actual modules and a callback
@@ -136,7 +136,17 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
 
         check=unchanged(core,modules,params,buffers,norm, dynamic_fields=shared_metadata)
 
+        checked_epoch = None
+
         def stamp():
+            nonlocal check, checked_epoch
+            if score_epoch is not None and checked_epoch != score_epoch():
+                # Generation may attach plain output state between windows.
+                # Keep the original modules, parameters and buffers pinned.
+                # No earlier activation may be reused after a fresh snapshot.
+                score_cache.clear()
+                check = unchanged(core, modules, params, buffers, norm)
+                checked_epoch = score_epoch()
             if not check():
                 return None
             _count("prefix_single_pass" if check.single_pass else "prefix_public_views")
@@ -364,12 +374,14 @@ def score_pair_windows(backbone, norm, *, step, state_token):
     cache = OrderedDict()
     active = False
     installed = False
+    epoch = 0
 
     @contextmanager
     def window():
-        nonlocal active
+        nonlocal active, epoch
         if active or not installed:
             raise RuntimeError("Expected one active scoring window")
+        epoch += 1
         active = True
         try:
             yield
@@ -379,7 +391,7 @@ def score_pair_windows(backbone, norm, *, step, state_token):
 
     with _shared(backbone, backbone, norm, norm, step=step, state_token=state_token,
                  history=False, capacity=1, owner_metadata=True, entries=cache,
-                 enabled=lambda: active and installed) as stats:
+                 enabled=lambda: active and installed, score_epoch=lambda: epoch) as stats:
         installed = True
         try:
             yield window, stats
