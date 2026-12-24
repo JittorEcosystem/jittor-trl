@@ -1,11 +1,35 @@
 """Step-local sharing of deterministic hidden states, never output scores."""
 from contextlib import contextmanager
+from contextvars import ContextVar
 from collections import OrderedDict
 from functools import wraps
 
 from . import _count
 from .critic import _key
 from ._state import unchanged
+
+
+class PairedPrefill:
+    """One shared prompt per generation pair, never decode or scoring entries.
+
+    Only for deterministic, cache-free evaluation with equivalent frozen
+    backbones. The first matching pair must produce byte-identical features.
+    Use a separate instance per trainer and prefix scope.
+    """
+    def __init__(self):
+        self._window = ContextVar("paired_prefill", default=None)
+
+    @contextmanager
+    def generation(self):
+        if self._window.get() is not None:
+            raise RuntimeError("Nested paired generation")
+        entries = OrderedDict()
+        token = self._window.set((set(), entries))
+        try:
+            yield
+        finally:
+            entries.clear()
+            self._window.reset(token)
 
 
 def _same_objects(a,b):
@@ -61,7 +85,7 @@ def _paired_fields(pairs, names, torch, limit, output_only=False):
 
 
 @contextmanager
-def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None, output_only=False):
+def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token, history, capacity, verify_pair=False, owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), entries=None, output_only=False, prefill=None):
     """Opt in for copies of one deterministic text backbone sharing frozen state.
 
     Only the final norm may differ. Supply the actual modules and a callback
@@ -91,7 +115,10 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             raise ValueError("Different prefix state")
         owners.append((modules,params,buffers))
     stats=dict(hits=0,misses=0,bypass=0)
-    cache=OrderedDict() if entries is None else entries
+    score_cache=OrderedDict() if entries is None else entries
+    prompt_verified = None
+    if prefill is not None:
+        stats.update(prefill_hits=0, prefill_checks=0, prefill_rejected=0, decode_skipped=0)
     verified = None
     if verify_pair:
         stats.update(pair_checks=0, pair_rejected=0)
@@ -111,7 +138,20 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
 
         @wraps(original)
         def run(*args,**kw):
-            nonlocal verified
+            nonlocal verified, prompt_verified
+            window = prefill._window.get() if prefill is not None else None
+            cache = score_cache
+            if window is not None:
+                seen_owners, cache = window
+                if id(core) in seen_owners:
+                    stats["decode_skipped"] += 1
+                    return original(*args, **kw)
+                seen_owners.add(id(core))
+                if (torch.is_grad_enabled() or stats["prefill_rejected"]
+                        or kw.get("use_cache") is not False):
+                    cache.clear()
+                    stats["bypass"] += 1
+                    return original(*args, **kw)
             if verify_pair and stats["pair_rejected"]:
                 stats["bypass"] += 1
                 return original(*args, **kw)
@@ -122,7 +162,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 stats["bypass"]+=1
                 cache.clear()
                 return original(*args,**kw)
-            if enabled is not None and enabled() is not True:
+            if window is None and enabled is not None and enabled() is not True:
                 return bypass()
             ids=kw.get("input_ids",args[0] if args else None)
             if (ids is None or ids.ndim!=2 or kw.get("use_cache") or kw.get("past_key_values") is not None
@@ -159,13 +199,16 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             # Cross-owner reuse requires an independent forward under the same
             # state. The input is part of the cache key, not the attestation.
             candidate = None
-            if verify_pair:
+            if window is not None or verify_pair:
+                credential = prompt_verified if window is not None else verified
                 token = before[1:-1] + (signature,) if output_only else before[1:]
-                if valid and verified != token:
+                if valid and credential != token:
                     if origin is not core:
                         candidate = (hidden, version, cls)
                     valid = False
             if valid:
+                if window is not None:
+                    stats["prefill_hits"] += 1
                 stats["hits"]+=1
                 cache.move_to_end(key)
                 _count("rollout_history" if history else "shared_prefix")
@@ -208,15 +251,18 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                     hidden=seen[0][0][0].detach()
                     if candidate is not None:
                         previous, old_version, old_cls = candidate
-                        stats["pair_checks"] += 1
+                        stats["prefill_checks" if window is not None else "pair_checks"] += 1
                         if (type(result) is not old_cls or previous._version != old_version
                                 or hidden.dtype != previous.dtype or hidden.shape != previous.shape
                                 or hidden.device != previous.device
                                 or hidden.cpu().numpy().tobytes() != previous.cpu().numpy().tobytes()):
-                            stats["pair_rejected"] += 1
+                            stats["prefill_rejected" if window is not None else "pair_rejected"] += 1
                             cache.clear()
                             return result
-                        verified = token
+                        if window is not None:
+                            prompt_verified = token
+                        else:
+                            verified = token
                     if len(cache)>=capacity:
                         cache.popitem(last=False)
                     cache[key]=(hidden,hidden._version,type(result),core,metadata)
@@ -233,7 +279,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             installed.append((core,fn))
         yield stats
     finally:
-        cache.clear()
+        score_cache.clear()
         changed=False
         for core,fn in reversed(installed):
             if vars(core).get("forward") is fn:
@@ -280,7 +326,7 @@ def score_pair_windows(backbone, norm, *, step, state_token):
             cache.clear()
 
 
-def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1,verify_pair=False,owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), output_only=False):
+def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1,verify_pair=False,owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), output_only=False, prefill=None):
     """Share frozen deterministic computation within one step, up to the final norm.
 
     Both owners must have equivalent mode-independent prefixes. Caller supplies
@@ -293,10 +339,16 @@ def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token
     backbone. Only use in a side-effect-free scope, outside generation updates.
     Both owners must return their own named fields unchanged on every call.
     Pair verification is mandatory for this mode.
+    prefill optionally checks the first no-grad call of each owner in a
+    PairedPrefill window. Both must explicitly request use_cache=False.
+    Subsequent decoding never looks up or replaces the prompt entry.
     output_only permits owner-specific integer values or explicit None (omitted
     from the returned mapping). Only use for fields proven irrelevant to the
     hidden state in a gated scoring scope. Changes in values require rechecking.
     """
+    if prefill is not None and (type(prefill) is not PairedPrefill or policy is reference
+                                or shared_metadata or owner_metadata or not callable(enabled)):
+        raise ValueError("Paired prefill requires separate owners, scoring gate and plain outputs")
     if type(output_only) is not bool or (output_only and (not shared_metadata or not callable(enabled))):
         raise ValueError("Output-only metadata requires named fields and a scoring gate")
     if position_axes is not None and (type(position_axes) is not int or position_axes <= 0):
@@ -318,7 +370,7 @@ def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token
     return _shared(policy,reference,policy_norm,reference_norm,step=step,
                    state_token=state_token,history=False,capacity=capacity,verify_pair=verify_pair,
                    owner_metadata=owner_metadata, enabled=enabled,
-                   position_axes=position_axes, shared_metadata=shared_metadata, output_only=output_only)
+                   position_axes=position_axes, shared_metadata=shared_metadata, output_only=output_only, prefill=prefill)
 
 
 def rollout_history(backbone,final_norm,*,state_token,capacity=16):

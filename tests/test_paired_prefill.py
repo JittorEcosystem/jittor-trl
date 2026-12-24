@@ -1,0 +1,50 @@
+import sys
+from types import SimpleNamespace
+import pytest
+from test_public_prefix import Model, Tensor
+from jittor_trl_cuda.prefix import shared_prefix, PairedPrefill
+
+
+@pytest.mark.parametrize("case", ["same", "different", "version", "state", "cache", "implicit", "grad", "mismatch"])
+def test_first_prompt_only(monkeypatch, case):
+    torch = SimpleNamespace(Tensor=Tensor, is_grad_enabled=lambda: case == "grad")
+    monkeypatch.setitem(sys.modules, "torch", torch)
+
+    class Core(Model):
+        def forward(self, input_ids, **kw):
+            if case == "mismatch" and self is b:
+                input_ids = Tensor(b"bad")
+            return super().forward(input_ids, **kw)
+
+    window, weight = PairedPrefill(), Tensor(b"w")
+    a, b = Core(weight, 2), Core(weight, 3)
+    state = [0]
+    x, y = Tensor(b"abc"), Tensor(b"def")
+    with shared_prefix(a,b,a.body.norm,b.body.norm,step=lambda:i, state_token=lambda m:state[0],
+                       prefill=window, enabled=lambda:False) as stats:
+        for i in range(3):
+            if i == 1 and case == "version":
+                weight._version += 1
+            if i == 1 and case == "state":
+                state[0] += 1
+            with window.generation():
+                a.forward(x, **({} if case=="implicit" else {"use_cache":case=="cache"}))
+                a.forward(y)
+                z = b.forward(y if case=="different" else x, **({} if case=="implicit" else {"use_cache":case=="cache"}))
+                assert z.last_hidden_state == (b"bad" if case=="mismatch" else b"def" if case=="different" else b"abc")*3
+                b.forward(x)
+            assert window._window.get() is None
+        assert stats["prefill_hits"] == {"same":2, "version":1, "state":1}.get(case,0)
+        assert stats["prefill_rejected"] == int(case=="mismatch")
+        assert stats["decode_skipped"] == 6
+        before=b.calls
+        b.forward(x)
+        assert b.calls==before+1
+
+
+def test_nested_generation_cleans_up():
+    w=PairedPrefill()
+    with pytest.raises(RuntimeError):
+        with w.generation(), w.generation():
+            pass
+    assert w._window.get() is None

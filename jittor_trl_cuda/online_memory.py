@@ -196,7 +196,7 @@ def _completion_call(pair, owner, policy, reference, context, counts, torch, dat
 
 
 @contextmanager
-def compact_completion_scores(trainer, *, causal_suffix=False):
+def compact_completion_scores(trainer, *, causal_suffix=False, prefill=None):
     """Materialize XPO or Nash-MD scores before the next forward.
 
     Opt in only when both causal models honor integer logits_to_keep exactly,
@@ -244,7 +244,21 @@ def compact_completion_scores(trainer, *, causal_suffix=False):
             return pair(trainer, *a, **kw)
 
     with _override(trainer, "_compute_logprobs", run):
-        yield counts
+        if prefill is None:
+            yield counts
+            return
+        from .prefix import PairedPrefill
+        if type(prefill) is not PairedPrefill or trainer.ref_model is None:
+            raise ValueError("Expected a paired prefill scope and separate reference")
+        generate = _verify(trainer, module, cls, "_generate_completions", TARGETS[module.__name__])
+
+        @wraps(generate)
+        def pair_generate(*args, **kwargs):
+            with prefill.generation():
+                return generate(*args, **kwargs)
+
+        with _override(trainer, "_generate_completions", pair_generate):
+            yield counts
 
 
 
