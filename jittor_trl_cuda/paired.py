@@ -559,7 +559,7 @@ class _PairOps:
     def split(self, x, size, dim=0):
         if (type(size) is int and size > 0 and dim == 0 and x.ndim == 1
                 and x.shape[0] == 2 * size and x.device.type == "cuda"
-                and x.dtype == self._torch.float32):
+                and x.dtype in (self._torch.float32, self._torch.float16, self._torch.bfloat16)):
             self._counts["slices"] += 1
             return x[:size], x[size:]
         self._counts["fallback"] += 1
@@ -583,7 +583,7 @@ def _pair_step(original, torch, counts):
 
 @contextmanager
 def online_pair_slices(trainer):
-    """Avoid split backward for two equal CUDA FP32 Online DPO score groups."""
+    """Avoid split backward for two equal CUDA FP32, FP16 or BF16 Online DPO score groups."""
     import torch
     import jittor as jt
     from jittor.compat.torch.publication import namespace_owner
