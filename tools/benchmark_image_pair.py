@@ -70,9 +70,11 @@ def main():
         parser.error("Legacy fixture uses a fixed image")
     name,task,backend,out=opts.model,opts.task,opts.backend,opts.output
     checkpoint=opts.checkpoint.resolve(strict=True)
+    if opts.public_vision and name=='qwen':
+        parser.error("The Qwen fixture does not expose a paired mask or coordinate encoder")
     if name=='gemma':
-        if not opts.position_source or not opts.nonfla or opts.grid_compat or opts.public_vision:
-            parser.error("Gemma requires --position-source and --nonfla without grid or vision reuse")
+        if not opts.position_source or not opts.nonfla or opts.grid_compat:
+            parser.error("Gemma requires --position-source and --nonfla without grid compatibility")
         if height%48 or width%48 or height*width>630*16*16:
             parser.error("Use whole 48-pixel pooling groups within the 630-patch budget")
     elif opts.position_source:
@@ -195,7 +197,11 @@ def main():
                     delta["patch_grid"]=stack.enter_context(fractional_grids(model))
                 if opts.public_vision:
                     from jittor_transformers_cuda import paired_vision
-                    delta["vision_reuse"]=stack.enter_context(paired_vision(model.model.vision_model))
+                    if name=='gemma':
+                        scope=paired_vision(model.model.vision_tower,packed_positions=True)
+                    else:
+                        scope=paired_vision(model.model.vision_model)
+                    delta["vision_reuse"]=stack.enter_context(scope)
                 grid=nullcontext()
             elif jt:
                 from vision_preference import reference_grid

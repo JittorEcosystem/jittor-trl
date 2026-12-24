@@ -56,7 +56,11 @@ def compare(folder):
             if key=='first_grad':
                 check(np.any(b),'empty gradient')
             errors[arm][key]=int(np.count_nonzero(np.abs(a-b)>1e-5+1e-4*np.abs(a)))
-    return dict(screen_only=True,ms=times,A_over_C=times[0]/times[2],B_over_C=times[1]/times[2],
+    reuse=rows[2]['delta'].get('vision_reuse')
+    if reuse is not None:
+        check(reuse['calls']>0 and reuse['images_saved']==reuse['calls'] and not reuse['fallback'],
+              'expected one paired image per vision call')
+    return dict(screen_only=True,vision_reuse=reuse,ms=times,A_over_C=times[0]/times[2],B_over_C=times[1]/times[2],
                 peak_C_over_A=rows[2]['peak_allocated_bytes']/ref['peak_allocated_bytes'],
                 outside=errors,public_calls=rows[2]['delta'].get('public_calls',{}))
 
