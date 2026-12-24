@@ -381,3 +381,21 @@ def test_nested_walks_rollback(model, monkeypatch):
     with pytest.raises(LookupError), stable_module_walks([model, body], fixed_topology=True):
         raise LookupError
     assert all("modules" not in vars(m) for m in (model, body))
+
+
+def test_combined_gates_and_remaining_projections(monkeypatch):
+    import sys
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    from jittor_trl_cuda.training import optimizations
+    model = object()
+    calls = []
+    @contextmanager
+    def combined(owner, *, readout):
+        assert owner is model
+        calls.append(readout)
+        yield {"installed":1}, {"wide":2}
+    monkeypatch.setitem(sys.modules, "jittor_transformers_cuda", SimpleNamespace(packed_expansions=combined))
+    with optimizations(model, gates=True, expansions=True, readout=True) as stats:
+        assert stats == {"gates":{"installed":1},"projections":{"wide":2}}
+    assert calls == [True]

@@ -378,14 +378,17 @@ def optimizations(model, *, trainer=None, fixed_topology=False,
         enter = stack.enter_context
         if blocks or short or gates or expansions or readout or formulas:
             import jittor_transformers_cuda as ops
-            if gates:
+            combined = gates and expansions and callable(getattr(ops, "packed_expansions", None))
+            if combined:
+                stats["gates"], stats["projections"] = enter(ops.packed_expansions(model, readout=readout))
+            elif gates:
                 scope = ops.frozen_gates(model, packed=True) if expansions else ops.frozen_gates(model)
                 stats["gates"] = enter(scope)
             if short:
                 stats["short"] = enter(ops.short_attention(model))
             if blocks:
                 stats["blocks"] = enter(ops.frozen_blocks(model))
-            if (expansions and not gates) or readout:
+            if not combined and ((expansions and not gates) or readout):
                 stats["projections"] = enter(ops.linear_projections(
                     model, expansions=expansions and not gates, readout=readout))
             if formulas:
