@@ -48,7 +48,7 @@ def _reference(m, fn, attr):
 
 
 @contextmanager
-def original_delta(model, *, count_public=True, blocks=False, norms=False, expansions=False, readout=False, scaled=False, power=False, clear=False, roster=None, short=False, static_roster=False, fixed_children=False, stable_mode=False, gates=False):
+def original_delta(model, *, count_public=True, blocks=False, norms=False, expansions=False, nonexpanding=False, readout=False, scaled=False, power=False, clear=False, roster=None, short=False, static_roster=False, fixed_children=False, stable_mode=False, gates=False):
     from transformers.models.qwen3_5 import modeling_qwen3_5 as m
     stats = dict(used=0, original=0, recurrent=0)
     layers = [x for x in model.modules() if isinstance(x, m.Qwen3_5GatedDeltaNet)]
@@ -76,7 +76,7 @@ def original_delta(model, *, count_public=True, blocks=False, norms=False, expan
                 setattr(layer, attr, wrapper)
         from contextlib import ExitStack
         with ExitStack() as stack:
-            if (blocks or norms or expansions or readout or scaled or power or short
+            if (blocks or norms or expansions or nonexpanding or readout or scaled or power or short
                     or gates or (count_public and (roster is not None or clear))):
                 from jittor_trl_cuda.training import optimizations
                 owner = roster if count_public else None
@@ -85,7 +85,7 @@ def original_delta(model, *, count_public=True, blocks=False, norms=False, expan
                     model, trainer=owner, fixed_topology=owner is not None or active_clear,
                     fixed_trainability=static_roster, fixed_children=fixed_children,
                     stable_mode=stable_mode, clear=active_clear, blocks=blocks, short=short,
-                    gates=gates, expansions=expansions, readout=readout,
+                    gates=gates, expansions=expansions, nonexpanding=nonexpanding, readout=readout,
                     formulas=("offset",)*norms + ("scaled",)*scaled + ("power",)*power,
                     train_scale=bool(power))))
             if count_public and "jittor_trl_cuda" in sys.modules:

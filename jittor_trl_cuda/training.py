@@ -347,17 +347,17 @@ def _stable_mode(model, base, standard_train):
 def optimizations(model, *, trainer=None, fixed_topology=False,
                   fixed_trainability=False, fixed_children=False, stable_mode=False,
                   clear=False, blocks=False, short=False, gates=False,
-                  expansions=False, readout=False, formulas=(), train_scale=False):
+                  expansions=False, nonexpanding=False, readout=False, formulas=(), train_scale=False):
     """Compose opt-in public scopes after model setup, before training.
 
     The caller owns the model for the duration. For training helper scopes,
     attach adapters first and explicitly declare fixed topology. With both
     gates and expansions, matched gate pairs own their two projections.
-    Other expansions are untouched. No DeltaNet or sampling changes.
+    Nonexpanding maps are opt-in and exclude the output head. No DeltaNet or sampling changes.
     """
     from contextlib import ExitStack
     flags = (fixed_topology, fixed_trainability, fixed_children, stable_mode,
-             clear, blocks, short, gates, expansions, readout, train_scale)
+             clear, blocks, short, gates, expansions, nonexpanding, readout, train_scale)
     if any(type(flag) is not bool for flag in flags):
         raise TypeError("Expected boolean scope flags")
     if trainer is not None and (clear or trainer.model is not model):
@@ -376,7 +376,7 @@ def optimizations(model, *, trainer=None, fixed_topology=False,
     stats = {}
     with ExitStack() as stack:
         enter = stack.enter_context
-        if blocks or short or gates or expansions or readout or formulas:
+        if blocks or short or gates or expansions or nonexpanding or readout or formulas:
             import jittor_transformers_cuda as ops
             combined = gates and expansions and callable(getattr(ops, "packed_expansions", None))
             if combined:
@@ -391,6 +391,8 @@ def optimizations(model, *, trainer=None, fixed_topology=False,
             if not combined and ((expansions and not gates) or readout):
                 stats["projections"] = enter(ops.linear_projections(
                     model, expansions=expansions and not gates, readout=readout))
+            if nonexpanding:
+                stats["nonexpanding"] = enter(ops.linear_projections(model, nonexpanding=True))
             if formulas:
                 stats["norms"] = enter(ops.frozen_norms(
                     model, formulas=formulas, train_scale=train_scale))

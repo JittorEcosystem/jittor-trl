@@ -33,6 +33,7 @@ def main():
     parser.add_argument("--nonfla", action="store_true")
     parser.add_argument("--public-blocks", action="store_true")
     parser.add_argument("--public-norms", action="store_true")
+    parser.add_argument("--public-nonexpanding", action="store_true")
     parser.add_argument("--public-expansions", action="store_true")
     parser.add_argument("--public-readout", action="store_true")
     parser.add_argument("--public-scaled", action="store_true")
@@ -60,7 +61,7 @@ def main():
         parser.error("Paired statistics require the non-FLA DPO candidate")
     if opts.public_metrics and not (opts.nonfla and opts.cuda_extension and opts.task in ("bco","kto")):
         parser.error("Public metrics require a non-FLA BCO/KTO candidate")
-    if (opts.public_blocks or opts.public_norms or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear or opts.public_roster) and not (opts.cuda_extension and opts.nonfla):
+    if (opts.public_blocks or opts.public_norms or opts.public_nonexpanding or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear or opts.public_roster) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
     if opts.nonfla and any((opts.ordered_scale, opts.batch_readout, opts.ordered_frozen,
                             opts.trajectory_delta, opts.flat_expansions, opts.packed_kto,
@@ -392,7 +393,7 @@ def main():
               _temporary(entries) if jt and not opts.nonfla else nullcontext(),
               projection_scope as hits,
               fixed_training(trainer, model, optimizer, selected) if jt and not opts.nonfla else nullcontext(),
-              original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, gates=opts.public_gates, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage):
+              original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, gates=opts.public_gates, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage):
             reference_seconds = None
             if reference_run:
                 context = nullcontext()
