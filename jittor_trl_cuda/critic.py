@@ -11,7 +11,11 @@ def _key(x, torch, limit):
     if isinstance(x,torch.Tensor):
         if x.requires_grad or x.numel() > limit:
             raise ValueError("Uncacheable tensor")
-        return str(x.device),str(x.dtype),tuple(x.shape),x.detach().cpu().numpy().tobytes()
+        # A host copy preserves values but loses the original strides.
+        # Reductions can depend on the layout even for equal mask values.
+        # Keep layout beside dtype so row permutation checks compare both.
+        layout = (str(x.dtype), tuple(x.stride()))
+        return str(x.device), layout, tuple(x.shape), x.detach().cpu().numpy().tobytes()
     if type(x) is dict:
         return dict,tuple((k,_key(v,torch,limit)) for k,v in sorted(x.items()))
     if type(x) is tuple:

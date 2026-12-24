@@ -286,3 +286,20 @@ def test_isolated_score_windows(monkeypatch, change):
     assert "forward" not in vars(model)
     with pytest.raises(RuntimeError),window():
         pass
+
+
+def test_prefix_distinguishes_mask_strides(monkeypatch):
+    monkeypatch.setitem(sys.modules, "torch", Obj(Tensor=Tensor))
+    weight = Tensor(b"w")
+    a, b = Model(weight, 2), Model(weight, 3)
+    x = Tensor(b"abc")
+    a_mask, b_mask = Tensor(b"123"), Tensor(b"123")
+    a_mask.dtype = b_mask.dtype = "float32"
+    a_mask.stride = lambda: (1, 8)
+    with shared_prefix(a, b, a.body.norm, b.body.norm, step=lambda: 0,
+                       state_token=lambda _: 0) as stats:
+        a.forward(x, attention_mask=a_mask)
+        b.forward(x, attention_mask=b_mask)
+        assert (a.calls, b.calls, stats["hits"]) == (1, 1, 0)
+        a.forward(x, attention_mask=b_mask)
+        assert (a.calls, stats["hits"]) == (1, 1)

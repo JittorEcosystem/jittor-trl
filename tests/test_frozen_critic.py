@@ -27,6 +27,9 @@ class Tensor:
 
     cpu = numpy = detach
 
+    def stride(self):
+        return self.shape[-1], 1
+
     def tobytes(self):
         return self.values
 

@@ -132,3 +132,16 @@ def test_reorder_requires_cache_free(monkeypatch):
     with pytest.raises(ValueError):
         with critic_cache(core,core,step=lambda:0,state_token=lambda:1,independent_rows=True):
             pass
+
+
+def test_row_permutation_requires_matching_strides():
+    from jittor_trl_cuda.critic import _key, _row_order
+    torch = NS(Tensor=Tensor)
+    def inputs(values, stride):
+        ids = Tensor(values)
+        ids.shape = (2, 2)
+        ids.stride = lambda: stride
+        return _key({"input_ids": ids}, torch, 4)
+    prior = inputs(b"abcd", (2, 1))
+    assert _row_order(prior, inputs(b"cdab", (2, 1)), (2, 2)) == [1, 0]
+    assert _row_order(prior, inputs(b"cdab", (1, 2)), (2, 2)) is None
