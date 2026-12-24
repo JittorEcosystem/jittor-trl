@@ -214,6 +214,13 @@ def patch(module, *, _replace=None, _compat=False):
 
         scores = _causal_scores(fn, apply, torch, kto=module.__name__ == "trl.experimental.kto.kto_trainer")
         scores._jittor_trl_cuda = True
+        if module.__name__ == "trl.experimental.cpo.cpo_trainer":
+            original = cls.concatenated_forward
+            if (original.__module__ != module.__name__
+                    or Path(original.__code__.co_filename).resolve() != Path(module.__file__).resolve()):
+                raise RuntimeError("Unexpected CPO forward owner")
+            replacement = _cpo_forward(cls, original, scores, torch)
+            _replace(cls, "concatenated_forward", replacement, expected=original)
         if module.__name__ == "trl.experimental.orpo.orpo_trainer":
             original = cls.concatenated_forward
             if (original.__module__ != module.__name__
@@ -297,6 +304,41 @@ def _paired_loss(x, labels, chosen, score, dual, torch):
     targets = chosen[:, 1:].contiguous().view(-1).to(x.device)
     nll = torch.nn.CrossEntropyLoss()(shifted, targets)
     return score(x, labels, average_log_prob=True, is_encoder_decoder=False), nll
+
+
+def _cpo_forward(cls, original, score, torch):
+    """Share shifted chosen-token log probabilities with CPO's NLL."""
+    @wraps(original)
+    def forward(self, model, batch):
+        if (type(self) is not cls or self.is_encoder_decoder or self.aux_loss_enabled
+                or self.get_batch_logps is not score or self.accelerator.num_processes != 1
+                or self.cpo_alpha == 0):
+            return original(self, model, batch)
+        joined = self.concatenated_inputs(batch, is_encoder_decoder=False,
+                                         padding_value=self.pad_token_id, device=self.accelerator.device)
+        n = batch["chosen_labels"].shape[0]
+        labels = joined["concatenated_labels"]
+        x = model(joined["concatenated_input_ids"],
+                  attention_mask=joined["concatenated_attention_mask"], use_cache=False).logits
+        average = self.loss_type in ("ipo", "simpo")
+        if x.dtype == torch.float32 and _eligible(x, labels, torch) and x.shape[1] > 1:
+            # The preference term optionally averages each row. NLL always
+            # averages over valid chosen tokens across the entire batch.
+            totals = score(x, labels, average_log_prob=False, is_encoder_decoder=False)
+            counts = (labels[:, 1:] != -100).sum(-1)
+            nll = -totals[:n].sum() / counts[:n].sum()
+            logps = totals / counts if average else totals
+            _count_compat("cpo_shared_nll")
+        else:
+            # Already ran the model. Never replay a potentially stochastic forward.
+            shifted = x[:n, :-1, :].contiguous().view(-1, x.shape[-1])
+            target = labels[:n, 1:].contiguous().view(-1).to(x.device)
+            nll = torch.nn.CrossEntropyLoss()(shifted, target)
+            logps = score(x, labels, average_log_prob=average, is_encoder_decoder=False)
+        return logps[:n], logps[n:], x[:n], x[n:], nll
+
+    forward._jittor_trl_cuda = True
+    return forward
 
 
 def _orpo_forward(cls, original, score, torch, jt):

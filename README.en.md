@@ -179,3 +179,5 @@ last position for causal alignment. Generation is unchanged. Vision inputs,
 fewer than two retained prompt tokens and unsupported signatures use full projection.
 Changing projection row counts may change rounding. Keep this option off when
 observers require full position outputs.
+
+For single-process decoder-only CPO in TRL 0.29.1 with nonzero cpo_alpha and no auxiliary loss, eligible CUDA FP32 batches reuse chosen log probabilities for cross entropy. The denominator counts valid chosen tokens across the batch. IPO and SimPO still average per row. Full logits are preserved. The counter is cpo_shared_nll.
