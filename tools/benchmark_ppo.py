@@ -31,7 +31,10 @@ def main():
     parser.add_argument("--public-replay-min-ms",type=float,default=0.)
     parser.add_argument("--public-no-score-cache", action="store_true")
     parser.add_argument("--public-executor-only",action="store_true")
+    parser.add_argument("--public-response-backward",action="store_true")
     opts = parser.parse_args()
+    if opts.public_response_backward and not (opts.nonfla and opts.cuda_extension and not opts.public_readout):
+        parser.error("Response backward requires isolated, unmodified output projection")
     if opts.public_executor_only and not opts.public_replay_min_ms:
         parser.error("Executor-only replay requires active layer replay")
     if opts.public_no_score_cache and not (opts.nonfla and opts.cuda_extension and not opts.public_no_critic_cache):
@@ -379,6 +382,10 @@ def main():
                     coverage["policy_cache"] = cache_stats
                 coverage["auto_graph_replay"]=int(jt.flags.auto_graph_replay)
                 assert coverage["auto_graph_replay"]==0
+            if opts.public_response_backward:
+                from jittor_trl_cuda.ppo_rows import ppo_response_backward
+                coverage["response_backward"] = stack.enter_context(
+                    ppo_response_backward(trainer, frozen_output=True))
             trainer.train()
         if jt and opts.nonfla:
             assert jt.flags.auto_graph_replay==replay
