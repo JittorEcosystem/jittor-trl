@@ -103,7 +103,19 @@ def ppo_response_backward(trainer, *, frozen_output=False):
     from .online_memory import _verify
     train = _verify(trainer, module, module.PPOTrainer, "train",
                     "6564892eb4422586ece3a000d83177f5ae39309e950d6258a70386174f269738")
+    from trl.trainer import utils
+    from ._cuda import _vector_score, _eligible as eligible_score
+    from hashlib import sha256
+    from pathlib import Path
     original = module.forward
+    score = module.selective_log_softmax
+    source = Path(utils.__file__).resolve()
+    if (score is not utils.selective_log_softmax or type(score) is not FunctionType
+            or score.__globals__ is not vars(utils) or Path(score.__code__.co_filename).resolve() != source
+            or sha256(source.read_bytes()).hexdigest() !=
+                "e1a6acd42c169f731056bb02b14f0096008c6def977822f325c1a7bf1f645d1f"):
+        raise ValueError("Expected pinned TRL scoring function")
+    vector = _vector_score(score, torch)
     if (frozen_output is not True or type(trainer.model) is not module.PolicyAndValueWrapper
             or trainer.model.policy is not trainer.policy_model
             or type(original) is not FunctionType or original.__globals__ is not vars(module)
@@ -111,12 +123,22 @@ def ppo_response_backward(trainer, *, frozen_output=False):
         raise ValueError("Expected original PPO training and explicit frozen projection")
     counts = dict(rows=0, total=0, calls=0, fallback=0)
 
+    counts["scored"] = 0
+
+    @wraps(score)
+    def selected(logits, index):
+        if (torch.is_grad_enabled() and logits.requires_grad and logits.dtype == torch.float32
+                and eligible_score(logits, index, torch)):
+            counts["scored"] += 1
+            return vector(logits, index)
+        return score(logits, index)
+
     @wraps(train)
     def run():
-        if module.forward is not original:
+        if module.forward is not original or module.selective_log_softmax is not score:
             raise RuntimeError("PPO scoring function changed")
         fn = train.__func__
-        scope = dict(fn.__globals__, forward=_intercept(original, trainer, torch, counts))
+        scope = dict(fn.__globals__, selective_log_softmax=selected, forward=_intercept(original, trainer, torch, counts))
         return FunctionType(fn.__code__, scope, fn.__name__, fn.__defaults__, fn.__closure__)(trainer)
 
     with _override(trainer, "train", run):

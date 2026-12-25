@@ -63,5 +63,31 @@ class RowsTest(unittest.TestCase):
             self.assertEqual(counts,dict(rows=b*r,total=b*n))
 
 
+    def test_normalized_scores(self):
+        if not (os.environ.get("JITTOR_TORCH_SHIM")=="1" or os.environ.get("TEST_NATIVE_ROWS")=="1"):
+            self.skipTest("Needs dedicated tensor runtime")
+        import numpy as np
+        import torch
+        rng=np.random.default_rng(254)
+        x0=rng.normal(size=(3,31,16)).astype("float32")
+        w=rng.normal(size=(513,16)).astype("float32")
+        g=rng.normal(size=(3,5)).astype("float32")
+        x=torch.tensor(x0,requires_grad=True)
+        weight=torch.tensor(w)
+        scores=torch.nn.functional.linear(x,weight)
+        proxy=_PolicyRows(x,weight,scores,torch,dict(rows=0,total=0))
+        logits=proxy[:,25:-1]
+        logits/=0.7000001
+        loss=((logits[:,:,7]-torch.logsumexp(logits,dim=-1))*torch.tensor(g)).sum()
+        loss.backward()
+        z=(x0[:,25:-1]@w.T)/0.7000001
+        e=np.exp(z-z.max(axis=-1,keepdims=True))
+        d=-e/e.sum(axis=-1,keepdims=True)
+        d[:,:,7]+=1
+        grad=np.zeros_like(x0)
+        grad[:,25:-1]=((d*g[:,:,None])/0.7000001)@w
+        np.testing.assert_allclose(x.grad.detach().cpu().numpy(),grad,atol=1e-5,rtol=1e-4)
+
+
 if __name__=="__main__":
     unittest.main()
