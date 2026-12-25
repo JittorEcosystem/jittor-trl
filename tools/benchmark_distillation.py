@@ -43,7 +43,12 @@ def main():
     parser.add_argument("--trajectory", action="store_true")
     parser.add_argument("--public-training-groups",type=int,default=0)
     parser.add_argument("--public-replay-min-ms",type=float,default=0.)
+    parser.add_argument("--public-walk", action="store_true",
+                        help="Reuse the fixed student and teacher module order during prefix checks")
     opts = parser.parse_args()
+    if opts.public_walk and not (opts.public_prefix and opts.nonfla and opts.cuda_extension
+                                 and opts.backend == "jittor"):
+        parser.error("--public-walk requires the isolated Jittor CUDA prefix")
     if opts.public_replay_min_ms and not (opts.nonfla and opts.cuda_extension and not opts.public_blocks and not opts.public_training_groups):
         parser.error("Frozen replay requires exclusive ownership of isolated layers")
     if opts.public_training_groups and not (opts.public_prefix and opts.public_training_groups >= 2
@@ -245,6 +250,10 @@ def main():
                             decoder.layers, deterministic=True, min_ms=opts.public_replay_min_ms,
                             state_token=lambda layer,net=owner:(args.seed,args.fp16,
                                                               args.bf16,net.training)))
+            if opts.public_walk:
+                from jittor_trl_cuda.training import stable_module_walks
+                coverage["module_walk"] = stack.enter_context(stable_module_walks(
+                    (model.model, teacher.model), fixed_topology=True))
             if opts.public_prefix:
                 from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
                 right = teacher.model.text_model if hasattr(teacher.model,"text_model") else teacher.model.language_model
@@ -282,6 +291,10 @@ def main():
                     from qwen_trajectory_delta import short_delta
                     coverage = stack.enter_context(short_delta(model, teacher))
             result = trainer.train()
+        if opts.public_walk:
+            walks = coverage["module_walk"]
+            if len(walks) != 2 or any(not w["hits"] or w["fallback"] for w in walks):
+                raise RuntimeError("Expected both backbones to use fixed module walks")
         if coverage is not None and not opts.nonfla:
             assert coverage["used"] > 0
         assert np.array_equal(teacher_state,teacher_norm.detach().cpu().numpy())
