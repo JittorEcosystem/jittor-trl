@@ -28,7 +28,10 @@ def main():
     parser.add_argument("--public-no-policy-cache", action="store_true")
     parser.add_argument("--public-no-critic-cache", action="store_true")
     parser.add_argument("--public-critic-order", action="store_true")
+    parser.add_argument("--public-replay-min-ms",type=float,default=0.)
     opts = parser.parse_args()
+    if opts.public_replay_min_ms and not (opts.nonfla and opts.cuda_extension and not opts.public_blocks):
+        parser.error("Frozen replay requires exclusive ownership of isolated layers")
     if opts.public_critic_order and not opts.public_no_critic_cache:
         parser.error("Row permutation requires cache-free critic scoring")
     if opts.public_no_critic_cache and not opts.public_critic:
@@ -309,6 +312,16 @@ def main():
                 from nonfla_guard import original_delta
                 coverage = stack.enter_context(original_delta(actor, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear))
                 coverage["auxiliary"] = stack.enter_context(original_delta(reference, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear))
+                if opts.public_replay_min_ms:
+                    from jittor_trl_cuda.training import frozen_replay
+                    for owner, counters in ((actor, coverage), (reference, coverage["auxiliary"])):
+                        decoder = getattr(owner.model, "text_model", None)
+                        if decoder is None:
+                            decoder = owner.model.language_model
+                        counters["layer_replay"] = stack.enter_context(frozen_replay(
+                            decoder.layers, deterministic=True, min_ms=opts.public_replay_min_ms,
+                            state_token=lambda layer,net=owner:(trainer.args.seed,trainer.args.fp16,
+                                                              trainer.args.bf16,net.training)))
             if jt and not opts.nonfla:
                 stack.enter_context(jt.flag_scope(auto_graph_replay=0))
             if jt and not opts.nonfla:

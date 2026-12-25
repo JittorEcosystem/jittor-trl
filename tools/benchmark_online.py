@@ -41,7 +41,10 @@ def main():
     parser.add_argument("--public-score-metadata", action="append", default=[])
     parser.add_argument("--public-paired-decode", action="store_true")
     parser.add_argument("--public-prefill", action="store_true")
+    parser.add_argument("--public-replay-min-ms",type=float,default=0.)
     opts = parser.parse_args()
+    if opts.public_replay_min_ms and not (opts.nonfla and opts.cuda_extension and not opts.public_blocks):
+        parser.error("Frozen replay requires exclusive ownership of isolated layers")
     if opts.public_scoring_only and (opts.task != "online_dpo" or not opts.public_prefix):
         parser.error("Scoring-only reuse requires the Online DPO prefix")
     if opts.public_paired_decode and not opts.public_prefill:
@@ -385,6 +388,16 @@ def main():
                     from nonfla_guard import original_delta
                     coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None))
                     coverage["auxiliary"] = stack.enter_context(original_delta(reference, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, roster=trainer if opts.public_roster else None))
+                    if opts.public_replay_min_ms:
+                        from jittor_trl_cuda.training import frozen_replay
+                        for owner, counters in ((model, coverage), (reference, coverage["auxiliary"])):
+                            decoder = getattr(owner.model, "text_model", None)
+                            if decoder is None:
+                                decoder = owner.model.language_model
+                            counters["layer_replay"] = stack.enter_context(frozen_replay(
+                                decoder.layers, deterministic=True, min_ms=opts.public_replay_min_ms,
+                                state_token=lambda layer,net=owner:(trainer.args.seed,trainer.args.fp16,
+                                                                  trainer.args.bf16,net.training)))
                 if jt and opts.nonfla and task == "online_dpo":
                     if opts.public_online_suffix:
                         from jittor_trl_cuda.online_memory import online_suffix
