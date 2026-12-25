@@ -105,3 +105,41 @@ def test_auxiliary_scores(monkeypatch, scenario):
         assert stats["hits"] == (2 if scenario == "both" else 0)
         assert stats["pair_checks"] == (2 if scenario in ("both", "mismatch") else 0)
         assert stats["pair_rejected"] == int(scenario == "mismatch")
+
+
+@pytest.mark.parametrize("abort", [False, True])
+def test_stateful_callbacks_are_not_replayed(monkeypatch, abort):
+    from contextlib import contextmanager
+    changes = []
+
+    @contextmanager
+    def scope(auto_graph_replay):
+        changes.append(auto_graph_replay)
+        try:
+            yield
+        finally:
+            changes.append("restored")
+
+    torch = NS(Tensor=Tensor, is_grad_enabled=lambda: False)
+    jt = NS(flag_scope=scope)
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "jittor", jt)
+    monkeypatch.setitem(sys.modules, "jittor.compat.torch.publication",
+                        NS(namespace_owner=lambda obj: jt if obj is torch else None))
+    core = Model(Tensor(b"w"), 2)
+    core.body.norm.weight.requires_grad = True
+
+    def check():
+        with reference_features(core, core.body.norm, recording=lambda: True,
+                                state_token=lambda m: 0, capacity=2,
+                                deterministic=True):
+            assert changes == [0]
+            if abort:
+                raise RuntimeError("deliberate abort")
+
+    if abort:
+        with pytest.raises(RuntimeError, match="deliberate abort"):
+            check()
+    else:
+        check()
+    assert changes == [0, "restored"]

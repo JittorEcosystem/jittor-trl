@@ -591,15 +591,26 @@ def reference_features(backbone, final_norm, *, recording, state_token,
     matching batch is checked independently in each gradient mode. Omitted
     use_cache requires both model and text configuration to disable caching.
     Limit capacity in batches according to the available activation memory.
+    Within the scope, automatic Jittor graph replay is suspended to preserve
+    the one-use cache and its callbacks. The previous setting is restored on exit.
     """
     if (type(auxiliary_scores) is not bool or deterministic is not True or not callable(recording) or not callable(state_token)
             or type(capacity) is not int or capacity < 1):
         raise ValueError("Declare a deterministic prefix, phase reader and positive capacity")
     if not any(p is final_norm.weight for p in backbone.parameters()):
         raise ValueError("Expected an owned final normalization weight")
-    return _shared(backbone, backbone, final_norm, final_norm, step=lambda: 0,
-                   state_token=state_token, capacity=capacity, verify_pair=True,
-                   history=False, recording=recording, auxiliary_scores=auxiliary_scores, groups=groups)
+    @contextmanager
+    def managed():
+        # Both recording and consumption mutate a Python cache. An automatic
+        # replay can run the same callback twice or bypass a live invalidation.
+        with _stateful_forward_scope(), _shared(
+                backbone, backbone, final_norm, final_norm, step=lambda: 0,
+                state_token=state_token, capacity=capacity, verify_pair=True,
+                history=False, recording=recording, auxiliary_scores=auxiliary_scores,
+                groups=groups) as stats:
+            yield stats
+
+    return managed()
 
 
 def _stateful_forward_scope():
