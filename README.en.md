@@ -52,7 +52,7 @@ One repository per downstream project. General computation belongs in Jittor; pu
 
 ### Optional batch helpers
 
-These installed functions require explicit calls. They do not override trainers. For an ordinary Dataset with prompt, chosen and rejected columns, unpair_batch returns a list in TRL's default batch order. For contiguous one-dimensional CUDA int64 token sequences, pad_tokens defaults to right padding to a multiple of eight. Other layouts use the original TRL implementation.
+These installed functions require explicit calls. They do not override trainers. For an ordinary Dataset with prompt, chosen and rejected columns, unpair_batch returns a list in TRL's default batch order. For contiguous CUDA int64 inputs of the same rank (one or two), columns of matrices are padded on the right to the batch maximum. Along the first dimension, pad_tokens defaults to right padding to a multiple of eight. Other layouts use the original TRL implementation.
 
 ```python
 from jittor_trl_cuda.data import unpair_batch
