@@ -42,7 +42,10 @@ def main():
     parser.add_argument("--public-prefix",action="store_true")
     parser.add_argument("--trajectory", action="store_true")
     parser.add_argument("--public-training-groups",type=int,default=0)
+    parser.add_argument("--public-replay-min-ms",type=float,default=0.)
     opts = parser.parse_args()
+    if opts.public_replay_min_ms and not (opts.nonfla and opts.cuda_extension and not opts.public_blocks and not opts.public_training_groups):
+        parser.error("Frozen replay requires exclusive ownership of isolated layers")
     if opts.public_training_groups and not (opts.public_prefix and opts.public_training_groups >= 2
                                             and 5 % opts.public_training_groups == 0):
         parser.error("Expected grouped offline prefixes aligned with complete measured intervals")
@@ -232,6 +235,16 @@ def main():
                 from nonfla_guard import original_delta
                 coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None))
                 coverage["auxiliary"] = stack.enter_context(original_delta(teacher, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, roster=trainer if opts.public_roster else None))
+                if opts.public_replay_min_ms:
+                    from jittor_trl_cuda.training import frozen_replay
+                    for owner, counters in ((model, coverage), (teacher, coverage["auxiliary"])):
+                        decoder = getattr(owner.model, "text_model", None)
+                        if decoder is None:
+                            decoder = owner.model.language_model
+                        counters["layer_replay"] = stack.enter_context(frozen_replay(
+                            decoder.layers, deterministic=True, min_ms=opts.public_replay_min_ms,
+                            state_token=lambda layer,net=owner:(args.seed,args.fp16,
+                                                              args.bf16,net.training)))
             if opts.public_prefix:
                 from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
                 right = teacher.model.text_model if hasattr(teacher.model,"text_model") else teacher.model.language_model
