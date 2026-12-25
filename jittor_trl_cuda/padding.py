@@ -27,8 +27,11 @@ def pad_tokens(batch, *, torch, padding_side="right", padding_value=0, pad_to_mu
     _count("pad_tokens")
     chunk = _chunk if columns is None else _matrix_chunk
     shape = width if columns is None else (width, columns)
-    chunks = [chunk(batch[start:start+32], shape, padding_side, padding_value, jt)
-              for start in range(0, len(batch), 32)]
+    # One pointer and up to two int32 extents per input. Keep arguments
+    # below 4 KiB while avoiding temporary outputs for medium batches.
+    limit = 128
+    chunks = [chunk(batch[start:start+limit], shape, padding_side, padding_value, jt)
+              for start in range(0, len(batch), limit)]
     return chunks[0] if len(chunks) == 1 else torch.cat(chunks, dim=0)
 
 
