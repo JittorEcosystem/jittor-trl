@@ -674,7 +674,8 @@ class ReferenceGroups:
         if (args or index >= len(batches) or len(batches) == 1 or torch.is_grad_enabled()
                 or kw.get("use_cache") is True or ids is None or mask is None
                 or any(v is not None for k,v in kw.items()
-                       if k not in ("input_ids", "attention_mask", "use_cache"))):
+                       if k not in ("input_ids", "attention_mask", "use_cache")
+                       and not (k == "return_dict" and v is True))):
             self.stats["bypass"] += 1
             return None
         unit = ids.shape[0]
@@ -721,7 +722,9 @@ class ReferenceGroups:
                 return None
             cls, hidden = packed
             shape = (id(core), before, tuple(ids.shape), len(batches), ids.dtype, mask.dtype, ids.device)
-            shape += (original_kw is not kw,)
+            # Keep explicit structured outputs in their own verification class.
+            # The original flag stays in both the joined and single forward.
+            shape += (original_kw is not kw, kw.get("return_dict") is True)
             if shape not in self._verified:
                 single = capture(original_kw)
                 self.stats["checked"] += 1

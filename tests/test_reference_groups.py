@@ -84,12 +84,14 @@ class GroupTests(unittest.TestCase):
                 super().__init__()
                 self.fc = torch.nn.Linear(3, 3, bias=False).requires_grad_(False)
                 self.norm = torch.nn.LayerNorm(3, bias=False)
-            def forward(self, input_ids, attention_mask, use_cache=False):
+            def forward(self, input_ids, attention_mask, use_cache=False, return_dict=None):
+                if trial == "structured":
+                    assert return_dict is True
                 x = self.fc((input_ids * attention_mask).float().unsqueeze(2).expand(-1,-1,3))
                 if trial == "coupled" and x.shape[0] > 2:
                     x = x + 1
                 return Result(last_hidden_state=self.norm(x))
-        for trial in ("plain", "changed", "order", "coupled", "singleton"):
+        for trial in ("plain", "changed", "order", "coupled", "singleton", "structured", "integer"):
             torch.manual_seed(17)
             core = Net()
             g = ReferenceGroups(3, independent=True)
@@ -98,7 +100,8 @@ class GroupTests(unittest.TestCase):
                 pairs = [(ids[:1], mask[:1]) for ids,mask in pairs]
                 pairs[-1][1][0,0] = 0
             def run(pair):
-                return core(input_ids=pair[0], attention_mask=pair[1], use_cache=False).last_hidden_state
+                opts = {"structured": {"return_dict": True}, "integer": {"return_dict": 1}}.get(trial, {})
+                return core(input_ids=pair[0], attention_mask=pair[1], use_cache=False, **opts).last_hidden_state
             recording = True
             with reference_features(core,core.norm,recording=lambda:recording,state_token=lambda m:1,
                                     capacity=3,deterministic=True,groups=g) as stats:
@@ -114,7 +117,7 @@ class GroupTests(unittest.TestCase):
                     for pair in pairs:
                         run(pair).sum().backward()
                     assert stats["hits"] == 2 and core.norm.weight.grad is not None
-                assert g.stats["served"] == {"plain":3,"changed":1,"order":2,"coupled":0,"singleton":0}[trial],g.stats
+                assert g.stats["served"] == {"plain":3,"changed":1,"order":2,"coupled":0,"singleton":0,"structured":3,"integer":0}[trial],g.stats
                 assert g.stats["rejected"] == int(trial=="coupled")
                 assert g.stats.get("singleton_padding",0) == int(trial=="singleton")
         assert "forward" not in vars(core.fc)
