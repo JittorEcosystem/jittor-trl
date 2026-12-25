@@ -247,15 +247,19 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 with torch.no_grad():
                     group = training_groups._get(core, original, norm, args, kw, stamp, before, torch,
                                                  frozen_body=frozen_body)
-                if group is None:
+                if group is not None:
+                    _count("training_features")
+                    if reference is policy:
+                        cls, hidden = group
+                        stats["hits"] += 1
+                        return cls(last_hidden_state=norm(hidden))
+                elif reference is policy:
                     return bypass()
-                _count("training_features")
-                if reference is policy:
-                    cls, hidden = group
-                    stats["hits"] += 1
-                    return cls(last_hidden_state=norm(hidden))
-                # A new student group supplies a live normalization below.
-                # Only the teacher can consume the step-local cached prefix.
+                else:
+                    # A rejected group or short final batch still permits the
+                    # ordinary student forward. Only its actual pre-norm output
+                    # may enter the separately verified teacher cache.
+                    _count("ungrouped_student")
                 valid = False
             # Cross-owner reuse requires an independent forward under the same
             # state. The input is part of the cache key, not the attestation.
@@ -550,6 +554,21 @@ def reference_features(backbone, final_norm, *, recording, state_token,
                    history=False, recording=recording, auxiliary_scores=auxiliary_scores, groups=groups)
 
 
+def _stateful_forward_scope():
+    # Recording is stateful. A replay can skip the Python callback or
+    # repeat it while specializing a shape. Keep the scope local.
+    from contextlib import nullcontext
+    import sys
+    context = nullcontext()
+    jt = sys.modules.get("jittor")
+    publication = sys.modules.get("jittor.compat.torch.publication")
+    if jt is not None and publication is not None:
+        import torch
+        if publication.namespace_owner(torch) is jt:
+            context = jt.flag_scope(auto_graph_replay=0)
+    return context
+
+
 class ReferenceGroups:
     """Coalesce adjacent independent text prefixes, leaving scoring per batch.
 
@@ -568,18 +587,7 @@ class ReferenceGroups:
     def window(self, inputs):
         if self._active is not None or not 0 < len(inputs) <= self.size:
             raise ValueError("Expected one bounded nonempty reference group")
-        # Recording is stateful. A replay can skip the Python callback or
-        # repeat it while specializing a shape. Scope this to scoring only.
-        from contextlib import nullcontext
-        import sys
-        context = nullcontext()
-        jt = sys.modules.get("jittor")
-        publication = sys.modules.get("jittor.compat.torch.publication")
-        if jt is not None and publication is not None:
-            import torch
-            if publication.namespace_owner(torch) is jt:
-                context = jt.flag_scope(auto_graph_replay=0)
-        with context:
+        with _stateful_forward_scope():
             self._active = [tuple(inputs), 0, None]
             try:
                 yield
@@ -747,7 +755,9 @@ def training_features(trainer, backbone, final_norm, *, size, state_token,
         return pending.popleft()
 
     try:
-        with _override(trainer, "get_batch_samples", samples), _shared(
+        from contextlib import nullcontext
+        scope = _stateful_forward_scope() if teacher is not None else nullcontext()
+        with scope, _override(trainer, "get_batch_samples", samples), _shared(
                 backbone, backbone if teacher is None else teacher, final_norm,
                 final_norm if teacher is None else teacher_norm, step=lambda:0,
                 verify_pair=teacher is not None, entries=entries,

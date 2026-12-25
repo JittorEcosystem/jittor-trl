@@ -49,10 +49,12 @@ class TrainingTests(unittest.TestCase):
                 self.norm = torch.nn.LayerNorm(3,bias=False)
             def forward(self, input_ids, attention_mask, use_cache=False, num_items_in_batch=None):
                 x = self.fc(input_ids.float().unsqueeze(-1).expand(-1,-1,3))
+                if getattr(self, "perturb_group", False) and x.shape[0] > 2:
+                    x = x + torch.tensor([1.,0.,0.])
                 return Result(last_hidden_state=self.norm(x))
         import copy
         torch.manual_seed(17)
-        for size in (2,3,5,4,6,7):
+        for size in (2,3,5,4,6,7,8):
             owner=Trainer()
             owner.state=NS(global_step=0,max_steps=7)
             net=Net()
@@ -61,7 +63,8 @@ class TrainingTests(unittest.TestCase):
                 net.requires_grad_(False)
                 net.accepts_loss_kwargs = size == 7
             kwargs={}
-            if size==6:
+            if size in (6,8):
+                net.perturb_group = size == 8
                 teacher=copy.deepcopy(net,{id(net.fc.weight):net.fc.weight}).eval().requires_grad_(False)
                 owner.args=NS(**vars(owner.args),lmbda=0.,seq_kd=False)
                 kwargs=dict(teacher=teacher,teacher_norm=teacher.norm)
@@ -109,10 +112,11 @@ class TrainingTests(unittest.TestCase):
                         self.assertTrue(torch.equal(heads[0].weight.grad,heads[1].weight.grad))
                     else:
                         self.assertTrue(torch.equal(net.norm.weight.grad,ref.norm.weight.grad))
-                self.assertEqual(stats['batching']['served'],0 if size == 7 else (6 if size in (2,3,6) else 7))
+                self.assertEqual(stats['batching']['served'],0 if size in (7,8) else (6 if size in (2,3,6) else 7))
                 if kwargs:
                     self.assertEqual(stats["prefix"]["pair_checks"],1)
-                    self.assertEqual(stats["prefix"]["hits"],5)
+                    self.assertEqual(stats["prefix"]["hits"],6)
+                    self.assertEqual(stats["batching"]["rejected"],int(size == 8))
                     self.assertEqual(stats["prefix"]["pair_rejected"],0)
             self.assertIs(next(stream),data[7])
             self.assertNotIn("get_batch_samples",vars(owner))
