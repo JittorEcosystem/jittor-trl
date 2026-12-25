@@ -34,6 +34,21 @@ class TrainingTests(unittest.TestCase):
             self.assertEqual(_training_inputs(owner, dict(chosen=[2,3], rejected=[1,0]), layout),
                              ([2,3,1,0], pad))
 
+    def test_bounded_intervals(self):
+        from jittor_trl_cuda.prefix import _group_extent
+        for start, stop, cap, boundaries, expected in [
+                (0,15,4,(5,),[3,2,4,3,3]), (0,15,5,(5,),[5,5,5]),
+                (2,11,3,(4,8),[2,2,2,3]),(0,7,3,(),[3,3,1])]:
+            seen=[]
+            while start<stop:
+                n=_group_extent(start,stop,cap,boundaries)
+                self.assertTrue(0<n<=cap)
+                self.assertFalse(any(start<x<start+n for x in boundaries))
+                seen.append(n)
+                start+=n
+            self.assertEqual(seen,expected)
+            self.assertEqual(_group_extent(stop,stop,cap,boundaries),0)
+
     def test_trajectory(self):
         try:
             import torch

@@ -581,7 +581,7 @@ class ReferenceGroups:
         self.size = size
         self.stats = dict(groups=0, checked=0, rejected=0, served=0, split=0, bypass=0)
         self._active = None
-        self._verified = None
+        self._verified = []
 
     @contextmanager
     def window(self, inputs):
@@ -657,7 +657,7 @@ class ReferenceGroups:
             cls, hidden = packed
             shape = (id(core), before, tuple(ids.shape), len(batches), ids.dtype, mask.dtype, ids.device)
             shape += (original_kw is not kw,)
-            if self._verified != shape:
+            if shape not in self._verified:
                 single = capture(original_kw)
                 self.stats["checked"] += 1
                 if (single is None or single[0] is not cls or stamp()!=before
@@ -666,7 +666,9 @@ class ReferenceGroups:
                         or single[1].cpu().numpy().tobytes()!=hidden[:unit].cpu().numpy().tobytes()):
                     self.stats["rejected"] += 1
                     return None
-                self._verified = shape
+                self._verified.append(shape)
+                if len(self._verified) > 4:
+                    self._verified.pop(0)
             self.stats["groups"] += 1
             saved = self._active[2] = (before, planned, cls, hidden, hidden._version, unit)
         if (saved is None or before != saved[0] or key != saved[1][index]
@@ -689,16 +691,29 @@ def _training_inputs(trainer, batch, layout):
     return joined["concatenated_input_ids"], joined["concatenated_attention_mask"]
 
 
+def _group_extent(step, stop, size, boundaries):
+    """Balance a bounded window without crossing a recording boundary."""
+    remaining = next((end for end in boundaries if step < end < stop), stop) - step
+    if remaining <= 0:
+        return 0
+    if not boundaries:
+        return min(size, remaining)
+    groups = (remaining + size - 1) // size
+    return (remaining + groups - 1) // groups
+
+
 @contextmanager
 def training_features(trainer, backbone, final_norm, *, size, state_token,
                       deterministic_order=False, independent=False, layout="text", frozen_body=False,
-                      teacher=None, teacher_norm=None):
+                      teacher=None, teacher_norm=None, boundaries=()):
     """Group only frozen feature extraction in a sequential single-device epoch.
 
     The loader must be deterministic, independent of training and free of
     side effects. Each step runs the live norm, loss, backward and update.
     The first forward in each group pays for feature extraction. Report
     total elapsed time over complete groups alongside raw step timings.
+    Optional strictly increasing absolute update boundaries balance adjacent
+    group sizes and keep feature work inside each measurement interval.
     """
     from collections import deque, OrderedDict
     from .training import _override
@@ -720,6 +735,10 @@ def training_features(trainer, backbone, final_norm, *, size, state_token,
             or teacher.training or any(p.requires_grad for p in teacher.parameters())
             or args.lmbda != 0 or args.seq_kd):
         raise ValueError("Expected a frozen offline teacher with student-owned inputs")
+    boundaries = tuple(boundaries)
+    if (any(type(x) is not int or x <= 0 for x in boundaries)
+            or any(a >= b for a,b in zip(boundaries, boundaries[1:]))):
+        raise ValueError("Expected increasing positive update boundaries")
     entries = OrderedDict()
     groups = ReferenceGroups(size, independent=independent)
     original = trainer.get_batch_samples
@@ -737,8 +756,8 @@ def training_features(trainer, backbone, final_norm, *, size, state_token,
             owner = epoch_iterator
         if not pending:
             groups._active = None
-            remaining = trainer.state.max_steps - trainer.state.global_step
-            for _ in range(min(size, remaining)):
+            extent = _group_extent(trainer.state.global_step, trainer.state.max_steps, size, boundaries)
+            for _ in range(extent):
                 result = original(epoch_iterator, num_batches, device)
                 if not result[0]:
                     break

@@ -70,7 +70,7 @@ def main():
     p.add_argument("--public-training-groups", type=int, default=0)
     a = p.parse_args()
     if a.public_training_groups and not (a.cuda_extension and a.nonfla and
-            a.public_training_groups >= 2 and 5 % a.public_training_groups == 0):
+            a.public_training_groups >= 2):
         p.error("Frozen training groups must align with the warmup and measured intervals")
     validate_roster_options(p, a)
     if (a.public_blocks or a.public_norms or a.public_nonexpanding or a.public_expansions or a.public_readout or a.public_scaled or a.public_power or a.public_clear or a.public_roster) and not (a.cuda_extension and a.nonfla):
@@ -334,7 +334,7 @@ def main():
             group_scope = training_features(
                 trainer, backbone, text.norm, size=a.public_training_groups,
                 state_token=lambda core:(args.seed,args.fp16,args.bf16,torch.is_autocast_enabled()),
-                deterministic_order=True, independent=True, frozen_body=True)
+                deterministic_order=True, independent=True, frozen_body=True, boundaries=(a.warmup,))
         assert set(head) == ({"weight", "bias"} if prm else {"weight"})
         with (
             fixed_training(trainer, model, trainer.optimizer, tuple(head.values())) if jt and not a.nonfla else nullcontext(),
