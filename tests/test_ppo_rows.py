@@ -78,7 +78,11 @@ class RowsTest(unittest.TestCase):
         proxy=_PolicyRows(x,weight,scores,torch,dict(rows=0,total=0))
         logits=proxy[:,25:-1]
         logits/=0.7000001
-        loss=((logits[:,:,7]-torch.logsumexp(logits,dim=-1))*torch.tensor(g)).sum()
+        from jittor_trl_cuda._cuda import _fp32_logp
+        ids=torch.full((3,5),7,dtype=torch.long)
+        with patch("jittor_trl_cuda._cuda._count_compat") as compat:
+            loss=(_fp32_logp(logits,ids,torch)*torch.tensor(g)).sum()
+            compat.assert_not_called()
         loss.backward()
         z=(x0[:,25:-1]@w.T)/0.7000001
         e=np.exp(z-z.max(axis=-1,keepdims=True))

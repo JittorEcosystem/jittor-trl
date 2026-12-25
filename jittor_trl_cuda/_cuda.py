@@ -117,6 +117,16 @@ def _low_precision_score(logits, index, torch):
     return torch.stack(values).squeeze(-1)
 
 
+def _fp32_logp(logits, index, torch):
+    """Gather selected scores and normalize without stacking batch slices."""
+    if logits.numel() > _REFERENCE_ELEMENTS and logits.is_contiguous():
+        if logits.requires_grad:
+            return _indexed_score(logits, index, torch)
+        return _reference_score(logits, index, torch)
+    picked = torch.gather(logits, -1, index.unsqueeze(-1)).squeeze(-1)
+    return picked - torch.logsumexp(logits, -1)
+
+
 def _vector_score(original, torch, *, index_views=False):
     @wraps(original)
     def selected(logits, index):
@@ -130,12 +140,7 @@ def _vector_score(original, torch, *, index_views=False):
         if index_views and logits.requires_grad and logits.is_contiguous():
             _count_compat("indexed_completion")
             return _indexed_score(logits, index, torch)
-        if logits.numel() > _REFERENCE_ELEMENTS and logits.is_contiguous():
-            if logits.requires_grad:
-                return _indexed_score(logits, index, torch)
-            return _reference_score(logits, index, torch)
-        picked = torch.gather(logits, -1, index.unsqueeze(-1)).squeeze(-1)
-        return picked - torch.logsumexp(logits, -1)
+        return _fp32_logp(logits, index, torch)
     selected._jittor_trl_vector = True
     return selected
 

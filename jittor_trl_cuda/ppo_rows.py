@@ -104,7 +104,7 @@ def ppo_response_backward(trainer, *, frozen_output=False):
     train = _verify(trainer, module, module.PPOTrainer, "train",
                     "6564892eb4422586ece3a000d83177f5ae39309e950d6258a70386174f269738")
     from trl.trainer import utils
-    from ._cuda import _vector_score, _eligible as eligible_score
+    from ._cuda import _fp32_logp, _eligible as eligible_score
     from hashlib import sha256
     from pathlib import Path
     original = module.forward
@@ -115,7 +115,6 @@ def ppo_response_backward(trainer, *, frozen_output=False):
             or sha256(source.read_bytes()).hexdigest() !=
                 "e1a6acd42c169f731056bb02b14f0096008c6def977822f325c1a7bf1f645d1f"):
         raise ValueError("Expected pinned TRL scoring function")
-    vector = _vector_score(score, torch)
     if (frozen_output is not True or type(trainer.model) is not module.PolicyAndValueWrapper
             or trainer.model.policy is not trainer.policy_model
             or type(original) is not FunctionType or original.__globals__ is not vars(module)
@@ -127,10 +126,12 @@ def ppo_response_backward(trainer, *, frozen_output=False):
 
     @wraps(score)
     def selected(logits, index):
-        if (torch.is_grad_enabled() and logits.requires_grad and logits.dtype == torch.float32
+        # Only an outstanding compact projection may consume this reduction.
+        if (counts["calls"] == counts["scored"] + 1 and torch.is_grad_enabled()
+                and logits.requires_grad and logits.dtype == torch.float32
                 and eligible_score(logits, index, torch)):
             counts["scored"] += 1
-            return vector(logits, index)
+            return _fp32_logp(logits, index, torch)
         return score(logits, index)
 
     @wraps(train)
