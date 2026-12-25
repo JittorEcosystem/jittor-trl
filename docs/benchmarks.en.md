@@ -83,3 +83,7 @@ The preference and environment benchmarks accept `--nonfla --cuda-extension --pu
 ### Feature reuse during unpaired reference scoring
 
 For a deterministic frozen backbone with only the final normalization weight trainable, BCO can combine `--public-reference-mode` with `--public-reference-features=32`. Reference scoring temporarily enables gradients to follow the training path. Only gradient-free inputs to the final normalization are stored, after scoring successfully detaches the logits. The first training match is recomputed and checked byte for byte. A mismatch prevents further hits. This combination excludes grouped reference passes and auxiliary scoring. Report hits, rejections and bypasses alongside separate reference, training and combined times.
+
+### Experimental Nash-MD mixture
+
+For Nash-MD with paired prefill, pass mixture_last=True to compact_completion_scores or use `--public-mixture-last`. This opt-in path targets the standard single-token sampler in TRL 0.29.1 and Transformers 5.9.0. Both models still produce their original outputs for hooks and scoring. Only the final position enters the geometric mixture and normalization inside sampling. Single-row or mismatched shapes retain the full computation. Leave it off for custom generation, modified mixture logic and observers of all mixed rows. The compact_scores fields mixture_last, mixture_full and mixture_rows_saved count reduced calls, full calls and omitted mixture rows. End-to-end CUDA performance remains unverified.

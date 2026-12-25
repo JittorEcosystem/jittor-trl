@@ -44,7 +44,12 @@ def main():
     parser.add_argument("--public-prefill", action="store_true")
     parser.add_argument("--public-replay-min-ms",type=float,default=0.)
     parser.add_argument("--public-independent-rollout", action="store_true")
+    parser.add_argument("--public-mixture-last", action="store_true")
     opts = parser.parse_args()
+    if opts.public_mixture_last and not (
+            opts.task == "nash_md" and opts.public_prefill and opts.backend == "jittor"
+            and opts.nonfla and opts.cuda_extension and not opts.compare_tail):
+        parser.error("Last-row mixture requires paired Nash-MD generation with full model outputs")
     if opts.public_independent_rollout and not (
             opts.backend == "jittor" and opts.nonfla and opts.cuda_extension
             and opts.task in ("online_dpo", "rloo") and not opts.static_rollout):
@@ -426,7 +431,8 @@ def main():
                 if jt and opts.nonfla and task in ("nash_md", "xpo"):
                     from jittor_trl_cuda.online_memory import compact_completion_scores
                     coverage["compact_scores"] = stack.enter_context(
-                        compact_completion_scores(trainer, causal_suffix=opts.public_online_suffix, prefill=prefill))
+                        compact_completion_scores(trainer, causal_suffix=opts.public_online_suffix, prefill=prefill,
+                                                  mixture_last=opts.public_mixture_last))
                 if opts.public_walk:
                     from jittor_trl_cuda.training import stable_module_walks
                     owners = [model, reference]

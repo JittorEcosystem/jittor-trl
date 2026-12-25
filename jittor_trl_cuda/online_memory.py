@@ -257,6 +257,53 @@ def _completion_call(pair, owner, policy, reference, context, counts, torch, dat
     return pair(SimpleNamespace(ref_model=wrap(reference)), wrap(policy), *data, context)
 
 
+def _last_row_mixture(wrapper, counts):
+    """Specialize only Transformers' single-token sampler on a private wrapper."""
+    import torch
+
+    class LastRowMixture(wrapper):
+        @torch.inference_mode()
+        def _next_row(self, *args, **kwargs):
+            output = self.model(*args, **kwargs)
+            policy = output.logits
+            reference = self.ref_model(*args, **kwargs).logits
+            # Call both networks normally, including their full output hooks.
+            # Only the downstream row-wise mixture has a single-row consumer.
+            if (policy.ndim == 3 and policy.shape == reference.shape
+                    and policy.shape[1] > 1 and policy.dtype == reference.dtype
+                    and policy.device == reference.device
+                    and type(self.mixture_coef) in (int, float)):
+                counts["mixture_rows_saved"] += policy.shape[0] * (policy.shape[1] - 1)
+                policy = policy[:, -1:, :]
+                reference = reference[:, -1:, :]
+                counts["mixture_last"] += 1
+            else:
+                counts["mixture_full"] += 1
+            output.logits = torch.nn.functional.log_softmax(
+                self.mixture_coef * reference + (1 - self.mixture_coef) * policy, dim=-1)
+            return output
+
+        def _sample(self, *args, **kwargs):
+            with _override(self, "forward", self._next_row):
+                return super()._sample(*args, **kwargs)
+
+    return LastRowMixture
+
+
+def _last_row_generation(generate, module, counts):
+    from transformers import __version__, GenerationMixin
+    wrapper = module.GeometricMixtureWrapper
+    if (__version__ != "5.9.0" or wrapper.__module__ != module.__name__
+            or wrapper._sample is not GenerationMixin._sample):
+        raise ValueError("Expected the standard TRL mixture and Transformers 5.9.0 sampler")
+    counts.update(mixture_last=0, mixture_full=0, mixture_rows_saved=0)
+    fn = generate.__func__
+    env = dict(fn.__globals__, GeometricMixtureWrapper=_last_row_mixture(wrapper, counts))
+    private = FunctionType(fn.__code__, env, fn.__name__, fn.__defaults__, fn.__closure__)
+    private.__kwdefaults__ = fn.__kwdefaults__
+    return private.__get__(generate.__self__)
+
+
 def _paired_generation(generate, prefill, jt, counts):
     """Keep dynamic prefix cache hits and misses out of automatic graph replay."""
     counts["paired_generation"] = 0
@@ -273,14 +320,19 @@ def _paired_generation(generate, prefill, jt, counts):
 
 
 @contextmanager
-def compact_completion_scores(trainer, *, causal_suffix=False, prefill=None):
+def compact_completion_scores(trainer, *, causal_suffix=False, prefill=None, mixture_last=False):
     """Materialize XPO or Nash-MD scores before the next forward.
 
     Opt in only when both causal models honor integer logits_to_keep exactly,
     with no hooks or other consumers requiring full prompt logits. The pinned
     scoring method sees the same completion slice. An explicit paired prefill
     window also suspends automatic graph replay during generation.
+    mixture_last requires Nash-MD with the unmodified single-token sampler.
+    It reduces only the internal mixture after both full model forwards.
     """
+    if type(mixture_last) is not bool or (mixture_last and (
+            prefill is None or type(trainer).__module__ != "trl.experimental.nash_md.nash_md_trainer")):
+        raise ValueError("Last-row mixtures require Nash-MD with paired generation")
     if type(causal_suffix) is not bool:
         raise ValueError("Expected a boolean causal_suffix")
     import torch
@@ -330,6 +382,8 @@ def compact_completion_scores(trainer, *, causal_suffix=False, prefill=None):
             raise ValueError("Expected a paired prefill scope and separate reference")
         generate = _verify(trainer, module, cls, "_generate_completions", TARGETS[module.__name__])
 
+        if mixture_last:
+            generate = _last_row_generation(generate, module, counts)
         pair_generate = _paired_generation(generate, prefill, jt, counts)
         with _override(trainer, "_generate_completions", pair_generate):
             yield counts
