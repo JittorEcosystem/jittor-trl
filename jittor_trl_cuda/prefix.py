@@ -16,7 +16,10 @@ class PairedPrefill:
     backbones. The first matching pair must produce byte-identical features.
     Use a separate instance per trainer and prefix scope.
     """
-    def __init__(self, *, shared_decode=False):
+    def __init__(self, *, shared_decode=False, implicit_positions_only=False):
+        if type(implicit_positions_only) is not bool:
+            raise TypeError("implicit_positions_only must be a bool")
+        self.implicit_positions_only = implicit_positions_only
         if type(shared_decode) is not bool:
             raise TypeError("shared_decode must be a bool")
         self.shared_decode = shared_decode
@@ -160,6 +163,13 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             cache = score_cache
             if window is not None:
                 seen_owners, cache = window
+                # A separate rollout may supply positions explicitly while
+                # paired generation delegates them to the model. Never
+                # equate these conventions or retain entries across them.
+                if prefill.implicit_positions_only and (len(args) > 1 or kw.get("position_ids") is not None):
+                    cache.clear()
+                    stats["position_skips"] = stats.get("position_skips", 0) + 1
+                    return original(*args, **kw)
                 repeated = id(core) in seen_owners
                 if repeated and not prefill.shared_decode:
                     stats["decode_skipped"] += 1

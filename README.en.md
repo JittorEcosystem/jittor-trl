@@ -181,3 +181,5 @@ Changing projection row counts may change rounding. Keep this option off when
 observers require full position outputs.
 
 For single-process decoder-only CPO in TRL 0.29.1 with nonzero cpo_alpha and no auxiliary loss, eligible CUDA FP32 batches reuse chosen log probabilities for cross entropy. The denominator counts valid chosen tokens across the batch. IPO and SimPO still average per row. Full logits are preserved. The counter is cpo_shared_nll.
+
+For cache-free paired generation, `PairedPrefill(implicit_positions_only=True)` limits sharing to calls that let the model assign positions. Explicit position IDs or extra positional arguments clear the generation cache and run the original forward. The default remains off. Use this only when the separate rollout supplies positions and the paired calls omit them. The option never changes positions or merges distinct inputs.

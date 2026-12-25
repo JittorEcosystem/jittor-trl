@@ -105,3 +105,28 @@ def test_paired_generation_restores_replay_and_window():
         wrapped(9, fail=True)
     assert flags["auto_graph_replay"] == 0 and window._window.get() is None
     assert counts == {"paired_generation": 2}
+
+
+def test_implicit_position_scope(monkeypatch):
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(Tensor=Tensor, is_grad_enabled=lambda: False))
+    with pytest.raises(TypeError):
+        PairedPrefill(implicit_positions_only=1)
+    window = PairedPrefill(shared_decode=True, implicit_positions_only=True)
+    weight, x = Tensor(b"weight"), Tensor(b"abc")
+    a, b = Model(weight, 2), Model(weight, 3)
+    with shared_prefix(a, b, a.body.norm, b.body.norm, step=lambda: 0, state_token=lambda m: 0,
+                       prefill=window, enabled=lambda: False) as stats:
+        for _ in range(2):
+            with window.generation():
+                before = a.calls
+                for _ in range(2):
+                    a.forward(x, use_cache=False, position_ids=Tensor(b"pos"))
+                assert a.calls == before + 2
+                assert not window._window.get()[1]
+                a.forward(x, use_cache=False, position_ids=None)
+                assert b.forward(x, use_cache=False, position_ids=None).last_hidden_state == b"abc"*3
+                assert window._window.get()[1]
+                a.forward(x, use_cache=False, position_ids=Tensor(b"pos"))
+                assert not window._window.get()[1]
+        assert stats["prefill_checks"] == stats["prefill_hits"] == 1
+        assert stats["position_skips"] == 6

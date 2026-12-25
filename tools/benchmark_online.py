@@ -40,6 +40,7 @@ def main():
                         help="Declare the named fields output-only in cache-free text scoring")
     parser.add_argument("--public-score-metadata", action="append", default=[])
     parser.add_argument("--public-paired-decode", action="store_true")
+    parser.add_argument("--public-implicit-positions", action="store_true")
     parser.add_argument("--public-prefill", action="store_true")
     parser.add_argument("--public-replay-min-ms",type=float,default=0.)
     parser.add_argument("--public-independent-rollout", action="store_true")
@@ -52,6 +53,8 @@ def main():
         parser.error("Frozen replay requires exclusive ownership of isolated layers")
     if opts.public_scoring_only and (opts.task != "online_dpo" or not opts.public_prefix):
         parser.error("Scoring-only reuse requires the Online DPO prefix")
+    if opts.public_implicit_positions and not opts.public_prefill:
+        parser.error("Implicit position scope requires paired prefill")
     if opts.public_paired_decode and not opts.public_prefill:
         parser.error("Paired decoding requires paired prefill")
     if opts.public_prefill and (not opts.public_prefix or opts.public_score_metadata
@@ -418,7 +421,8 @@ def main():
                 prefill = None
                 if opts.public_prefill:
                     from jittor_trl_cuda.prefix import PairedPrefill
-                    prefill = PairedPrefill(shared_decode=opts.public_paired_decode)
+                    prefill = PairedPrefill(shared_decode=opts.public_paired_decode,
+                                            implicit_positions_only=opts.public_implicit_positions)
                 if jt and opts.nonfla and task in ("nash_md", "xpo"):
                     from jittor_trl_cuda.online_memory import compact_completion_scores
                     coverage["compact_scores"] = stack.enter_context(
