@@ -1,6 +1,6 @@
 """Avoid a model traversal in the empty no-grad block of TRL 0.29.1."""
 from contextlib import nullcontext
-from contextvars import ContextVar
+from jittor_trl_cuda._scope import CallScope
 from functools import wraps
 from hashlib import sha256
 from pathlib import Path
@@ -19,7 +19,7 @@ def unused(trainer):
 
 
 def wrappers(cls, score, disable):
-    active = ContextVar("trl_grpo_score", default=None)
+    active = CallScope("trl_grpo_score", default=None)
 
     @wraps(score)
     def run(self, *args, **kwargs):

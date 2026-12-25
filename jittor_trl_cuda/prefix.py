@@ -1,6 +1,6 @@
 """Step-local sharing of deterministic hidden states, never output scores."""
 from contextlib import contextmanager
-from contextvars import ContextVar
+from jittor_trl_cuda._scope import CallScope
 from collections import OrderedDict
 from functools import wraps
 
@@ -23,7 +23,7 @@ class PairedPrefill:
         if type(shared_decode) is not bool:
             raise TypeError("shared_decode must be a bool")
         self.shared_decode = shared_decode
-        self._window = ContextVar("paired_prefill", default=None)
+        self._window = CallScope("paired_prefill", default=None)
 
     @contextmanager
     def generation(self):

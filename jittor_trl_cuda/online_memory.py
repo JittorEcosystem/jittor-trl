@@ -1,6 +1,6 @@
 """Bound temporary storage for source-pinned TRL online scoring."""
 from contextlib import contextmanager
-from contextvars import ContextVar
+from jittor_trl_cuda._scope import CallScope
 from inspect import signature, Parameter
 from functools import wraps
 from hashlib import sha256
@@ -51,7 +51,7 @@ def _ppo_policy_scores(policy, torch, counts):
 def _score_decoders(model, reference, counts):
     """Suppress implicit decoder caching only inside independent full scores."""
     from contextlib import ExitStack
-    active = ContextVar("ppo_score", default=False)
+    active = CallScope("ppo_score", default=False)
     fields = {"input_ids", "attention_mask", "position_ids", "return_dict", "output_hidden_states"}
     policies = (model.policy, reference)
     decoders = tuple(net.get_decoder() for net in policies)
@@ -181,7 +181,7 @@ def _compact_score(score, torch, counts):
     return call
 
 
-_scoring = ContextVar("jittor_trl_completion_scoring", default=None)
+_scoring = CallScope("jittor_trl_completion_scoring", default=None)
 
 
 def scoring_active(trainer):
@@ -336,7 +336,7 @@ def compact_completion_scores(trainer, *, causal_suffix=False, prefill=None):
 
 
 
-_tail_scope = ContextVar("online_tail_scope", default=None)
+_tail_scope = CallScope("online_tail_scope", default=None)
 
 
 def _tail_request(owner, model, length, completion, vision):

@@ -465,8 +465,8 @@ class _ScoreWindow:
 
 
 def _rollout_calls(owner, rollout, score, torch, observers, stats, window=None):
-    from contextvars import ContextVar
-    active = ContextVar("rloo_scoring", default=False)
+    from jittor_trl_cuda._scope import CallScope
+    active = CallScope("rloo_scoring", default=False)
     network = owner.model
 
     @wraps(rollout)

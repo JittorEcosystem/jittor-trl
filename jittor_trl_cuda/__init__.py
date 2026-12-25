@@ -16,9 +16,9 @@ def enable():
 
 
 from contextlib import contextmanager
-from contextvars import ContextVar
+from jittor_trl_cuda._scope import CallScope
 
-_active_counts = ContextVar("trl_cuda_calls", default=None)
+_active_counts = CallScope("trl_cuda_calls", default=None)
 
 
 @contextmanager
