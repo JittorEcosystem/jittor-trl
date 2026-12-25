@@ -52,13 +52,28 @@ class TrainingTests(unittest.TestCase):
                 return Result(last_hidden_state=self.norm(x))
         import copy
         torch.manual_seed(17)
-        for size in (2,3,5,4):
+        for size in (2,3,5,4,6):
             owner=Trainer()
             owner.state=NS(global_step=0,max_steps=7)
             net=Net()
             frozen = size == 4
             if frozen:
                 net.requires_grad_(False)
+            kwargs={}
+            if size==6:
+                teacher=copy.deepcopy(net,{id(net.fc.weight):net.fc.weight}).eval().requires_grad_(False)
+                owner.args=NS(**vars(owner.args),lmbda=0.,seq_kd=False)
+                kwargs=dict(teacher=teacher,teacher_norm=teacher.norm)
+                for probability, seq, training in ((0.5, False, False), (0., True, False), (0., False, True)):
+                    owner.args.lmbda, owner.args.seq_kd = probability, seq
+                    teacher.train(training)
+                    with self.assertRaisesRegex(ValueError, "offline teacher"):
+                        with training_features(owner, net, net.norm, size=size, state_token=lambda m:1,
+                                               independent=True, deterministic_order=True, **kwargs):
+                            self.fail("Online or training-mode teacher must not use grouped features")
+                teacher.eval()
+                self.assertNotIn("get_batch_samples", vars(owner))
+                self.assertNotIn("forward", vars(net))
             ref=copy.deepcopy(net)
             opts=[torch.optim.SGD(m.parameters(),lr=.01,momentum=.9) for m in (net,ref)]
             heads=[torch.nn.Linear(3,1,bias=False) for _ in range(2)]
@@ -68,7 +83,7 @@ class TrainingTests(unittest.TestCase):
             data=[dict(input_ids=torch.arange(6).view(2,3)+i,attention_mask=torch.ones(2,3),use_cache=False) for i in range(8)]
             stream=iter(data)
             with training_features(owner, net, net.norm, size=size, state_token=lambda m:1,
-                                   independent=True, deterministic_order=True, frozen_body=frozen) as stats:
+                                   independent=True, deterministic_order=True, frozen_body=frozen, **kwargs) as stats:
                 for i in range(7):
                     owner.state.global_step=i
                     (b,),n=owner.get_batch_samples(stream,1,None)
@@ -82,13 +97,21 @@ class TrainingTests(unittest.TestCase):
                         else:
                             m(**b).last_hidden_state.sum().backward()
                         o.step()
+                    if kwargs:
+                        with torch.no_grad():
+                            expected=teacher.norm(teacher.fc(b["input_ids"].float().unsqueeze(-1).expand(-1,-1,3)))
+                            self.assertTrue(torch.equal(teacher(**b).last_hidden_state,expected))
                     self.assertTrue(torch.equal(net.norm.weight,ref.norm.weight))
                     if frozen:
                         self.assertTrue(torch.equal(heads[0].weight,heads[1].weight))
                         self.assertTrue(torch.equal(heads[0].weight.grad,heads[1].weight.grad))
                     else:
                         self.assertTrue(torch.equal(net.norm.weight.grad,ref.norm.weight.grad))
-                self.assertEqual(stats['batching']['served'],6 if size in (2,3) else 7)
+                self.assertEqual(stats['batching']['served'],6 if size in (2,3,6) else 7)
+                if kwargs:
+                    self.assertEqual(stats["prefix"]["pair_checks"],1)
+                    self.assertEqual(stats["prefix"]["hits"],5)
+                    self.assertEqual(stats["prefix"]["pair_rejected"],0)
             self.assertIs(next(stream),data[7])
             self.assertNotIn("get_batch_samples",vars(owner))
             self.assertNotIn("forward",vars(net))

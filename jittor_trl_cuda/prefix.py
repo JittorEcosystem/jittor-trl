@@ -234,7 +234,8 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                         valid = valid and origin is core and _valid_metadata(metadata, core, torch, ids.numel())
             except (ValueError,AttributeError,TypeError,RuntimeError):
                 return bypass()
-            if training_groups is not None:
+            group = None
+            if training_groups is not None and core is policy:
                 if not core.training or (not frozen_body and not torch.is_grad_enabled()):
                     return bypass()
                 if kw.get("use_cache") is not False:
@@ -247,10 +248,14 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                     group = training_groups._get(core, original, norm, args, kw, stamp, before, torch)
                 if group is None:
                     return bypass()
-                cls, hidden = group
-                stats["hits"] += 1
                 _count("training_features")
-                return cls(last_hidden_state=norm(hidden))
+                if reference is policy:
+                    cls, hidden = group
+                    stats["hits"] += 1
+                    return cls(last_hidden_state=norm(hidden))
+                # A new student group supplies a live normalization below.
+                # Only the teacher can consume the step-local cached prefix.
+                valid = False
             # Cross-owner reuse requires an independent forward under the same
             # state. The input is part of the cache key, not the attestation.
             candidate = None
@@ -284,7 +289,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             stats["misses"]+=1
             if recording is not None and not collecting and candidate is None:
                 return original(*args, **kw)
-            grouped = None
+            grouped = group
             if collecting and groups is not None:
                 grouped = groups._get(core, original, norm, args, kw, stamp, before, torch)
             seen=[]
@@ -666,7 +671,8 @@ def _training_inputs(trainer, batch, layout):
 
 @contextmanager
 def training_features(trainer, backbone, final_norm, *, size, state_token,
-                      deterministic_order=False, independent=False, layout="text", frozen_body=False):
+                      deterministic_order=False, independent=False, layout="text", frozen_body=False,
+                      teacher=None, teacher_norm=None):
     """Group only frozen feature extraction in a sequential single-device epoch.
 
     The loader must be deterministic, independent of training and free of
@@ -674,7 +680,7 @@ def training_features(trainer, backbone, final_norm, *, size, state_token,
     The first forward in each group pays for feature extraction. Report
     total elapsed time over complete groups alongside raw step timings.
     """
-    from collections import deque
+    from collections import deque, OrderedDict
     from .training import _override
     args = trainer.args
     if (deterministic_order is not True or independent is not True
@@ -688,6 +694,13 @@ def training_features(trainer, backbone, final_norm, *, size, state_token,
     if layout not in ("text", "cpo", "orpo") or (layout != "text" and (
             trainer.is_encoder_decoder or trainer.aux_loss_enabled)):
         raise ValueError("Expected decoder-only text or paired inputs")
+    if (teacher is None) != (teacher_norm is None):
+        raise ValueError("Supply both the teacher and its final normalization")
+    if teacher is not None and (teacher is backbone or layout != "text" or frozen_body
+            or teacher.training or any(p.requires_grad for p in teacher.parameters())
+            or args.lmbda != 0 or args.seq_kd):
+        raise ValueError("Expected a frozen offline teacher with student-owned inputs")
+    entries = OrderedDict()
     groups = ReferenceGroups(size, independent=independent)
     original = trainer.get_batch_samples
     pending = deque()
@@ -717,11 +730,15 @@ def training_features(trainer, backbone, final_norm, *, size, state_token,
             def plan():
                 return tuple(_training_inputs(trainer, batch, layout) for batch in batches)
             groups._active = [plan, 0, None]
+        # The offline teacher may only reuse features within the same update.
+        entries.clear()
         return pending.popleft()
 
     try:
         with _override(trainer, "get_batch_samples", samples), _shared(
-                backbone, backbone, final_norm, final_norm, step=lambda:0,
+                backbone, backbone if teacher is None else teacher, final_norm,
+                final_norm if teacher is None else teacher_norm, step=lambda:0,
+                verify_pair=teacher is not None, entries=entries,
                 state_token=state_token, history=False, capacity=1, training_groups=groups,
                 frozen_body=frozen_body) as stats:
             yield dict(prefix=stats, batching=groups.stats)

@@ -41,7 +41,11 @@ def main():
     add_roster_options(parser)
     parser.add_argument("--public-prefix",action="store_true")
     parser.add_argument("--trajectory", action="store_true")
+    parser.add_argument("--public-training-groups",type=int,default=0)
     opts = parser.parse_args()
+    if opts.public_training_groups and not (opts.public_prefix and opts.public_training_groups >= 2
+                                            and 5 % opts.public_training_groups == 0):
+        parser.error("Expected grouped offline prefixes aligned with complete measured intervals")
     validate_roster_options(parser, opts)
     if opts.trajectory and not opts.nonfla:
         parser.error("Full trajectories require isolated arms")
@@ -231,8 +235,17 @@ def main():
             if opts.public_prefix:
                 from jittor_trl_cuda.prefix import shared_prefix as installed_prefix
                 right = teacher.model.text_model if hasattr(teacher.model,"text_model") else teacher.model.language_model
-                stats=stack.enter_context(installed_prefix(model.model,teacher.model,text.norm,right.norm,
-                    verify_pair=True,step=lambda:steps[0],state_token=lambda core:(args.seed,args.bf16,args.fp16)))
+                if opts.public_training_groups:
+                    from jittor_trl_cuda.prefix import training_features
+                    groups=stack.enter_context(training_features(
+                        trainer,model.model,text.norm,size=opts.public_training_groups,
+                        state_token=lambda core:(args.seed,args.bf16,args.fp16,torch.is_autocast_enabled()),
+                        deterministic_order=True,independent=True,teacher=teacher.model,teacher_norm=right.norm))
+                    coverage["training_groups"]=groups
+                    stats=groups["prefix"]
+                else:
+                    stats=stack.enter_context(installed_prefix(model.model,teacher.model,text.norm,right.norm,
+                        verify_pair=True,step=lambda:steps[0],state_token=lambda core:(args.seed,args.bf16,args.fp16)))
             if jt and not opts.nonfla:
                 if opts.share_prefix:
                     from shared_prefix import shared_prefix
