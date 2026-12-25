@@ -79,3 +79,7 @@ KTO 扩展对满足对齐要求的 FP32 词表归一化按输入长度、词表�
 ## 训练归一化缩放权重
 
 偏好训练和环境基准可以在 Jittor CUDA 组联合使用 `--nonfla --cuda-extension --public-scaled --public-train-scale`。这会为 scaled 公式启用公开的 `optimizations(..., train_scale=True)`，适用于输入冻结、缩放权重可训练的 FP32 归一化层。运行前关闭 TF32 和自动混合精度。需要支持 `scale_dot` 计数的 jittor-transformers。未实际执行缩放反向或反向时发生精度回退则验证失败。
+
+### 未配对参考打分的特征复用
+
+仅在主干冻结、前向确定、只训练最后归一化权重时，BCO 可以同时使用 `--public-reference-mode` 和 `--public-reference-features=32`。参考打分临时开启梯度以匹配训练计算路径。适配层在打分输出成功分离后才保存不带梯度的归一化前特征。首次训练匹配时重新计算并逐字节核对，差异会阻止后续命中。这个组合不支持参考合批和辅助打分。记录命中、拒绝及绕过次数，分别报告预计算、训练和总用时。

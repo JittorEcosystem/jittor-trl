@@ -79,3 +79,7 @@ In the pinned PPO fixture, `--reuse-critic` allows a frozen, deterministic refer
 ## Training normalization scales
 
 The preference and environment benchmarks accept `--nonfla --cuda-extension --public-scaled --public-train-scale` on Jittor CUDA. This enables public `optimizations(..., train_scale=True)` for the scaled formula with frozen inputs and trainable FP32 normalization scales. Disable TF32 and autocast. Use a jittor-transformers build that reports `scale_dot`. Validation fails on missing scale backward execution or a precision fallback during backward.
+
+### Feature reuse during unpaired reference scoring
+
+For a deterministic frozen backbone with only the final normalization weight trainable, BCO can combine `--public-reference-mode` with `--public-reference-features=32`. Reference scoring temporarily enables gradients to follow the training path. Only gradient-free inputs to the final normalization are stored, after scoring successfully detaches the logits. The first training match is recomputed and checked byte for byte. A mismatch prevents further hits. This combination excludes grouped reference passes and auxiliary scoring. Report hits, rejections and bypasses alongside separate reference, training and combined times.

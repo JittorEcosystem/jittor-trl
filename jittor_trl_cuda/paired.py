@@ -338,7 +338,8 @@ class _UnpairedView:
         from types import SimpleNamespace
         if self.network is not self.owner.model or self.owner.ref_model is not None:
             raise RuntimeError("Reference model changed during precomputation")
-        with self.torch.enable_grad():
+        from .prefix import _reference_forward
+        with self.torch.enable_grad(), _reference_forward(self.network):
             logits = self.network(*args, **kwargs).logits.detach()
         self.stats["calls"] += 1
         _count(self.counter)

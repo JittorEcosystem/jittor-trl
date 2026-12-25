@@ -9,6 +9,22 @@ from .critic import _key
 from ._state import unchanged
 
 
+_detached_reference = CallScope("detached_reference", default=None)
+
+
+@contextmanager
+def _reference_forward(network):
+    """Publish one frozen feature only after the scoring view detaches its output."""
+    pending = []
+    token = _detached_reference.set((network, pending))
+    try:
+        yield
+    finally:
+        _detached_reference.reset(token)
+    if len(pending) == 1:
+        pending[0]()
+
+
 class PairedPrefill:
     """Share prompts and optionally matching full decoding inputs within a pair.
 
@@ -191,6 +207,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 cache.clear()
                 return original(*args,**kw)
             collecting = False
+            pending = None
             if recording is not None:
                 collecting = recording()
                 if collecting is True and not was_collecting:
@@ -204,7 +221,11 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                     text_config = getattr(config, "get_text_config", lambda: None)()
                     cache_off = (getattr(config, "use_cache", None) is False and
                                  getattr(text_config, "use_cache", None) is False)
-                if (type(collecting) is not bool or (collecting and grad_mode)
+                if collecting is True and grad_mode and groups is None and not auxiliary_scores:
+                    call = _detached_reference.get()
+                    if call is not None and getattr(call[0], "model", None) is core:
+                        pending = call[1]
+                if (type(collecting) is not bool or (collecting and grad_mode and pending is None)
                         or (not collecting and not grad_mode and not auxiliary_scores)
                         or not collecting and not core.training
                         or not cache_off):
@@ -368,6 +389,20 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                                 checked_modes.add(grad_mode)
                     if recording is not None:
                         if not collecting:
+                            return result
+                        if pending is not None:
+                            version = hidden._version
+                            cls = type(result)
+                            def publish():
+                                if version != hidden._version or before != stamp():
+                                    cache.clear()
+                                    return
+                                if len(cache) >= capacity:
+                                    cache.popitem(last=False)
+                                    stats["evicted"] += 1
+                                cache[key] = (hidden, version, cls, core, metadata)
+                                stats["stored"] += 1
+                            pending.append(publish)
                             return result
                         stats["stored"] += 1
                         if len(cache) >= capacity:
@@ -545,7 +580,10 @@ def reference_features(backbone, final_norm, *, recording, state_token,
 
     Only for a single owner with a pure, mode-independent text prefix, no
     untracked mutation, randomness, or parameter sharing with the live head.
-    recording() must be True only inside existing no-grad reference forwards.
+    recording() must be True only during no-grad reference scoring or the
+    single-backbone unpaired scoring view that detaches its logits. The
+    latter excludes grouped recording and auxiliary scores. The pre-norm
+    hidden state must have no gradient in both cases.
     Training uses the exact input, layout and prefix version. The first match
     is recomputed and checked byte for byte before allowing later matches.
     state_token(core) covers external precision, configuration and adapters.
