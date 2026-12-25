@@ -29,7 +29,10 @@ def main():
     parser.add_argument("--public-no-critic-cache", action="store_true")
     parser.add_argument("--public-critic-order", action="store_true")
     parser.add_argument("--public-replay-min-ms",type=float,default=0.)
+    parser.add_argument("--public-no-score-cache", action="store_true")
     opts = parser.parse_args()
+    if opts.public_no_score_cache and not (opts.nonfla and opts.cuda_extension and not opts.public_no_critic_cache):
+        parser.error("Independent cache-free scores require the isolated candidate")
     if opts.public_replay_min_ms and not (opts.nonfla and opts.cuda_extension and not opts.public_blocks):
         parser.error("Frozen replay requires exclusive ownership of isolated layers")
     if opts.public_critic_order and not opts.public_no_critic_cache:
@@ -365,7 +368,9 @@ def main():
             if jt and opts.nonfla:
                 from jittor_trl_cuda.online_memory import ppo_independent_forwards
                 cache_stats = stack.enter_context(ppo_independent_forwards(
-                    trainer, no_policy_cache=opts.public_no_policy_cache))
+                    trainer, no_policy_cache=opts.public_no_policy_cache, no_score_cache=opts.public_no_score_cache))
+                if opts.public_no_score_cache:
+                    coverage["score_cache"] = cache_stats
                 if opts.public_no_policy_cache:
                     coverage["policy_cache"] = cache_stats
                 coverage["auto_graph_replay"]=int(jt.flags.auto_graph_replay)

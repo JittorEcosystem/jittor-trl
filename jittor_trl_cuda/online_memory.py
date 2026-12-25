@@ -48,15 +48,77 @@ def _ppo_policy_scores(policy, torch, counts):
 
 
 @contextmanager
-def ppo_independent_forwards(trainer, *, no_policy_cache=False):
+def _score_decoders(model, reference, counts):
+    """Suppress implicit decoder caching only inside independent full scores."""
+    from contextlib import ExitStack
+    active = ContextVar("ppo_score", default=False)
+    fields = {"input_ids", "attention_mask", "position_ids", "return_dict", "output_hidden_states"}
+    policies = (model.policy, reference)
+    decoders = tuple(net.get_decoder() for net in policies)
+    if (decoders[0] is decoders[1] or any(d is n for d in decoders for n in (*policies, model))
+            or model.critic_backbone.get_decoder() is not decoders[1]
+            or any(getattr(net.config, "use_cache", None) is not False for net in policies)):
+        raise ValueError("Expected independent policy and shared reference/value decoders")
+
+    def enter(owner):
+        original = owner.forward
+        @wraps(original)
+        def forward(*args, **kw):
+            score = (not args and kw.keys() == fields and kw["return_dict"] is True
+                     and kw["output_hidden_states"] is True
+                     and all(getattr(net.config, "use_cache", None) is False for net in policies))
+            token = active.set(score)
+            try:
+                return original(*args, **kw)
+            finally:
+                active.reset(token)
+        return forward
+
+    def inner(decoder):
+        original = decoder.forward
+        params = signature(original).parameters
+        if any(k not in params or params[k].kind not in (Parameter.KEYWORD_ONLY,
+                Parameter.POSITIONAL_OR_KEYWORD) for k in ("past_key_values", "use_cache")):
+            raise ValueError("Expected explicit past_key_values and use_cache")
+        @wraps(original)
+        def forward(*args, **kw):
+            if (active.get() and not args and kw.get("past_key_values") is None
+                    and kw.get("use_cache") is None and kw.get("cache_position") is None):
+                kw["use_cache"] = False
+                counts["disabled"] += 1
+            else:
+                counts["unchanged"] += 1
+            return original(*args, **kw)
+        return forward
+
+    with ExitStack() as stack:
+        for owner in (model, reference):
+            stack.enter_context(_override(owner, "forward", enter(owner)))
+        for decoder in decoders:
+            stack.enter_context(_override(decoder, "forward", inner(decoder)))
+        yield counts
+
+
+@contextmanager
+def ppo_independent_forwards(trainer, *, no_policy_cache=False, no_score_cache=False):
     """Keep original PPO math without retaining automatic inference graphs."""
     import jittor as jt
     from trl.experimental.ppo import ppo_trainer as module
     _verify(trainer, module, module.PPOTrainer, "train",
             "6564892eb4422586ece3a000d83177f5ae39309e950d6258a70386174f269738")
+    if type(no_score_cache) is not bool or (no_score_cache and no_policy_cache):
+        raise ValueError("Choose at most one explicit cache policy")
     if type(no_policy_cache) is not bool:
         raise ValueError("Expected a boolean policy cache option")
     with jt.flag_scope(auto_graph_replay=0):
+        if no_score_cache:
+            model = trainer.model
+            if (type(model) is not module.PolicyAndValueWrapper or model.policy is not trainer.policy_model
+                    or trainer.ref_model is None):
+                raise ValueError("Expected unsharded PPO with an independent reference")
+            with _score_decoders(model, trainer.ref_model, dict(disabled=0, unchanged=0)) as stats:
+                yield stats
+            return
         if not no_policy_cache:
             yield
             return
