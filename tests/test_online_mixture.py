@@ -64,8 +64,15 @@ def test_original_trainer_and_module_are_unchanged():
     owner = object()
     bound = method.__get__(owner)
     counts = {}
-    private = _last_row_generation(bound, module, counts)
-    assert private.__self__ is owner and counts == counters()
-    assert private.__func__.__globals__["GeometricMixtureWrapper"] is not wrapper
+    from transformers import __version__ as transformers_version
+    if transformers_version == "5.9.0":
+        private = _last_row_generation(bound, module, counts)
+        assert private.__self__ is owner and counts == counters()
+        assert private.__func__.__globals__["GeometricMixtureWrapper"] is not wrapper
+    else:
+        with pytest.raises(ValueError, match=r"Transformers 5\.9\.0 sampler"):
+            _last_row_generation(bound, module, counts)
+        assert counts == {}
+    assert module.NashMDTrainer._generate_completions is method
     assert method.__globals__["GeometricMixtureWrapper"] is wrapper
     assert module.GeometricMixtureWrapper is wrapper

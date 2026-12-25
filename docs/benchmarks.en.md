@@ -88,6 +88,8 @@ For a deterministic frozen backbone with only the final normalization weight tra
 
 For Nash-MD with paired prefill, pass mixture_last=True to compact_completion_scores or use `--public-mixture-last`. This opt-in path targets the standard single-token sampler in TRL 0.29.1 and Transformers 5.9.0. Both models still produce their original outputs for hooks and scoring. Only the final position enters the geometric mixture and normalization inside sampling. Single-row or mismatched shapes retain the full computation. Leave it off for custom generation, modified mixture logic and observers of all mixed rows. The compact_scores fields mixture_last, mixture_full and mixture_rows_saved count reduced calls, full calls and omitted mixture rows. End-to-end CUDA performance remains unverified.
 
+The default package pins Transformers 4.56.2. The optional Nash-MD `--public-mixture-last` path requires the separate Transformers 5.9.0 benchmark environment and the original sampler. Leave the option off in the default environment. Explicit requests there raise an error before changing the trainer or mixture wrapper.
+
 ### External state for cached computations
 
 Shared prefixes and cached PPO critic outputs require a state_token covering external inputs such as precision, random state and execution options. Use these scopes only with deterministic, side-effect-free frozen computations. Cache keys preserve mapping order, distinguish boolean and integer keys and preserve the sign of floating-point zero. Unsupported mapping keys bypass reuse. Reordering keyword arguments can reduce hits. A token does not make a stochastic forward deterministic.
