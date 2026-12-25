@@ -13,7 +13,7 @@ from threading import Lock
 from math import copysign
 
 
-from . import _count
+from . import _active_counts, _count
 
 
 def _same_request(left, right):
@@ -68,6 +68,10 @@ class FixedRolloutOverlap:
         self._pool = ThreadPoolExecutor(max_workers=1)
         self._handler = self._consume
         self._ns[self._key] = self._handler
+        # The consumer may be a separate asyncio task. Collect only a scalar
+        # here and publish from the owning context after successful closure.
+        self._consumed = 0
+        self._owner_counts = _active_counts.get()
         self._active = True
         return self
 
@@ -115,7 +119,7 @@ class FixedRolloutOverlap:
         if len(self._records) != index or not _same_request(self._specs[slot], (args, kwargs)):
             raise RuntimeError("Rollout input or record changed while waiting")
         if index > self.warmup:
-            _count("rollout_prefetched")
+            self._consumed += 1
             self._pending = None
         self.times.append((index, elapsed, perf_counter() - start))
         return result
@@ -140,6 +144,7 @@ class FixedRolloutOverlap:
             self._pending = self._pool.submit(self._fetch, step + 1)
 
     def __exit__(self, exc_type, exc, tb):
+        owner_counts, self._owner_counts = self._owner_counts, None
         self._active = False
         self._pool.shutdown(wait=True)
         if self._ns.get(self._key) is not self._handler:
@@ -148,3 +153,6 @@ class FixedRolloutOverlap:
         if exc_type is None and (self._pending is not None or len(self.times) != self.steps
                                  or len(self._records) != self.steps):
             raise RuntimeError("Incomplete fixed rollout")
+        if exc_type is None and owner_counts is not None and _active_counts.get() is owner_counts:
+            for _ in range(self._consumed):
+                _count("rollout_prefetched")

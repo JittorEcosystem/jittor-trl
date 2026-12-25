@@ -188,3 +188,54 @@ def test_prefetch_rejects_state_token_type_change():
             asyncio.run(ns["request"]("same"))
     assert len(records) == len(scope.times) == 1
     assert ns["request"] is original
+
+
+def test_prefetch_accounted_by_owner_only():
+    from jittor_trl_cuda import count_calls
+    scope, _, ns, records, _, _ = setup()
+    async def consume(i):
+        with count_calls() as child:
+            answer = await ns["request"]([i % 2])
+        assert not child
+        return answer
+    with count_calls() as counts:
+        with scope:
+            for i in range(9):
+                records.append(asyncio.run(consume(i)))
+                scope.after_record(i)
+        assert counts == {"rollout_prefetched": 5}
+
+
+def test_prefetch_not_counted_if_pending_when_aborted():
+    from jittor_trl_cuda import count_calls
+    scope, _, ns, records, _, _ = setup(warmup=0, period=1)
+    with count_calls() as counts:
+        with pytest.raises(RuntimeError, match="stop"):
+            with scope:
+                records.append(asyncio.run(ns["request"]([0])))
+                scope.after_record(0)
+                raise RuntimeError("stop")
+        assert not counts
+
+
+def test_prefetch_after_owner_exits_is_not_attributed_to_child():
+    from jittor_trl_cuda import count_calls
+    scope, _, ns, records, _, _ = setup(steps=2, period=1, warmup=0)
+    with scope:
+        for i in range(2):
+            with count_calls() as inner:
+                records.append(asyncio.run(ns["request"]([0])))
+                scope.after_record(i)
+            assert not inner
+
+
+def test_sync_collector_with_async_consumption():
+    from jittor_trl_cuda import count_calls
+    scope, _, ns, records, _, _ = setup(warmup=5, period=3, steps=15)
+    with count_calls() as owner:
+        with scope:
+            for i in range(15):
+                records.append(asyncio.run(ns["request"]([i % 3])))
+                scope.after_record(i)
+        assert owner == {"rollout_prefetched": 9}
+    assert len(records) == len(scope.times) == 15
