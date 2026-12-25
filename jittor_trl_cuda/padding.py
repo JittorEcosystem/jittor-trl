@@ -23,47 +23,31 @@ def pad_tokens(batch, *, torch, padding_side="right", padding_value=0, pad_to_mu
     size = width * (columns or 1)
     if len(batch) * size >= 2**31 or size > 2**31 - 256:
         return fallback()
+    # This backend uses three-digit input indices in the JIT key.
+    if len(batch) > 999:
+        return fallback()
     from . import _count
     _count("pad_tokens")
-    chunk = _chunk if columns is None else _matrix_chunk
-    shape = width if columns is None else (width, columns)
-    # One pointer and up to two int32 extents per input. Keep arguments
-    # below 4 KiB while avoiding temporary outputs for medium batches.
-    limit = 128
-    chunks = [chunk(batch[start:start+limit], shape, padding_side, padding_value, jt)
-              for start in range(0, len(batch), limit)]
-    return chunks[0] if len(chunks) == 1 else torch.cat(chunks, dim=0)
+    shape = (width,) if columns is None else (width, columns)
+    return _launch(batch, shape, padding_side, padding_value, jt)
 
 
-def _chunk(batch, width, padding_side, padding_value, jt):
-    params=','.join(f'const jittor::int64* p{i},int n{i}' for i in range(len(batch)))
-    cases=''.join(f'case {i}: row=p{i}; size=n{i}; break;' for i in range(len(batch)))
-    args=','.join(f'in{i}_p,in{i}->num' for i in range(len(batch)))
-    shift='width-size' if padding_side=='left' else '0'
-    cuda=f"""
-__global__ void pad_seq({params},jittor::int64* out,int width){{
-const jittor::int64* row=nullptr;
-int size=0;
-switch(blockIdx.x){{{cases}}}
-for(int i=threadIdx.x;i<width;i+=blockDim.x){{
-    int j=i-({shift});
-    out[blockIdx.x*width+i]=(j>=0 && j<size)?row[j]:{padding_value};
-}}
-}}
-pad_seq<<<{len(batch)},256>>>({args},out0_p,out0->shape[1]);
-CHECK(cudaGetLastError()==0);
-"""
-    return jt.code((len(batch),width),'int64',batch,cuda_src=cuda,backend='cuda')
-
-
-def _matrix_chunk(batch, shape, padding_side, padding_value, jt):
-    # TRL aligns only the sequence axis. Column zero never moves.
-    params = ','.join(f'const jittor::int64* p{i},int r{i},int c{i}' for i in range(len(batch)))
-    cases = ''.join(f'case {i}: src=p{i}; rows=r{i}; cols=c{i}; break;' for i in range(len(batch)))
-    args = ','.join(f'in{i}_p,in{i}->shape[0],in{i}->shape[1]' for i in range(len(batch)))
-    shift = 'height-rows' if padding_side == 'left' else '0'
-    cuda = f"""
-__global__ void pad_matrix({params},jittor::int64* out,int height,int width){{
+def _launch(batch, shape, padding_side, padding_value, jt):
+    # Keep kernel arguments below 4 KiB. Each launch owns disjoint rows
+    # in the same allocation, including a short final group.
+    matrix = len(shape) == 2
+    shift = "height-rows" if padding_side == "left" else "0"
+    width = "out0->shape[2]" if matrix else "1"
+    stride = f"(out0->shape[1]*{width})"
+    definitions = {}
+    launches = []
+    for start in range(0, len(batch), 128):
+        count = min(128, len(batch) - start)
+        if count not in definitions:
+            params = ",".join(f"const jittor::int64* p{i},int r{i},int c{i}" for i in range(count))
+            cases = "".join(f"case {i}: src=p{i}; rows=r{i}; cols=c{i}; break;" for i in range(count))
+            definitions[count] = f"""
+__global__ void pad_rows_{count}({params},jittor::int64* out,int height,int width){{
     const jittor::int64* src=nullptr;
     int rows=0, cols=0;
     switch(blockIdx.x){{{cases}}}
@@ -73,7 +57,12 @@ __global__ void pad_matrix({params},jittor::int64* out,int height,int width){{
         out[blockIdx.x*size+i]=(r>=0 && r<rows && c<cols)?src[r*cols+c]:{padding_value};
     }}
 }}
-pad_matrix<<<{len(batch)},256>>>({args},out0_p,out0->shape[1],out0->shape[2]);
-CHECK(cudaGetLastError()==0);
 """
-    return jt.code((len(batch), *shape), 'int64', batch, cuda_src=cuda, backend='cuda')
+        args = ",".join(f"in{i}_p,in{i}->shape[0]," + (f"in{i}->shape[1]" if matrix else "1")
+                        for i in range(start, start + count))
+        launches.append(f"""
+pad_rows_{count}<<<{count},256>>>({args},out0_p+{start}*{stride},out0->shape[1],{width});
+CHECK(cudaGetLastError()==0);
+""")
+    cuda = "".join(definitions.values()) + "".join(launches)
+    return jt.code((len(batch), *shape), "int64", batch, cuda_src=cuda, backend="cuda")
