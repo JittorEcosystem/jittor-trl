@@ -30,7 +30,10 @@ def main():
     parser.add_argument("--public-prefix",action="store_true")
     parser.add_argument("--public-score-windows",action="store_true")
     parser.add_argument("--public-walk",action="store_true")
+    parser.add_argument("--public-frozen-replay",action="store_true")
     opts = parser.parse_args()
+    if opts.public_frozen_replay and not (opts.nonfla and opts.cuda_extension and not opts.public_blocks):
+        parser.error("Replay requires the isolated candidate and exclusive frozen layer ownership")
     validate_roster_options(parser, opts)
     if (opts.public_score_windows or opts.public_walk) and not (opts.public_old_score and opts.public_prefix):
         parser.error("Scoring windows and fixed traversal require paired prefix scoring")
@@ -259,6 +262,12 @@ def main():
             if opts.nonfla:
                 from nonfla_guard import original_delta
                 coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None))
+            if opts.public_frozen_replay:
+                from jittor_trl_cuda.training import frozen_replay
+                coverage["layer_replay"] = stack.enter_context(frozen_replay(
+                    text.layers, deterministic=True,
+                    state_token=lambda layer:(args.seed,args.fp16,args.bf16,model.training),
+                ))
             if opts.public_walk:
                 from jittor_trl_cuda.training import stable_module_walks
                 coverage["module_walk"] = stack.enter_context(

@@ -403,3 +403,97 @@ def optimizations(model, *, trainer=None, fixed_topology=False,
         if clear:
             stats["clear"] = enter(stable_gradient_clear(model, fixed_topology=True))
         yield stats
+
+
+@contextmanager
+def frozen_replay(layers, *, state_token, deterministic=False, capacity=3):
+    """Opt-in for pure frozen layers. No RNG, data-dependent Python or mutable side effects.
+
+    The caller must account for external state and non-tensor configuration
+    through an immutable state_token. Require a single owner with no global
+    hooks, tied storage, mutation or unregistered trainable captures. Only
+    tensor inputs without gradients, tuples and simple constants are eligible.
+    An input shape, layout or dtype needs its own recording. A changed module
+    registry, parameter version or mode invalidates all captures for that layer.
+    Use outside activation checkpointing and distributed training only.
+    """
+    import torch, jittor as jt
+    from jittor_trl_cuda._state import unchanged
+    from contextlib import ExitStack
+    from jittor.compat.torch.publication import namespace_owner
+    if namespace_owner(torch) is not jt:
+        raise RuntimeError("Frozen layer replay requires Jittor torch")
+    layers = tuple(layers)
+    if not layers or len(set(map(id,layers))) != len(layers):
+        raise ValueError("Supply distinct nonempty frozen layers")
+    owners = set()
+    for layer in layers:
+        ids = set(map(id,layer.modules()))
+        if ids & owners:
+            raise ValueError("Overlapping layer trees cannot be captured separately")
+        owners.update(ids)
+    if deterministic is not True or not callable(state_token) or type(capacity) is not int or capacity<1:
+        raise ValueError("Expected deterministic layers and positive signature capacity")
+    counters=dict(eager=0, captured=0, replayed=0, graph=0, fallback=0, invalidated=0, full=0)
+    def install(layer, stack):
+        orig=layer.forward
+        modules=tuple(layer.modules())
+        params,buffers=tuple(layer.parameters()),tuple(layer.buffers())
+        check=unchanged(layer,modules,params,buffers)
+        if not check() or not params:
+            raise ValueError("Expected closed frozen layer")
+        entries={}
+        def clear():
+            for entry in entries.values():
+                entry.invalidate()
+            entries.clear()
+        stack.callback(clear)
+        def signature(x):
+            if isinstance(x,torch.Tensor):
+                if x.requires_grad or not x.numel():
+                    raise ValueError()
+                return (tuple(x.shape),x.dtype,x.device,tuple(x.stride()))
+            if type(x) is tuple:return tuple(signature(i) for i in x)
+            if x is None or type(x) in (bool,int,float,str):return (type(x),x)
+            raise ValueError()
+        def state():
+            return (tuple((id(m),m.training,id(vars(m).get("forward",type(m).forward))) for m in modules),
+                    tuple((v._version,v.device,v.dtype) for v in params+buffers),
+                    state_token(layer),torch.is_autocast_enabled())
+        @wraps(orig)
+        def forward(*args,**kw):
+            nonlocal initial
+            if initial is None:
+                initial = state()
+            if not check() or state()!=initial:
+                if entries:
+                    counters["invalidated"]+=1
+                    clear()
+                counters["fallback"]+=1
+                return orig(*args,**kw)
+            try:
+                if kw.get("use_cache") or kw.get("past_key_values") is not None:raise ValueError()
+                key=(signature(args),tuple((k,signature(v)) for k,v in kw.items()))
+            except ValueError:
+                counters["fallback"]+=1
+                return orig(*args,**kw)
+            if key not in entries:
+                if len(entries)>=capacity:
+                    counters["full"]+=1
+                    return orig(*args,**kw)
+                entries[key]=jt.capture_step(orig)
+            entry=entries[key]
+            old=entry.stats.copy()
+            with torch.no_grad(),jt.flag_scope(auto_graph_replay=0):
+                result=entry(*args,**kw)
+            if entry.stats["replayed"] > old["replayed"]:
+                _count("frozen_layer_replay")
+            for name in old:
+                if name in counters:counters[name]+=entry.stats[name]-old[name]
+            return result
+        stack.enter_context(_override(layer,"forward",forward))
+        initial=None
+    with ExitStack() as stack:
+        for layer in layers:
+            install(layer,stack)
+        yield counters
