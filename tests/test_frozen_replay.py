@@ -88,6 +88,19 @@ class FrozenReplayTest(unittest.TestCase):
             finally:
                 hook.remove()
 
+    def test_single_stall_does_not_enable_replay(self):
+        import sys
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        for timestamps in ((0.,1.,2.,2.001),(0.,0.001,2.,3.)):
+            clock = SimpleNamespace(perf_counter=iter(timestamps).__next__)
+            with patch.dict(sys.modules, {"time": clock}), self.scope(min_ms=5) as stats:
+                for i in range(6):
+                    self.layer(self.torch.ones(2,3)*i).detach().cpu().numpy()
+                self.assertEqual(stats["replayed"],0)
+                self.assertEqual(stats["skipped"],4)
+                self.assertEqual(stats["captured"],0)
+
     def test_threshold(self):
         for value in (-1, float("nan"), float("inf")):
             with self.assertRaises(ValueError):
@@ -100,6 +113,7 @@ class FrozenReplayTest(unittest.TestCase):
                     self.layer(x).detach().cpu().numpy()
                 self.assertEqual(len(stats["sampled_ms"]),1)
                 self.assertEqual(stats["warmup"],1)
+                self.assertEqual(len(stats["warmup_ms"]),1)
                 self.assertEqual(stats["replayed"]>0,expect)
                 self.assertEqual(stats["skipped"],0 if expect else 4)
 
