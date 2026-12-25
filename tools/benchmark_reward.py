@@ -68,7 +68,10 @@ def main():
     from nonfla_guard import add_roster_options, validate_roster_options
     add_roster_options(p)
     p.add_argument("--public-training-groups", type=int, default=0)
+    p.add_argument("--public-replay-min-ms",type=float,default=0.)
     a = p.parse_args()
+    if a.public_replay_min_ms and not (a.nonfla and a.cuda_extension and not a.public_training_groups and not a.public_blocks):
+        p.error("Frozen replay requires exclusive ownership of isolated layers")
     if a.public_training_groups and not (a.cuda_extension and a.nonfla and
             a.public_training_groups >= 2):
         p.error("Frozen training groups must align with the warmup and measured intervals")
@@ -327,6 +330,13 @@ def main():
         elif jt and not a.nonfla and not a.plain_projections:
             from frozen_norms import frozen_norms
             body = frozen_norms(backbone, torch, jt)
+        replay_scope = nullcontext()
+        if a.public_replay_min_ms:
+            from jittor_trl_cuda.training import frozen_replay
+            text = getattr(backbone, "language_model", backbone)
+            replay_scope = frozen_replay(
+                text.layers, deterministic=True, min_ms=a.public_replay_min_ms,
+                state_token=lambda layer:(args.seed,args.fp16,args.bf16,model.training))
         group_scope = nullcontext()
         if a.public_training_groups:
             from jittor_trl_cuda.prefix import training_features
@@ -341,8 +351,11 @@ def main():
             body if jt else nullcontext() as projection_hits,
             original_delta(model, blocks=a.public_blocks, norms=a.public_norms, expansions=a.public_expansions, nonexpanding=a.public_nonexpanding, readout=a.public_readout, scaled=a.public_scaled, power=a.public_power, clear=a.public_clear, fixed_children=a.public_fixed_children, stable_mode=a.public_mode, static_roster=a.public_static_roster, roster=trainer if a.public_roster else None) if a.nonfla else short_delta(model) if jt and config.model_type == 'qwen3_5' else nullcontext() as coverage,
             group_scope as features,
+            replay_scope as replay,
         ):
             outcome = trainer.train()
+            if replay is not None:
+                coverage["layer_replay"] = replay
             if features is not None:
                 coverage["training_groups"] = features
         sync()

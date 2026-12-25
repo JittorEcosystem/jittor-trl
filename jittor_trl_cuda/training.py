@@ -406,7 +406,7 @@ def optimizations(model, *, trainer=None, fixed_topology=False,
 
 
 @contextmanager
-def frozen_replay(layers, *, state_token, deterministic=False, capacity=3):
+def frozen_replay(layers, *, state_token, deterministic=False, capacity=3, min_ms=0.):
     """Opt-in for pure frozen layers. No RNG, data-dependent Python or mutable side effects.
 
     The caller must account for external state and non-tensor configuration
@@ -416,6 +416,8 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3):
     An input shape, layout or dtype needs its own recording. A changed module
     registry, parameter version or mode invalidates all captures for that layer.
     Use outside activation checkpointing and distributed training only.
+    With min_ms > 0, run each signature once before measuring a synchronized
+    eager call. Keep captures only for calls above the requested time floor.
     """
     import torch, jittor as jt
     from jittor_trl_cuda._state import unchanged
@@ -434,7 +436,17 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3):
         owners.update(ids)
     if deterministic is not True or not callable(state_token) or type(capacity) is not int or capacity<1:
         raise ValueError("Expected deterministic layers and positive signature capacity")
-    counters=dict(eager=0, captured=0, replayed=0, graph=0, fallback=0, invalidated=0, full=0)
+    import math
+    import time
+    if type(min_ms) not in (float,int) or not math.isfinite(min_ms) or min_ms < 0:
+        raise ValueError("Expected a nonnegative finite replay threshold")
+    counters=dict(eager=0, captured=0, replayed=0, graph=0, fallback=0, invalidated=0, full=0,
+                  sampled_ms=[], skipped=0, warmup=0)
+    warm, cheap = object(), object()
+    def sync():
+        jt.sync_all()
+        if jt.flags.use_cuda:
+            torch.cuda.synchronize()
     def install(layer, stack):
         orig=layer.forward
         modules=tuple(layer.modules())
@@ -445,7 +457,8 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3):
         entries={}
         def clear():
             for entry in entries.values():
-                entry.invalidate()
+                if entry is not warm and entry is not cheap:
+                    entry.invalidate()
             entries.clear()
         stack.callback(clear)
         def signature(x):
@@ -481,11 +494,32 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3):
                 if len(entries)>=capacity:
                     counters["full"]+=1
                     return orig(*args,**kw)
+                if min_ms:
+                    entries[key]=warm
+                    counters["warmup"]+=1
+                    with torch.no_grad():
+                        return orig(*args,**kw)
                 entries[key]=jt.capture_step(orig)
             entry=entries[key]
+            if entry is cheap:
+                counters["skipped"]+=1
+                with torch.no_grad():
+                    return orig(*args,**kw)
+            sample = entry is warm
+            if sample:
+                entry=entries[key]=jt.capture_step(orig)
+                sync()
+                start=time.perf_counter()
             old=entry.stats.copy()
             with torch.no_grad(),jt.flag_scope(auto_graph_replay=0):
                 result=entry(*args,**kw)
+            if sample:
+                sync()
+                elapsed=(time.perf_counter()-start)*1000
+                counters["sampled_ms"].append(elapsed)
+                if elapsed < min_ms:
+                    entry.invalidate()
+                    entries[key]=cheap
             if entry.stats["replayed"] > old["replayed"]:
                 _count("frozen_layer_replay")
             for name in old:

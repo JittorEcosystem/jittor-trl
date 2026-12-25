@@ -89,11 +89,14 @@ class GroupTests(unittest.TestCase):
                 if trial == "coupled" and x.shape[0] > 2:
                     x = x + 1
                 return Result(last_hidden_state=self.norm(x))
-        for trial in ("plain", "changed", "order", "coupled"):
+        for trial in ("plain", "changed", "order", "coupled", "singleton"):
             torch.manual_seed(17)
             core = Net()
             g = ReferenceGroups(3, independent=True)
             pairs = [(torch.arange(6).reshape(2,3)+i, torch.ones((2,3),dtype=torch.long)) for i in range(3)]
+            if trial == "singleton":
+                pairs = [(ids[:1], mask[:1]) for ids,mask in pairs]
+                pairs[-1][1][0,0] = 0
             def run(pair):
                 return core(input_ids=pair[0], attention_mask=pair[1], use_cache=False).last_hidden_state
             recording = True
@@ -105,14 +108,15 @@ class GroupTests(unittest.TestCase):
                             core.fc.weight.add_(1)
                         pair = pairs[2] if i==1 and trial=="order" else pairs[i]
                         y = run(pair)
-                        assert torch.equal(y,core.norm(core.fc(pair[0].float().unsqueeze(2).expand(-1,-1,3))))
+                        assert torch.equal(y,core.norm(core.fc((pair[0]*pair[1]).float().unsqueeze(2).expand(-1,-1,3))))
                 recording = False
                 if trial=="plain":
                     for pair in pairs:
                         run(pair).sum().backward()
                     assert stats["hits"] == 2 and core.norm.weight.grad is not None
-                assert g.stats["served"] == {"plain":3,"changed":1,"order":2,"coupled":0}[trial],g.stats
+                assert g.stats["served"] == {"plain":3,"changed":1,"order":2,"coupled":0,"singleton":0}[trial],g.stats
                 assert g.stats["rejected"] == int(trial=="coupled")
+                assert g.stats.get("singleton_padding",0) == int(trial=="singleton")
         assert "forward" not in vars(core.fc)
 
 

@@ -31,7 +31,10 @@ def main():
     parser.add_argument("--public-score-windows",action="store_true")
     parser.add_argument("--public-walk",action="store_true")
     parser.add_argument("--public-frozen-replay",action="store_true")
+    parser.add_argument("--public-replay-min-ms",type=float,default=0.)
     opts = parser.parse_args()
+    if opts.public_replay_min_ms and not opts.public_frozen_replay:
+        parser.error("A replay threshold requires frozen replay")
     if opts.public_frozen_replay and not (opts.nonfla and opts.cuda_extension and not opts.public_blocks):
         parser.error("Replay requires the isolated candidate and exclusive frozen layer ownership")
     validate_roster_options(parser, opts)
@@ -265,7 +268,7 @@ def main():
             if opts.public_frozen_replay:
                 from jittor_trl_cuda.training import frozen_replay
                 coverage["layer_replay"] = stack.enter_context(frozen_replay(
-                    text.layers, deterministic=True,
+                    text.layers, deterministic=True, min_ms=opts.public_replay_min_ms,
                     state_token=lambda layer:(args.seed,args.fp16,args.bf16,model.training),
                 ))
             if opts.public_walk:

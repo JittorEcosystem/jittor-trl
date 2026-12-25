@@ -630,6 +630,12 @@ class ReferenceGroups:
                        or t.requires_grad or not t.is_contiguous()
                        for t,ref in zip(pair,(ids,mask),strict=True)):
                     return None
+                # A padded singleton may take a different masking branch
+                # once batched. Check *all* prospective rows, even after a
+                # previous unpadded group of the same shape was verified.
+                if unit == 1 and not bool((pair[1].detach().cpu().numpy() == 1).all()):
+                    self.stats["singleton_padding"] = self.stats.get("singleton_padding", 0) + 1
+                    return None
                 planned.append(_key(dict(kw, input_ids=pair[0], attention_mask=pair[1]), torch, ids.numel()))
             if planned[0] != key:
                 return None

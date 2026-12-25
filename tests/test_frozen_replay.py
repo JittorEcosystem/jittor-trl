@@ -47,6 +47,21 @@ class FrozenReplayTest(unittest.TestCase):
         self.assertNotIn("forward", vars(self.layer))
         np.testing.assert_array_equal(got, self.layer(samples[-1]).detach().cpu().numpy())
 
+    def test_threshold(self):
+        for value in (-1, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                with self.scope(min_ms=value):
+                    self.fail("Invalid time floor")
+        for value, expect in ((1e-10, True), (1e10, False)):
+            with self.scope(min_ms=value) as stats:
+                for i in range(6):
+                    x=self.torch.ones(2,3)*i
+                    self.layer(x).detach().cpu().numpy()
+                self.assertEqual(len(stats["sampled_ms"]),1)
+                self.assertEqual(stats["warmup"],1)
+                self.assertEqual(stats["replayed"]>0,expect)
+                self.assertEqual(stats["skipped"],0 if expect else 4)
+
     def test_ownership_and_rollback(self):
         for layers in ((self.layer, self.layer), (self.layer, self.torch.nn.Linear(3,3))):
             with self.assertRaises(ValueError):
