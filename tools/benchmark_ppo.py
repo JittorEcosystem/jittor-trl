@@ -5,6 +5,15 @@ from contextlib import ExitStack, nullcontext
 from pathlib import Path
 
 
+def _readout_roles(parser, opts):
+    if opts.public_reference_readout and not (
+            opts.backend == "jittor" and opts.nonfla and opts.cuda_extension and not opts.public_readout):
+        parser.error("Reference-only readout requires isolated CUDA extension")
+    if opts.public_response_backward and not (opts.nonfla and opts.cuda_extension and not opts.public_readout):
+        parser.error("Response backward requires isolated, unmodified output projection")
+    return opts.public_readout, opts.public_readout or opts.public_reference_readout
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("checkpoint", "preferences", "output", "logit-scratch"):
@@ -32,9 +41,10 @@ def main():
     parser.add_argument("--public-no-score-cache", action="store_true")
     parser.add_argument("--public-executor-only",action="store_true")
     parser.add_argument("--public-response-backward",action="store_true")
+    parser.add_argument("--public-reference-readout", action="store_true",
+                        help="Pack eligible frozen reference projections only, leaving the policy head unchanged.")
     opts = parser.parse_args()
-    if opts.public_response_backward and not (opts.nonfla and opts.cuda_extension and not opts.public_readout):
-        parser.error("Response backward requires isolated, unmodified output projection")
+    policy_readout, reference_readout = _readout_roles(parser, opts)
     if opts.public_executor_only and not opts.public_replay_min_ms:
         parser.error("Executor-only replay requires active layer replay")
     if opts.public_no_score_cache and not (opts.nonfla and opts.cuda_extension and not opts.public_no_critic_cache):
@@ -319,8 +329,8 @@ def main():
         with ExitStack() as stack:
             if opts.nonfla:
                 from nonfla_guard import original_delta
-                coverage = stack.enter_context(original_delta(actor, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear))
-                coverage["auxiliary"] = stack.enter_context(original_delta(reference, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear))
+                coverage = stack.enter_context(original_delta(actor, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=policy_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear))
+                coverage["auxiliary"] = stack.enter_context(original_delta(reference, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=reference_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear))
                 if opts.public_replay_min_ms:
                     from jittor_trl_cuda.training import frozen_replay
                     for owner, counters in ((actor, coverage), (reference, coverage["auxiliary"])):
