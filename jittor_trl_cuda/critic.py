@@ -1,12 +1,29 @@
 """Opt-in, one-entry cache for read-only, deterministic PPO backbone scoring."""
 from contextlib import contextmanager
 from functools import wraps
+from struct import pack
 from . import _count
 from ._state import unchanged
 
 
+def _field_key(name):
+    # Keep ordinary keyword names available to _row_order. A tensor or
+    # user-defined key can depend on identity, so decline it before comparison.
+    if type(name) is str:
+        return name
+    if name is None or type(name) in (bool, int, bytes):
+        return type(name), name
+    if type(name) is float:
+        return float, pack("!d", name)
+    if type(name) is tuple:
+        return tuple, tuple(_field_key(k) for k in name)
+    raise ValueError("Uncacheable mapping key")
+
+
 def _key(x, torch, limit):
-    if x is None or type(x) in (bool,int,float,str,bytes):
+    if type(x) is float:
+        return float, pack("!d", x)
+    if x is None or type(x) in (bool,int,str,bytes):
         return type(x), x
     if isinstance(x,torch.Tensor):
         if x.requires_grad or x.numel() > limit:
@@ -17,7 +34,8 @@ def _key(x, torch, limit):
         layout = (str(x.dtype), tuple(x.stride()))
         return str(x.device), layout, tuple(x.shape), x.detach().cpu().numpy().tobytes()
     if type(x) is dict:
-        return dict,tuple((k,_key(v,torch,limit)) for k,v in sorted(x.items()))
+        # Both insertion order and key type can affect a deterministic forward.
+        return dict, tuple((_field_key(k), _key(v, torch, limit)) for k, v in x.items())
     if type(x) is tuple:
         return tuple,tuple(_key(v,torch,limit) for v in x)
     raise ValueError("Uncacheable argument")
