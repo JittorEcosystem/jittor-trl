@@ -441,7 +441,11 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3, min_m
     if type(min_ms) not in (float,int) or not math.isfinite(min_ms) or min_ms < 0:
         raise ValueError("Expected a nonnegative finite replay threshold")
     counters=dict(eager=0, captured=0, replayed=0, graph=0, fallback=0, invalidated=0, full=0,
-                  sampled_ms=[], skipped=0, warmup=0)
+                  sampled_ms=[], skipped=0, warmup=0, rejected={})
+    def rejected(reason):
+        reasons = counters["rejected"]
+        reasons[reason] = reasons.get(reason, 0) + 1
+        counters["fallback"] += 1
     warm, cheap = object(), object()
     def sync():
         jt.sync_all()
@@ -463,12 +467,14 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3, min_m
         stack.callback(clear)
         def signature(x):
             if isinstance(x,torch.Tensor):
-                if x.requires_grad or not x.numel():
-                    raise ValueError()
+                if x.requires_grad:
+                    raise ValueError("input_gradient")
+                if not x.numel():
+                    raise ValueError("empty_input")
                 return (tuple(x.shape),x.dtype,x.device,tuple(x.stride()))
             if type(x) is tuple:return tuple(signature(i) for i in x)
             if x is None or type(x) in (bool,int,float,str):return (type(x),x)
-            raise ValueError()
+            raise ValueError("unsupported_argument")
         def state():
             return (tuple((id(m),m.training,id(vars(m).get("forward",type(m).forward))) for m in modules),
                     tuple((v._version,v.device,v.dtype) for v in params+buffers),
@@ -478,17 +484,22 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3, min_m
             nonlocal initial
             if initial is None:
                 initial = state()
-            if not check() or state()!=initial:
+            current = state() if check() else None
+            if current != initial:
+                if current is None:
+                    rejected("registry_or_trainability")
+                else:
+                    fields = ("module_or_mode", "parameter_or_buffer", "external_state", "autocast")
+                    rejected(next(name for name, x, y in zip(fields, current, initial) if x != y))
                 if entries:
                     counters["invalidated"]+=1
                     clear()
-                counters["fallback"]+=1
                 return orig(*args,**kw)
             try:
-                if kw.get("use_cache") or kw.get("past_key_values") is not None:raise ValueError()
+                if kw.get("use_cache") or kw.get("past_key_values") is not None:raise ValueError("kv_cache")
                 key=(signature(args),tuple((k,signature(v)) for k,v in kw.items()))
-            except ValueError:
-                counters["fallback"]+=1
+            except ValueError as exc:
+                rejected(str(exc) if str(exc) in ("kv_cache", "input_gradient", "empty_input", "unsupported_argument") else "signature")
                 return orig(*args,**kw)
             if key not in entries:
                 if len(entries)>=capacity:

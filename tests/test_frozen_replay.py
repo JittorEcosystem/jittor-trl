@@ -40,10 +40,12 @@ class FrozenReplayTest(unittest.TestCase):
             self.layer(x).sum().backward()
             self.assertIsNotNone(x.grad)
             self.assertEqual(stats["fallback"], 1)
+            self.assertEqual(stats["rejected"], {"input_gradient": 1})
             with torch.no_grad():
                 self.layer.weight.add_(0.2)
             got = self.layer(samples[-1]).detach().cpu().numpy().copy()
             self.assertEqual(stats["invalidated"], 1)
+            self.assertEqual(sum(stats["rejected"].values()), stats["fallback"])
         self.assertNotIn("forward", vars(self.layer))
         np.testing.assert_array_equal(got, self.layer(samples[-1]).detach().cpu().numpy())
 
