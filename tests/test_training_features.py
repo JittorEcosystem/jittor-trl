@@ -47,18 +47,19 @@ class TrainingTests(unittest.TestCase):
                 super().__init__()
                 self.fc = torch.nn.Linear(3,3,bias=False).requires_grad_(False)
                 self.norm = torch.nn.LayerNorm(3,bias=False)
-            def forward(self, input_ids, attention_mask, use_cache=False):
+            def forward(self, input_ids, attention_mask, use_cache=False, num_items_in_batch=None):
                 x = self.fc(input_ids.float().unsqueeze(-1).expand(-1,-1,3))
                 return Result(last_hidden_state=self.norm(x))
         import copy
         torch.manual_seed(17)
-        for size in (2,3,5,4,6):
+        for size in (2,3,5,4,6,7):
             owner=Trainer()
             owner.state=NS(global_step=0,max_steps=7)
             net=Net()
-            frozen = size == 4
+            frozen = size in (4,7)
             if frozen:
                 net.requires_grad_(False)
+                net.accepts_loss_kwargs = size == 7
             kwargs={}
             if size==6:
                 teacher=copy.deepcopy(net,{id(net.fc.weight):net.fc.weight}).eval().requires_grad_(False)
@@ -91,7 +92,8 @@ class TrainingTests(unittest.TestCase):
                     for o,m,h in zip(opts,(net,ref),heads):
                         o.zero_grad()
                         if frozen:
-                            y=m(b["input_ids"], attention_mask=b["attention_mask"], use_cache=False)
+                            y=m(b["input_ids"], attention_mask=b["attention_mask"], use_cache=False,
+                                num_items_in_batch=torch.tensor(i+1))
                             self.assertFalse(y.last_hidden_state.requires_grad)
                             h(y.last_hidden_state).sum().backward()
                         else:
@@ -107,7 +109,7 @@ class TrainingTests(unittest.TestCase):
                         self.assertTrue(torch.equal(heads[0].weight.grad,heads[1].weight.grad))
                     else:
                         self.assertTrue(torch.equal(net.norm.weight.grad,ref.norm.weight.grad))
-                self.assertEqual(stats['batching']['served'],6 if size in (2,3,6) else 7)
+                self.assertEqual(stats['batching']['served'],0 if size == 7 else (6 if size in (2,3,6) else 7))
                 if kwargs:
                     self.assertEqual(stats["prefix"]["pair_checks"],1)
                     self.assertEqual(stats["prefix"]["hits"],5)

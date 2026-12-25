@@ -245,7 +245,8 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                             or getattr(text_config,"use_cache",None) is not False):
                         return bypass()
                 with torch.no_grad():
-                    group = training_groups._get(core, original, norm, args, kw, stamp, before, torch)
+                    group = training_groups._get(core, original, norm, args, kw, stamp, before, torch,
+                                                 frozen_body=frozen_body)
                 if group is None:
                     return bypass()
                 _count("training_features")
@@ -585,13 +586,23 @@ class ReferenceGroups:
             finally:
                 self._active = None
 
-    def _get(self, core, original, norm, args, kw, stamp, before, torch):
+    def _get(self, core, original, norm, args, kw, stamp, before, torch, *, frozen_body=False):
         if self._active is None or self.stats["rejected"]:
             return None
         batches, index, saved = self._active
         if callable(batches):
             batches = self._active[0] = batches()
         self._active[1] += 1
+        original_kw = kw
+        # A token classifier can relay Trainer's scalar loss denominator even
+        # when the frozen backbone declares that it consumes no loss kwargs.
+        # Keep it on the original single-batch probe and all fallback calls.
+        count = kw.get("num_items_in_batch")
+        if (frozen_body and getattr(core, "accepts_loss_kwargs", None) is False
+                and (type(count) is int or (isinstance(count, torch.Tensor) and count.ndim == 0
+                     and count.dtype in (torch.int32, torch.int64) and not count.requires_grad))):
+            kw = dict(kw)
+            del kw["num_items_in_batch"]
         ids, mask = kw.get("input_ids"), kw.get("attention_mask")
         if (args or index >= len(batches) or len(batches) == 1 or torch.is_grad_enabled()
                 or kw.get("use_cache") is True or ids is None or mask is None
@@ -637,8 +648,9 @@ class ReferenceGroups:
                 return None
             cls, hidden = packed
             shape = (id(core), before, tuple(ids.shape), len(batches), ids.dtype, mask.dtype, ids.device)
+            shape += (original_kw is not kw,)
             if self._verified != shape:
-                single = capture(kw)
+                single = capture(original_kw)
                 self.stats["checked"] += 1
                 if (single is None or single[0] is not cls or stamp()!=before
                         or single[1].shape != hidden[:unit].shape or single[1].dtype != hidden.dtype
