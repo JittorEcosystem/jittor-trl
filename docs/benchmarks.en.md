@@ -75,3 +75,7 @@ The fixed-parameter single-process SGD benchmark checks the source digest of Acc
 In the fixed PPO fixture, `--static-rollout` reuses a snapshot of the actor and reference module lists only within training. The original methods are restored and their traversal order is checked before accepting results. Do not use it with changing module graphs.
 
 In the pinned PPO fixture, `--reuse-critic` allows a frozen, deterministic reference and value model to share read-only backbone outputs within one step. Both heads still run. Inputs, owner identity, tensor versions and step must match. Check `critic_reuse` for actual hits.
+
+## Training normalization scales
+
+The preference and environment benchmarks accept `--nonfla --cuda-extension --public-scaled --public-train-scale` on Jittor CUDA. This enables public `optimizations(..., train_scale=True)` for the scaled formula with frozen inputs and trainable FP32 normalization scales. Disable TF32 and autocast. Use a jittor-transformers build that reports `scale_dot`. Validation fails on missing scale backward execution or a precision fallback during backward.

@@ -8,6 +8,19 @@ import inspect
 import sys
 
 
+def validate_scale_options(parser, opts):
+    if opts.public_train_scale and not (
+            opts.public_scaled and opts.nonfla and opts.cuda_extension and opts.backend == "jittor"):
+        parser.error("--public-train-scale requires --public-scaled and the isolated Jittor CUDA candidate")
+
+
+def verify_scale_backward(stats):
+    norms = stats.get("norms", {})
+    if (not norms.get("scale_gradient") or not norms.get("scale_dot")
+            or norms.get("scale_sum") != 0):
+        raise RuntimeError("Missing strict FP32 scale backward or precision changed")
+
+
 def add_roster_options(parser):
     """Declare independent opt-ins, with all optimizations off by default."""
     parser.add_argument("--public-roster", action="store_true")
@@ -48,7 +61,7 @@ def _reference(m, fn, attr):
 
 
 @contextmanager
-def original_delta(model, *, count_public=True, blocks=False, norms=False, expansions=False, nonexpanding=False, readout=False, scaled=False, power=False, clear=False, roster=None, short=False, static_roster=False, fixed_children=False, stable_mode=False, gates=False):
+def original_delta(model, *, count_public=True, blocks=False, norms=False, expansions=False, nonexpanding=False, readout=False, scaled=False, power=False, train_scale=False, clear=False, roster=None, short=False, static_roster=False, fixed_children=False, stable_mode=False, gates=False):
     from transformers.models.qwen3_5 import modeling_qwen3_5 as m
     stats = dict(used=0, original=0, recurrent=0)
     layers = [x for x in model.modules() if isinstance(x, m.Qwen3_5GatedDeltaNet)]
@@ -87,11 +100,13 @@ def original_delta(model, *, count_public=True, blocks=False, norms=False, expan
                     stable_mode=stable_mode, clear=active_clear, blocks=blocks, short=short,
                     gates=gates, expansions=expansions, nonexpanding=nonexpanding, readout=readout,
                     formulas=("offset",)*norms + ("scaled",)*scaled + ("power",)*power,
-                    train_scale=bool(power))))
+                    train_scale=bool(power or train_scale))))
             if count_public and "jittor_trl_cuda" in sys.modules:
                 from jittor_trl_cuda import count_calls
                 stats["public_calls"] = stack.enter_context(count_calls())
             yield stats
+            if train_scale:
+                verify_scale_backward(stats)
         if layers and not stats["original"]:
             raise RuntimeError("Reference path never executed")
         if any(x in sys.modules for x in ("qwen_short_delta", "qwen_trajectory_delta", "qwen_delta_training")):

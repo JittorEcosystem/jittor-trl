@@ -28,7 +28,10 @@ def main():
     parser.add_argument("--trajectory", action="store_true")
     parser.add_argument("--public-history",action="store_true")
     parser.add_argument("--public-overlap",action="store_true")
+    parser.add_argument("--public-train-scale", action="store_true")
     opts = parser.parse_args()
+    from nonfla_guard import validate_scale_options
+    validate_scale_options(parser, opts)
     validate_roster_options(parser, opts)
     if opts.public_overlap and not (opts.nonfla and opts.cuda_extension and opts.task=="nemo_gym"):
         parser.error("Overlap requires the isolated NeMo Gym candidate")
@@ -362,7 +365,7 @@ def main():
             with ExitStack() as stack:
                 if opts.nonfla:
                     from nonfla_guard import original_delta
-                    coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None))
+                    coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, train_scale=opts.public_train_scale, clear=opts.public_clear, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None))
                 if opts.public_overlap:
                     from jittor_trl_cuda.overlap import FixedRolloutOverlap as InstalledOverlap
                     bindings=environment.functions["nemo_gym_rollout_func"].__globals__

@@ -75,3 +75,7 @@ KTO 扩展对满足对齐要求的 FP32 词表归一化按输入长度、词表�
 固定 PPO 基准中的 `--static-rollout` 仅在训练期间复用策略模型和参考模型的模块列表。训练后恢复原方法并检查遍历顺序。动态增删模块的模型不适用。
 
 固定 PPO 基准的 `--reuse-critic` 允许参考模型和价值模型在一步内复用同一冻结主干的只读输出。仅适用于确定性计算。输入内容、参数归属、张量版本和步号必须匹配，两个输出头仍独立执行。实际命中见 `critic_reuse`。
+
+## 训练归一化缩放权重
+
+偏好训练和环境基准可以在 Jittor CUDA 组联合使用 `--nonfla --cuda-extension --public-scaled --public-train-scale`。这会为 scaled 公式启用公开的 `optimizations(..., train_scale=True)`，适用于输入冻结、缩放权重可训练的 FP32 归一化层。运行前关闭 TF32 和自动混合精度。需要支持 `scale_dot` 计数的 jittor-transformers。未实际执行缩放反向或反向时发生精度回退则验证失败。

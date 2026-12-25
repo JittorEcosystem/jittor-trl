@@ -50,7 +50,10 @@ def main():
     parser.add_argument("--public-reference-features", type=int, default=0)
     parser.add_argument("--public-reference-groups", type=int, default=0)
     parser.add_argument("--public-training-groups", type=int, default=0)
+    parser.add_argument("--public-train-scale", action="store_true")
     opts = parser.parse_args()
+    from nonfla_guard import validate_scale_options
+    validate_scale_options(parser, opts)
     if opts.public_training_groups and not (
             opts.task in ("sft", "cpo", "orpo") and opts.nonfla and opts.cuda_extension
             and opts.public_training_groups >= 2 and 5 % opts.public_training_groups == 0):
@@ -431,7 +434,7 @@ def main():
               _temporary(entries) if jt and not opts.nonfla else nullcontext(),
               projection_scope as hits,
               fixed_training(trainer, model, optimizer, selected) if jt and not opts.nonfla else nullcontext(),
-              original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear, gates=opts.public_gates, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage, feature_scope as features):
+              original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, train_scale=opts.public_train_scale, clear=opts.public_clear, gates=opts.public_gates, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage, feature_scope as features):
             reference_seconds = None
             if reference_run:
                 context = nullcontext()
