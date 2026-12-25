@@ -32,3 +32,33 @@ def test_public_view_fallback():
     assert not check.single_pass and check()
     m.parameters=lambda:[]
     assert not check()
+
+
+@pytest.mark.parametrize("change", ["remove_alias", "move", "swap", "add", "role", "replace"])
+def test_streaming_registry_rejects_changes_with_identical_public_views(change):
+    class Frozen:
+        requires_grad = False
+
+        def __eq__(self, other):
+            raise AssertionError("Registration checks must not compare values")
+
+    t = Frozen()
+    first = [("w", t, "parameter"), ("a", t, "parameter")]
+    second = [("b", t, "plain")]
+    modules = (NS(_var_roles=lambda: first), NS(_var_roles=lambda: second))
+    core = NS(modules=lambda: modules)
+    check = unchanged(core, modules, (t,), ())
+    assert check.single_pass and check()
+    if change == "remove_alias":
+        first.pop()
+    elif change == "move":
+        second.insert(0, first.pop())
+    elif change == "swap":
+        first.reverse()
+    elif change == "add":
+        second.append(("extra", t, "plain"))
+    elif change == "role":
+        first[1] = ("a", t, "plain")
+    elif change == "replace":
+        second[0] = ("b", Frozen(), "plain")
+    assert not check()

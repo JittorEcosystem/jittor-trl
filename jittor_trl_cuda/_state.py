@@ -50,8 +50,9 @@ def _live_fields(modules):
         plain = ordinary.get(key)
         if plain is None:
             plain = ordinary[key] = _plain_type(cls)
-        if plain and hasattr(m, "__dict__") and "_hooks" not in vars(m):
-            yield m, vars(m).get
+        fields = getattr(m, "__dict__", None) if plain else None
+        if fields is not None and "_hooks" not in fields:
+            yield m, fields.get
         else:
             yield m, lambda name, default=None, owner=m: getattr(owner, name, default)
 
@@ -106,6 +107,30 @@ def _layout(modules, norm, root=None, dynamic_fields=()):
     return tuple(entries),tuple(params),tuple(buffers)
 
 
+def _matches_layout(modules, norm, root, dynamic_fields, entries):
+    """Compare live registrations directly with the pinned, ordered layout.
+
+    The ordered records already determine both deduplicated public views.
+    Never compare tensors by value or retain a mutable registry as a snapshot.
+    """
+    index = 0
+    end = len(entries)
+    for i, module in enumerate(modules):
+        for name, tensor, role in module._var_roles():
+            if module is norm and tensor is norm.weight and name == "weight":
+                continue
+            if (role == "plain" and module is root and name in dynamic_fields
+                    and vars(module).get(name) is tensor):
+                continue
+            if index == end:
+                return False
+            owner, field, kind, identity = entries[index]
+            if owner != i or field != name or kind != role or identity != id(tensor):
+                return False
+            index += 1
+    return index == end
+
+
 def unchanged(core, modules, params, buffers, norm=None, *, forward_observers=None, dynamic_fields=()):
     """Return a live predicate. A missing or different registry keeps public checks."""
     node_ids=tuple(map(id,modules))
@@ -126,7 +151,7 @@ def unchanged(core, modules, params, buffers, norm=None, *, forward_observers=No
                 return False
             if tuple(map(id,core.buffers()))!=buffer_ids:
                 return False
-        elif _layout(modules,norm,core,dynamic_fields)!=initial:
+        elif not _matches_layout(modules, norm, core, dynamic_fields, initial[0]):
             return False
         if any(t.requires_grad for t in params+buffers):
             return False
