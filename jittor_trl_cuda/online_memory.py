@@ -373,3 +373,34 @@ def online_suffix(trainer, *, causal_suffix=False):
         yield counts
     finally:
         _tail_scope.reset(token)
+
+
+def independent_rollout(generate):
+    '''Wrap a synchronous Jittor CUDA rollout with varying prompts.
+
+    The caller owns the callable. Only the generation call skips automatic
+    graph capture and replay. No trainer or model methods are reassigned.
+    Run in one thread with exclusive use of Jittor runtime flags.
+    '''
+    if not callable(generate):
+        raise TypeError("Expected a synchronous generation callable")
+    import torch
+    import jittor as jt
+    from jittor.compat.torch.publication import namespace_owner
+    if namespace_owner(torch) is not jt or not jt.flags.use_cuda:
+        raise RuntimeError("Expected Jittor torch on CUDA")
+    counts = dict(calls=0, disabled=0)
+
+    @wraps(generate)
+    def rollout(*args, **kwargs):
+        previous = jt.flags.auto_graph_replay
+        if previous:
+            with jt.flag_scope(auto_graph_replay=0):
+                result = generate(*args, **kwargs)
+            counts["disabled"] += 1
+        else:
+            result = generate(*args, **kwargs)
+        counts["calls"] += 1
+        return result
+
+    return rollout, counts

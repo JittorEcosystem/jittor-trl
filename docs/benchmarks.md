@@ -52,6 +52,8 @@ Reward 默认保留原生 Linear，只替换已核对的冻结归一化算子。
 
 `tools/benchmark_online.py` 使用 PRM800K 的 15 条提示词，约束生成 Yes 或 No 再结束，由标签判定偏好。`--share-prefix` 仅用于检查过的确定性模型副本，要求共享冻结参数与缓冲区。仅在同一训练步内复用相同输入的末层归一化之前的结果。Online DPO 和 GKD 保留一份，XPO 和 Nash-MD 最多保留六份。两侧各自执行归一化。缓存生成和图像输入不参与复用。所有入口均用于筛查，不改变官方验收记录。
 
+在线 DPO 和 RLOO 对不断变化的输入可选择 `--public-independent-rollout`。使用 `--nonfla --cuda-extension` 且实际执行生成时才可启用。公共接口 `jittor_trl_cuda.online_memory.independent_rollout(model.generate)` 返回包装后的调用和计数。仅在同步生成期间关闭自动图重放，退出时恢复。要求单线程独占 Jittor 运行时标志。可重复利用相同图的任务应先测量收益。
+
 KTO 的 `--kl-eager` 仅在无梯度的 KL 调用中暂停外层自动重放探测，冻结块保持进入基准时的配置。`--ordered-scale` 对无梯度 FP32 输入做有序归约，再用计算图中的可训练权重缩放。只有缩放公式匹配的归一化层可以使用。离线 GKD 也可使用 `--share-prefix`。启用时分别记录命中次数和实际优化器步数。
 
 `tools/benchmark_rloo.py` 和 `tools/benchmark_ppo.py` 都使用 PRM800K 的 15 道题。每道题生成两个受约束的回答，由标签给出相反奖励。PPO 额外训练价值头。RLOO 计入训练器步骤，PPO 从取到批次后计到更新结束。两者均记录前三步的完整输出、梯度、动量和更新。

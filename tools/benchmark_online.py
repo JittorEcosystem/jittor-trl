@@ -42,7 +42,12 @@ def main():
     parser.add_argument("--public-paired-decode", action="store_true")
     parser.add_argument("--public-prefill", action="store_true")
     parser.add_argument("--public-replay-min-ms",type=float,default=0.)
+    parser.add_argument("--public-independent-rollout", action="store_true")
     opts = parser.parse_args()
+    if opts.public_independent_rollout and not (
+            opts.backend == "jittor" and opts.nonfla and opts.cuda_extension
+            and opts.task in ("online_dpo", "rloo") and not opts.static_rollout):
+        parser.error("Independent rollout requires live Jittor CUDA Online DPO or RLOO in non-FLA mode")
     if opts.public_replay_min_ms and not (opts.nonfla and opts.cuda_extension and not opts.public_blocks):
         parser.error("Frozen replay requires exclusive ownership of isolated layers")
     if opts.public_scoring_only and (opts.task != "online_dpo" or not opts.public_prefix):
@@ -286,7 +291,11 @@ def main():
             return generate
 
         original_policy, original_ref = model.generate, reference.generate
-        model.generate = wrap_generate(original_policy, 'policy')
+        rollout = original_policy
+        if opts.public_independent_rollout:
+            from jittor_trl_cuda.online_memory import independent_rollout
+            rollout, rollout_stats = independent_rollout(rollout)
+        model.generate = wrap_generate(rollout, 'policy')
         reference.generate = wrap_generate(original_ref, 'reference')
         mixture = getattr(trainer_module, 'GeometricMixtureWrapper', None)
         original_mix = mixture.generate if mixture else None
@@ -473,6 +482,9 @@ def main():
                         from qwen_trajectory_delta import short_delta
                         coverage = stack.enter_context(short_delta(model, reference))
                 result = trainer.train()
+                if opts.public_independent_rollout:
+                    assert rollout_stats == dict(calls=15, disabled=15), rollout_stats
+                    coverage["independent_rollout"] = rollout_stats
             if jt and opts.static_rollout:
                 for net, modules in snapshots:
                     if tuple(map(id, modules)) != tuple(map(id, net.modules())):

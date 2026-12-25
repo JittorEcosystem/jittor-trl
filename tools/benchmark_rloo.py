@@ -32,7 +32,12 @@ def main():
     parser.add_argument("--public-walk",action="store_true")
     parser.add_argument("--public-frozen-replay",action="store_true")
     parser.add_argument("--public-replay-min-ms",type=float,default=0.)
+    parser.add_argument("--public-independent-rollout", action="store_true")
     opts = parser.parse_args()
+    if opts.public_independent_rollout and not (
+            opts.backend == "jittor" and opts.nonfla and opts.cuda_extension
+            and opts.task in ("online_dpo", "rloo") and not opts.static_rollout):
+        parser.error("Independent rollout requires live Jittor CUDA Online DPO or RLOO in non-FLA mode")
     if opts.public_replay_min_ms and not opts.public_frozen_replay:
         parser.error("A replay threshold requires frozen replay")
     if opts.public_frozen_replay and not (opts.nonfla and opts.cuda_extension and not opts.public_blocks):
@@ -220,8 +225,12 @@ def main():
                     np.save(out/'first_grad.npy',grad)
         timer=Timer(torch,jt,5,10)
         generate=model.generate
+        rollout = generate
+        if opts.public_independent_rollout:
+            from jittor_trl_cuda.online_memory import independent_rollout
+            rollout, rollout_stats = independent_rollout(generate)
         def constrained_generate(*args,**kwargs):
-            output=generate(*args,**kwargs,logits_processor=LogitsProcessorList([TokenDomains()]))
+            output=rollout(*args,**kwargs,logits_processor=LogitsProcessorList([TokenDomains()]))
             generation_calls.append(output.detach().cpu().numpy().tolist())
             return output
         model.generate = constrained_generate
@@ -331,6 +340,9 @@ def main():
                     stack.enter_context(_temporary([(model, "modules", lambda: list(modules))]))
                     stack.enter_context(jt.flag_scope(auto_graph_replay=0))
             result = trainer.train()
+            if opts.public_independent_rollout:
+                assert rollout_stats == dict(calls=15, disabled=15), rollout_stats
+                coverage["independent_rollout"] = rollout_stats
             if opts.public_old_score:
                 assert coverage["old_score"]==dict(calls=15,fallback=0),coverage
         if jt and opts.static_rollout and tuple(map(id, modules)) != tuple(map(id, model.modules())):
