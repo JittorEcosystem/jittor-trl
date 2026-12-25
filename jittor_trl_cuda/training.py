@@ -410,7 +410,10 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3, min_m
     """Opt-in for pure frozen layers. No RNG, data-dependent Python or mutable side effects.
 
     The caller must account for external state and non-tensor configuration
-    through an immutable state_token. Require a single owner with no global
+    through a state_token of simple scalar values, tuples or plain dictionaries.
+    The state token is snapshotted by value, retaining type, signed zero and
+    dictionary insertion order. Unsupported tokens bypass the capture.
+    Require a single owner with no global
     hooks, tied storage, mutation or unregistered trainable captures. Only
     tensor inputs without gradients, tuples and simple constants are eligible.
     An input shape, layout or dtype needs its own recording. A changed module
@@ -459,7 +462,7 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3, min_m
         orig=layer.forward
         modules=tuple(layer.modules())
         params,buffers=tuple(layer.parameters()),tuple(layer.buffers())
-        from jittor_trl_cuda.critic import _inactive_recorders
+        from jittor_trl_cuda.critic import _inactive_recorders, _key
         def observer(module, hooks):
             return _inactive_recorders(module, hooks, [], replay_root=layer)
         check=unchanged(layer,modules,params,buffers,forward_observers=observer)
@@ -480,21 +483,28 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3, min_m
                     raise ValueError("empty_input")
                 return (tuple(x.shape),x.dtype,x.device,tuple(x.stride()))
             if type(x) is tuple:return tuple(signature(i) for i in x)
-            if x is None or type(x) in (bool,int,float,str):return (type(x),x)
+            if x is None or type(x) in (bool,int,float,str):return _key(x,torch,0)
             raise ValueError("unsupported_argument")
         def state():
+            token = state_token(layer)
+            try:
+                # State tokens describe configuration, never tensor contents.
+                token_key = _key(token, torch, -1)
+            except (ValueError, RecursionError):
+                return None
             return (tuple((id(m),m.training,id(vars(m).get("forward",type(m).forward))) for m in modules),
                     tuple((v._version,v.device,v.dtype) for v in params+buffers),
-                    state_token(layer),torch.is_autocast_enabled())
+                    token_key,torch.is_autocast_enabled())
         @wraps(orig)
         def forward(*args,**kw):
             nonlocal initial
+            eligible = check()
+            current = state() if eligible else None
             if initial is None:
-                initial = state()
-            current = state() if check() else None
-            if current != initial:
+                initial = current
+            if current is None or current != initial:
                 if current is None:
-                    rejected("registry_or_trainability")
+                    rejected("external_state" if eligible else "registry_or_trainability")
                 else:
                     fields = ("module_or_mode", "parameter_or_buffer", "external_state", "autocast")
                     rejected(next(name for name, x, y in zip(fields, current, initial) if x != y))
