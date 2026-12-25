@@ -455,7 +455,10 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3, min_m
         orig=layer.forward
         modules=tuple(layer.modules())
         params,buffers=tuple(layer.parameters()),tuple(layer.buffers())
-        check=unchanged(layer,modules,params,buffers)
+        from jittor_trl_cuda.critic import _inactive_recorders
+        def observer(module, hooks):
+            return _inactive_recorders(module, hooks, [], replay_root=layer)
+        check=unchanged(layer,modules,params,buffers,forward_observers=observer)
         if not check() or not params:
             raise ValueError("Expected closed frozen layer")
         entries={}

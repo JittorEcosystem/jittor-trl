@@ -49,6 +49,45 @@ class FrozenReplayTest(unittest.TestCase):
         self.assertNotIn("forward", vars(self.layer))
         np.testing.assert_array_equal(got, self.layer(samples[-1]).detach().cpu().numpy())
 
+    def test_live_output_recorders(self):
+        from transformers.utils.output_capturing import install_output_capuring_hook, _active_collector
+        import numpy as np
+        layer = self.torch.nn.Sequential(self.layer).eval()
+        samples = [self.torch.ones(2,3)*i for i in range(8)]
+        expected = [layer(x).detach().cpu().numpy().copy() for x in samples]
+        with self.scope(layer) as stats:
+            layer(samples[0])
+            install_output_capuring_hook(layer, "hidden_states", 0, False)
+            install_output_capuring_hook(self.layer, "attentions", 0, False)
+            for i in range(1,7):
+                data = {"hidden_states": []}
+                token = _active_collector.set(data)
+                try:
+                    layer(samples[i])
+                    self.assertEqual(len(data["hidden_states"]), 1)
+                    np.testing.assert_allclose(data["hidden_states"][0].detach().cpu().numpy(),
+                                               expected[i], atol=1e-5, rtol=1e-4)
+                finally:
+                    _active_collector.reset(token)
+            self.assertGreater(stats["replayed"], 0)
+            self.assertEqual(stats["fallback"], 0)
+            data = {"attentions": []}
+            token = _active_collector.set(data)
+            try:
+                layer(samples[-1])
+                self.assertEqual(len(data["attentions"]), 1)
+                self.assertEqual(stats["fallback"], 1)
+            finally:
+                _active_collector.reset(token)
+            seen = []
+            hook = layer.register_forward_hook(lambda m,a,y: seen.append(1))
+            try:
+                layer(samples[0])
+                self.assertEqual(seen, [1])
+                self.assertEqual(stats["fallback"], 2)
+            finally:
+                hook.remove()
+
     def test_threshold(self):
         for value in (-1, float("nan"), float("inf")):
             with self.assertRaises(ValueError):

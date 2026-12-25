@@ -29,15 +29,20 @@ def _versions(out):
     return tuple((id(t),t._version,t.requires_grad) for t in values if t is not None)
 
 
-def _inactive_recorders(module, hooks, snapshot):
-    """Only Transformers internal child recorders outside an enclosing capture."""
+def _inactive_recorders(module, hooks, snapshot, *, replay_root=None):
+    """Validate Transformers recorders. Replay wraps forward, outside root hooks.
+
+    Whole-backbone caching still requires no active collector. During layer
+    replay the outer module call runs root hooks normally. Child hooks may
+    be skipped only when the current collector does not request their key.
+    """
     import sys
     from types import FunctionType, CodeType
     owner=sys.modules.get("transformers.utils.output_capturing")
     factory=getattr(owner,"install_output_capuring_hook",None)
     collector=getattr(owner,"_active_collector",None)
     if (type(factory) is not FunctionType or factory.__globals__ is not vars(owner)
-            or not callable(getattr(collector,"get",None)) or collector.get() is not None
+            or not callable(getattr(collector,"get",None)) or (replay_root is None and collector.get() is not None)
             or not callable(getattr(hooks,"values",None))):
         return False
     codes=[x for x in factory.__code__.co_consts if type(x) is CodeType
@@ -51,6 +56,12 @@ def _inactive_recorders(module, hooks, snapshot):
         values=tuple(c.cell_contents for c in fn.__closure__ or ())
         if not all(type(x) in (bool,int,str) for x in values):
             return False
+        if replay_root is not None and module is not replay_root:
+            active = collector.get()
+            if active is not None:
+                key = dict(zip(fn.__code__.co_freevars, values)).get("key")
+                if type(key) is not str or type(active) is not dict or key in active:
+                    return False
         snapshot.append((id(module),fn,values))
     return True
 
