@@ -56,7 +56,20 @@ def _live_fields(modules):
             yield m, lambda name, default=None, owner=m: getattr(owner, name, default)
 
 
+def _global_hooks_active():
+    """Global callbacks can observe or replace any skipped child invocation."""
+    import sys
+    registry = sys.modules.get("torch.nn.modules.module")
+    if registry is None:
+        return False
+    tables = vars(registry)
+    return bool(tables.get("_global_forward_hooks") or tables.get("_global_forward_pre_hooks")
+                or tables.get("_global_backward_hooks") or tables.get("_global_backward_pre_hooks"))
+
+
 def unsafe_hooks(modules, observers):
+    if _global_hooks_active():
+        return True
     for _, get in _live_fields(modules):
         if (get("_full_backward_hooks") or get("_backward_hooks") or get("_backward_pre_hooks")
                 or get("_input_backward_hooks") or get("_output_backward_hooks")):
@@ -106,7 +119,7 @@ def unchanged(core, modules, params, buffers, norm=None, *, forward_observers=No
         initial=None
 
     def check():
-        if tuple(map(id,core.modules()))!=node_ids:
+        if _global_hooks_active() or tuple(map(id,core.modules()))!=node_ids:
             return False
         if initial is None:
             if tuple(id(p) for p in core.parameters() if norm is None or p is not norm.weight)!=param_ids:

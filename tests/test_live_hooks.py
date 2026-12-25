@@ -75,3 +75,21 @@ def test_live_dropout():
     assert not check()
     m.config.attention_dropout = 0
     assert check()
+
+
+@pytest.mark.parametrize("name", [
+    "_global_forward_hooks", "_global_forward_pre_hooks",
+    "_global_backward_hooks", "_global_backward_pre_hooks",
+])
+def test_global_hooks_are_checked_on_every_lookup(monkeypatch, name):
+    import sys
+    table = {}
+    registry = SimpleNamespace(**{name: table})
+    monkeypatch.setitem(sys.modules, "torch.nn.modules.module", registry)
+    module = Plain()
+    check = validate(module)
+    assert check() and not unsafe_hooks((module,), ())
+    table[1] = object()
+    assert not check() and unsafe_hooks((module,), ())
+    table.clear()
+    assert check() and not unsafe_hooks((module,), ())
