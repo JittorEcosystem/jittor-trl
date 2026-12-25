@@ -91,3 +91,5 @@ For Nash-MD with paired prefill, pass mixture_last=True to compact_completion_sc
 ### External state for cached computations
 
 Shared prefixes and cached PPO critic outputs require a state_token covering external inputs such as precision, random state and execution options. Use these scopes only with deterministic, side-effect-free frozen computations. Cache keys preserve mapping order, distinguish boolean and integer keys and preserve the sign of floating-point zero. Unsupported mapping keys bypass reuse. Reordering keyword arguments can reduce hits. A token does not make a stochastic forward deterministic.
+
+Offline GKD uses `shared_prefix(..., stateful_calls=True)`. Enter this context before calling the student and teacher. It suspends automatic Jittor graph replay to avoid skipping or repeating Python cache callbacks and restores the prior setting on exit. The first pair is computed independently for comparison and does not count as reuse.

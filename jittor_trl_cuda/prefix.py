@@ -487,8 +487,13 @@ def score_pair_windows(backbone, norm, *, step, state_token):
             cache.clear()
 
 
-def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1,verify_pair=False,owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), output_only=False, prefill=None):
+def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token,capacity=1,verify_pair=False,owner_metadata=False, enabled=None, position_axes=None, shared_metadata=(), output_only=False, prefill=None, stateful_calls=False):
     """Share frozen deterministic computation within one step, up to the final norm.
+
+    Set stateful_calls=True when an automatic replay of the outer no-grad
+    model could repeat or skip a Python cache callback. Enter this context
+    before invoking either model. Jittor replay is suspended for this scope
+    only, including when an exception is raised. Native Torch is unaffected.
 
     Both owners must have equivalent mode-independent prefixes. Caller supplies
     tokens for external state including precision, randomness and execution options.
@@ -529,10 +534,20 @@ def shared_prefix(policy,reference,policy_norm,reference_norm,*,step,state_token
         raise ValueError("Read-only metadata requires a single backbone")
     if type(verify_pair) is not bool or (verify_pair and policy is reference):
         raise ValueError("Pair verification requires distinct owners and a boolean flag")
-    return _shared(policy,reference,policy_norm,reference_norm,step=step,
+    if type(stateful_calls) is not bool:
+        raise TypeError("stateful_calls must be a boolean")
+    scope = _shared(policy,reference,policy_norm,reference_norm,step=step,
                    state_token=state_token,history=False,capacity=capacity,verify_pair=verify_pair,
                    owner_metadata=owner_metadata, enabled=enabled,
                    position_axes=position_axes, shared_metadata=shared_metadata, output_only=output_only, prefill=prefill)
+    if not stateful_calls:
+        return scope
+
+    @contextmanager
+    def managed():
+        with _stateful_forward_scope(), scope as stats:
+            yield stats
+    return managed()
 
 
 def rollout_history(backbone,final_norm,*,state_token,capacity=16):
