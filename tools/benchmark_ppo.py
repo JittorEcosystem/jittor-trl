@@ -30,7 +30,10 @@ def main():
     parser.add_argument("--public-critic-order", action="store_true")
     parser.add_argument("--public-replay-min-ms",type=float,default=0.)
     parser.add_argument("--public-no-score-cache", action="store_true")
+    parser.add_argument("--public-executor-only",action="store_true")
     opts = parser.parse_args()
+    if opts.public_executor_only and not opts.public_replay_min_ms:
+        parser.error("Executor-only replay requires active layer replay")
     if opts.public_no_score_cache and not (opts.nonfla and opts.cuda_extension and not opts.public_no_critic_cache):
         parser.error("Independent cache-free scores require the isolated candidate")
     if opts.public_replay_min_ms and not (opts.nonfla and opts.cuda_extension and not opts.public_blocks):
@@ -323,6 +326,7 @@ def main():
                             decoder = owner.model.language_model
                         counters["layer_replay"] = stack.enter_context(frozen_replay(
                             decoder.layers, deterministic=True, min_ms=opts.public_replay_min_ms,
+                            record_cuda=not opts.public_executor_only,
                             state_token=lambda layer,net=owner:(trainer.args.seed,trainer.args.fp16,
                                                               trainer.args.bf16,net.training)))
             if jt and not opts.nonfla:

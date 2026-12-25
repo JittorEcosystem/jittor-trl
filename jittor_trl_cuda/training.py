@@ -406,7 +406,7 @@ def optimizations(model, *, trainer=None, fixed_topology=False,
 
 
 @contextmanager
-def frozen_replay(layers, *, state_token, deterministic=False, capacity=3, min_ms=0.):
+def frozen_replay(layers, *, state_token, deterministic=False, capacity=3, min_ms=0., record_cuda=True):
     """Opt-in for pure frozen layers. No RNG, data-dependent Python or mutable side effects.
 
     The caller must account for external state and non-tensor configuration
@@ -416,6 +416,7 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3, min_m
     An input shape, layout or dtype needs its own recording. A changed module
     registry, parameter version or mode invalidates all captures for that layer.
     Use outside activation checkpointing and distributed training only.
+    Set record_cuda=False to replay the executor without retaining a CUDA graph.
     With min_ms > 0, time the first two real calls of each signature.
     Both synchronized calls must reach the requested time floor. A cold
     compilation or an isolated stall on either call is not sufficient.
@@ -439,6 +440,8 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3, min_m
         raise ValueError("Expected deterministic layers and positive signature capacity")
     import math
     import time
+    if type(record_cuda) is not bool:
+        raise ValueError("Expected a boolean CUDA recording option")
     if type(min_ms) not in (float,int) or not math.isfinite(min_ms) or min_ms < 0:
         raise ValueError("Expected a nonnegative finite replay threshold")
     counters=dict(eager=0, captured=0, replayed=0, graph=0, fallback=0, invalidated=0, full=0,
@@ -520,7 +523,7 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3, min_m
                     counters["warmup_ms"].append(elapsed)
                     counters["warmup"]+=1
                     return result
-                entries[key]=jt.capture_step(orig)
+                entries[key]=jt.capture_step(orig, record=record_cuda)
             entry=entries[key]
             if entry is cheap:
                 counters["skipped"]+=1
@@ -529,7 +532,7 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3, min_m
             sample = type(entry) is float
             first_ms = entry if sample else None
             if sample:
-                entry=entries[key]=jt.capture_step(orig)
+                entry=entries[key]=jt.capture_step(orig, record=record_cuda)
                 sync()
                 start=time.perf_counter()
             old=entry.stats.copy()

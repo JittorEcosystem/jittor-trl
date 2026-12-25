@@ -101,6 +101,19 @@ class FrozenReplayTest(unittest.TestCase):
                 self.assertEqual(stats["skipped"],4)
                 self.assertEqual(stats["captured"],0)
 
+    def test_executor_replay(self):
+        import numpy as np
+        samples = [self.torch.ones(2,3) * i for i in range(7)]
+        expected = [self.layer(x).detach().cpu().numpy().copy() for x in samples]
+        with self.scope(record_cuda=False, min_ms=1e-10) as stats:
+            for x, y in zip(samples, expected):
+                np.testing.assert_allclose(self.layer(x).detach().cpu().numpy(), y, rtol=1e-4, atol=1e-5)
+            self.assertEqual(stats["graph"], 0)
+            self.assertGreater(stats["replayed"], 0)
+        with self.assertRaises(ValueError):
+            with self.scope(record_cuda=1):
+                self.fail()
+
     def test_threshold(self):
         for value in (-1, float("nan"), float("inf")):
             with self.assertRaises(ValueError):
