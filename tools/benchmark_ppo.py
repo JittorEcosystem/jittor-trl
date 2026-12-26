@@ -440,6 +440,9 @@ def main():
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],
             peak_allocated_bytes=timing['measured_memory']['peak_allocated_bytes'],inputs=inputs,
             fallback_before=before,fallback_after=after,projection_hits=hits,delta=coverage,critic_reuse=reuse,static_rollout=opts.static_rollout,l4_accepted=False)
+        if opts.nonfla:
+            from check_nonfla import ppo_metrics
+            info["ppo_metrics"] = ppo_metrics(trainer.state.log_history)
         if vector_check is not None:
             if vector_owner(opts.task) != vector_check:
                 raise RuntimeError("Compatibility score changed during training")

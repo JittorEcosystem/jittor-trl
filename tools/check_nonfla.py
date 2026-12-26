@@ -1,6 +1,7 @@
 """Read one isolated A/B/C run. Report diagnostics separately from acceptance."""
 from pathlib import Path
 import json
+import math
 from statistics import median
 
 
@@ -81,6 +82,47 @@ def check_roles(idx,task,counts,*,vector_module=None,pair_batch=None):
                 "unexpected online compatibility calls")
     require(idx==2 or set(counts)<=allowed,"public operation outside C")
     require(idx!=2 or not {"vector_logp", "indexed_completion"}.intersection(counts),"baseline operation inside C")
+
+
+# TRL 0.29.1 PPOTrainer.train logs these before the display callback rounds
+# them. Throughput (eps) and wall time are not numerical training metrics.
+PPO_METRICS = (
+    "episode", "loss/policy_avg", "loss/value_avg", "lr", "objective/entropy",
+    "objective/kl", "objective/non_score_reward", "objective/rlhf_reward",
+    "objective/scores", "policy/approxkl_avg", "policy/clipfrac_avg",
+    "policy/entropy_avg", "val/clipfrac_avg", "val/num_eos_tokens",
+    "val/ratio", "val/ratio_var",
+)
+
+
+def ppo_metrics(history):
+    """Keep the original precision and retain invalid numbers in strict JSON."""
+    require(len(history) == 15, "incomplete PPO log history")
+    rows = []
+    for i, row in enumerate(history, 1):
+        require(row["step"] == i and row["episode"] == 2*i, "PPO log order")
+        values = {}
+        for key in PPO_METRICS:
+            value = row[key]
+            require(type(value) in (int, float), f"invalid PPO input {key}")
+            values[key] = value if math.isfinite(value) else str(value)
+        rows.append(values)
+    return rows
+
+
+def compare_ppo_metrics(reference, actual):
+    require(len(reference) == len(actual) == 15, "incomplete PPO metrics")
+    failed = {}
+    for i, (ref, got) in enumerate(zip(reference, actual), 1):
+        require(set(ref) == set(got) == set(PPO_METRICS), "PPO metric names")
+        require(ref["episode"] == got["episode"] == 2*i, "PPO episode order")
+        for key in PPO_METRICS:
+            x, y = ref[key], got[key]
+            if not all(type(v) in (int, float) and math.isfinite(v) for v in (x, y)):
+                failed[f"{i}_nonfinite_{key}"] = 1
+            elif abs(y-x) > 1e-5 + 1e-4 * abs(x):
+                failed[f"{i}_metric_{key}"] = 1
+    return failed
 
 
 def compare(folder):
@@ -164,6 +206,7 @@ def compare(folder):
                     if not np.isclose(y,x,atol=1e-5,rtol=1e-4):
                         failures[f"{i}_metric_{key}"]=1
         if native["task"] == "ppo":
+            failures.update(compare_ppo_metrics(native["ppo_metrics"], row["ppo_metrics"]))
             a,b = [np.asarray(r["losses"]) for r in (native,row)]
             require(a.shape == b.shape == (15,), "incomplete PPO loss trace")
             failures["losses"] = int(np.count_nonzero(~np.isclose(b,a,atol=1e-5,rtol=1e-4) | ~np.isfinite(a)))
