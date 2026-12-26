@@ -49,6 +49,62 @@ class TrainingTests(unittest.TestCase):
             self.assertEqual(seen,expected)
             self.assertEqual(_group_extent(stop,stop,cap,boundaries),0)
 
+    def test_group_teacher_is_verified_before_first_use(self):
+        try:
+            import torch
+            from jittor_transformers_cuda import projection_microbatches
+        except ImportError:
+            self.skipTest("Requires native Torch and Transformers extension")
+        import copy
+        class Result(dict):
+            __getattr__ = dict.__getitem__
+        class Net(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.norm = torch.nn.LayerNorm(3,bias=False)
+                self.register_buffer("scale",torch.tensor(1.))
+            def forward(self,input_ids,attention_mask,use_cache=False):
+                x=input_ids.float() * self.scale
+                if not self.training and case == "offset":
+                    x=x+torch.tensor([0.,1.,0.])
+                if not self.training and case == "error":
+                    raise RuntimeError("independent teacher failure")
+                return Result(last_hidden_state=self.norm(x))
+        for case in ("offset","error","version","token","identical"):
+            owner=Trainer()
+            owner.state=NS(global_step=0,max_steps=2)
+            owner.args=NS(**vars(owner.args),lmbda=0.,seq_kd=False)
+            net=Net()
+            teacher=copy.deepcopy(net,{id(net.scale):net.scale}).eval().requires_grad_(False)
+            data=iter(dict(input_ids=torch.tensor([[1,3,8],[5,2,0]])+i,
+                          attention_mask=torch.ones(2,3),use_cache=False) for i in range(2))
+            epoch=[0]
+            with training_features(owner, net, net.norm, size=2, teacher=teacher,
+                                   teacher_norm=teacher.norm, state_token=lambda _:epoch[0],
+                                   deterministic_order=True, independent=True) as stats:
+                (batch,),_=owner.get_batch_samples(data,1,None)
+                if case=="error":
+                    with self.assertRaisesRegex(RuntimeError,"independent teacher failure"):
+                        net(**batch)
+                else:
+                    y=net(**batch)
+                    self.assertTrue(y.last_hidden_state.requires_grad)
+                    self.assertEqual(stats["prefix"]["hits"],0)
+                    self.assertEqual(stats["prefix"]["group_probes"],1)
+                    if case=="version":
+                        net.scale.mul_(-1)
+                    if case=="token":
+                        epoch[0]+=1
+                    with torch.no_grad():
+                        output=teacher(**batch).last_hidden_state
+                        expected=Net.forward(teacher,**batch).last_hidden_state
+                    self.assertTrue(torch.equal(output,expected))
+                    self.assertEqual(stats["prefix"]["hits"],int(case=="identical"))
+                    self.assertEqual(stats["prefix"]["pair_rejected"],int(case=="offset"))
+            self.assertFalse(teacher.norm._forward_hooks)
+            for m in (net,teacher):
+                self.assertNotIn("forward",vars(m))
+
     def test_trajectory(self):
         try:
             import torch
@@ -130,7 +186,8 @@ class TrainingTests(unittest.TestCase):
                 self.assertEqual(stats['batching']['served'],0 if size in (7,8) else (6 if size in (2,3,6) else 7))
                 if kwargs:
                     self.assertEqual(stats["prefix"]["pair_checks"],1)
-                    self.assertEqual(stats["prefix"]["hits"],6)
+                    self.assertEqual(stats["prefix"].get("group_probes",0),int(size == 6))
+                    self.assertEqual(stats["prefix"]["hits"],7 if size == 6 else 6)
                     self.assertEqual(stats["batching"]["rejected"],int(size == 8))
                     self.assertEqual(stats["prefix"]["pair_rejected"],0)
             self.assertIs(next(stream),data[7])

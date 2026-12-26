@@ -125,6 +125,8 @@ KTO 在每步训练中还单独计算 KL 分数。满足上述同一模型与只
 
 Nash-MD 可在独立兼容进程使用 enable_score_compatibility(task="nash_md")，与 XPO 共用回答切片评分。每轮只对策略回答分别用当前模型与参考模型打分，保留原混合生成与损失。
 
+
+离线蒸馏在启用 training_features 分组且教师冻结时，先逐位比较学生单批、学生分组切片和独立教师的归一化前特征。group_probes 记录额外教师前向，包含在首组耗时中。仅后续实际消费缓存的调用计为 hits。校验失败时停止共享。
 在独立基线和加速进程中均可用 jittor_trl_cuda.paired.online_pair_slices(trainer) 包裹 Online DPO 训练。仅对锁定版本的训练步骤中两组等长的 CUDA 一维得分（FP32、FP16 或 BF16）使用等价切片。其余输入沿用 split，不改全局 torch。
 
 jittor_trl_cuda.online_memory 提供两个仅用于锁定版训练器的可选上下文。ppo_independent_forwards 在训练作用域内关闭自动图重放，保留原始温度缩放与梯度计算。independent_reference 仅在 Online DPO 独立参考模型无梯度评分时关闭自动图重放，退出恢复原状态。

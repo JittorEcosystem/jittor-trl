@@ -142,6 +142,9 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
     if prefill is not None:
         stats.update(prefill_hits=0, prefill_checks=0, prefill_rejected=0, decode_skipped=0, decode_hits=0)
     verified = None
+    # An offline teacher may attest a packed student group before any
+    # member is consumed. Keep this separate from live teacher cache hits.
+    probes = {}
     checked_modes = set()
     was_collecting = False
     if recording is not None:
@@ -171,6 +174,31 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
             _count("prefix_single_pass" if check.single_pass else "prefix_public_views")
             return (_key(step(),torch,0), _key(state_token(core),torch,0),
                     tuple(t._version for t in params+buffers))
+
+        if training_groups is not None and verify_pair and core is reference:
+            def validate_group(group, kw, expected):
+                if (core.training or torch.is_grad_enabled() or stamp() != expected
+                        or vars(core).get("forward") is not run
+                        or any(p.requires_grad for p in core.parameters())):
+                    return False
+                cls, hidden = group
+                version = hidden._version
+                seen = []
+                hook = norm.register_forward_hook(lambda m, x, y: seen.append((x, y)))
+                try:
+                    result = original(**kw)
+                finally:
+                    hook.remove()
+                if (type(result) is not cls or set(result.keys()) != {"last_hidden_state"}
+                        or len(seen) != 1 or len(seen[0][0]) != 1
+                        or result.last_hidden_state is not seen[0][1]
+                        or stamp() != expected or core.training or hidden._version != version):
+                    return False
+                teacher = seen[0][0][0]
+                return (not teacher.requires_grad and teacher.shape == hidden.shape
+                        and teacher.dtype == hidden.dtype and teacher.device == hidden.device
+                        and teacher.detach().cpu().numpy().tobytes() == hidden.cpu().numpy().tobytes())
+            probes["teacher"] = validate_group
 
         @wraps(original)
         def run(*args,**kw):
@@ -284,6 +312,21 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                         cls, hidden = group
                         stats["hits"] += 1
                         return cls(last_hidden_state=norm(hidden))
+                    if verify_pair and verified != before[1:]:
+                        # Check the original teacher in addition to the
+                        # independent single-student check in ReferenceGroups.
+                        # Neither verification is a feature hit. A disagreement
+                        # invalidates the group before the live student norm.
+                        stats["pair_checks"] += 1
+                        stats["group_probes"] = stats.get("group_probes", 0) + 1
+                        with torch.no_grad():
+                            accepted = probes["teacher"](group, kw, before)
+                        if not accepted or stamp() != before:
+                            training_groups._active = None
+                            stats["pair_rejected"] += 1
+                            verified = None
+                            return bypass()
+                        verified = before[1:]
                 elif reference is policy:
                     return bypass()
                 else:
@@ -795,6 +838,8 @@ def training_features(trainer, backbone, final_norm, *, size, state_token,
     side effects. Each step runs the live norm, loss, backward and update.
     The first forward in each group pays for feature extraction. Report
     total elapsed time over complete groups alongside raw step timings.
+    A grouped offline teacher is checked against the pre-norm features
+    before their first use. Include its independent forward in total costs.
     Optional strictly increasing absolute update boundaries balance adjacent
     group sizes and keep feature work inside each measurement interval.
     """

@@ -126,6 +126,8 @@ For a separate XPO baseline, call `jittor_trl_cuda.enable_score_compatibility(ta
 
 The distillation benchmark uses shared_prefix(..., verify_pair=True). The first matching pair from distinct owners runs independently and compares pre-normalization activations byte for byte on the host. A mismatch disables reuse for the scope. Deterministic mode-independent computation remains required.
 
+When training_features groups offline distillation batches with a frozen teacher, the first student slice is checked bitwise against a single student batch and an independent teacher forward. The first group pays for that teacher call, recorded as group_probes. Only live cache consumption counts toward hits. A failed pair check disables sharing.
+
 In an independent baseline process, enable_score_compatibility(task="nash_md") shares XPO completion-view scoring. Nash-MD scores one policy completion under both models and retains mixture generation and the original loss.
 
 Wrap Online DPO training in jittor_trl_cuda.paired.online_pair_slices(trainer) in either process. Only the pinned training step uses slices for two equal groups of one-dimensional CUDA scores (FP32, FP16 or BF16). Other inputs retain split. Global torch functions are unchanged.
