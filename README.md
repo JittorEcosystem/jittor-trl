@@ -66,6 +66,8 @@ PPO 可显式调用 `jittor_trl_cuda.critic.critic_cache(reference, critic, step
 
 独立的兼容基线进程可用 `jittor_trl_cuda.enable_score_compatibility(task="dpo")` 对 DPO 和 MPO 的 FP32 指定词元评分使用向量化 Torch 运算，避免逐行堆叠。默认任务仍为 GRPO。不要在同一进程与 `enable()` 混用。
 
+CPO、BCO、KTO 可在导入训练器前调用 `jittor_trl_cuda.enable_score_compatibility(task="kto")`，按实际任务传入小写名称。兼容进程对符合条件的 FP32 CUDA 词元评分使用普通向量化运算，保留上游标签移位、忽略掩码和序列归约。在独立进程中调用 `enable()`。
+
 学生和教师仅在最后的归一化不同、主干共享同一组冻结参数和缓冲区时，可显式使用 `jittor_trl_cuda.prefix.shared_prefix`。传入两个主干、各自的末层归一化、步骤函数和外部状态函数。仅用于前缀计算确定且与训练模式无关的文本场景，每次命中重新执行末层归一化。启用生成缓存、图像输入或额外输出时不复用。
 
 非 FLA 对照使用独立的 `--trajectory` 记录 15 步。对照三组使用同一记录模式，分组训练还需指定 `--logit-scratch`。完整记录仅判数值，禁止用其耗时报告提速。

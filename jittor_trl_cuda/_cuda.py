@@ -183,7 +183,9 @@ def _orpo_odds(original, torch):
 
 def compatibility_patch(module, *, _replace=None):
     if module.__name__ not in ("trl.experimental.orpo.orpo_trainer","trl.trainer.grpo_trainer","trl.trainer.dpo_trainer","trl.trainer.rloo_trainer","trl.experimental.xpo.xpo_trainer",
-                                "trl.experimental.nash_md.nash_md_trainer"):
+                                "trl.experimental.nash_md.nash_md_trainer",
+                                "trl.experimental.cpo.cpo_trainer", "trl.experimental.bco.bco_trainer",
+                                "trl.experimental.kto.kto_trainer"):
         raise RuntimeError("Unexpected compatibility target")
     return patch(module, _replace=_replace, _compat=True)
 
@@ -229,7 +231,7 @@ def patch(module, *, _replace=None, _compat=False):
         replacement = _online_forward(fn, operation(torch, jt, log_softmax=True), torch)
         _replace(cls, "_forward", replacement, expected=fn)
         return True
-    if module.__name__ in ("trl.experimental.kto.kto_trainer","trl.experimental.bco.bco_trainer",
+    if not _compat and module.__name__ in ("trl.experimental.kto.kto_trainer","trl.experimental.bco.bco_trainer",
                             "trl.experimental.cpo.cpo_trainer","trl.experimental.orpo.orpo_trainer"):
         from ._cuda_ops import operation
         cls = getattr(module, module.__name__.split(".")[2].upper() + "Trainer")
