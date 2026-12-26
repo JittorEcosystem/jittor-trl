@@ -33,7 +33,45 @@ def check_inventory(native,files,logs):
     require(logs=={f"{i}_logits.json" for i in range(n)},"incomplete logit trace")
 
 
-def check_roles(idx,task,counts):
+_VECTOR_TASKS = ("cpo", "bco", "kto", "orpo", "ppo")
+
+
+def vector_owner(task):
+    """Validate the installed ordinary scorer without modifying the trainer."""
+    import sys
+    from hashlib import sha256
+    from trl.trainer import utils
+    from jittor_trl_cuda import _cuda
+
+    require(task in _VECTOR_TASKS, "unexpected score task")
+    name = _cuda.COMPAT_TARGETS[task]
+    module = sys.modules[name]
+    fn = module.selective_log_softmax
+    expected = _cuda._vector_score(utils.selective_log_softmax, sys.modules["torch"])
+    require(getattr(fn, "__wrapped__", None) is utils.selective_log_softmax
+            and fn.__code__ is expected.__code__ and fn.__globals__ is vars(_cuda)
+            and getattr(fn, "_jittor_trl_vector", False), "unexpected vector score owner")
+    digest = sha256(Path(module.__file__).read_bytes()).hexdigest()
+    require(digest == (_cuda._PPO_DIGEST if task == "ppo" else _cuda.TARGETS[name]),
+            "unexpected trainer source")
+    return fn, name
+
+
+def check_roles(idx,task,counts,*,vector_module=None,pair_batch=None):
+    if vector_module is not None:
+        require(idx == 1 and task in _VECTOR_TASKS
+                and vector_module == f"trl.experimental.{task}.{task}_trainer",
+                "unexpected vector module")
+        # These are the locked 15-step runs. KTO includes a KL score for
+        # each policy/reference forward. PPO also scores the rollout.
+        if task in ("cpo", "orpo"):
+            require(type(pair_batch) is int and pair_batch in (1, 2), "unexpected pair batch")
+            expected = 30 // pair_batch
+        else:
+            expected = {"kto": 60, "bco": 30, "ppo": 45}[task]
+        require(set(counts) == {"vector_logp"} and type(counts["vector_logp"]) is int
+                and counts["vector_logp"] == expected, "unexpected compatibility scoring calls")
+        return
     plain_tasks=("rloo","grpo","gspo","openenv","nemo_gym","dpo","mpo")
     allowed={"vector_logp"} if idx==1 and task in plain_tasks else set()
     if idx == 1 and task in ("xpo", "nash_md") and counts:
@@ -79,9 +117,12 @@ def compare(folder):
             if "qwen" in row["checkpoint"].lower():
                 require(aux["original"]>0,"no original auxiliary call")
         counts = row["delta"].get("public_calls")
+        vector_module = row.get("compatibility_vector_module")
+        if vector_module is not None:
+            require(counts is not None, "missing compatibility scoring calls")
         if counts is not None:
             require(isinstance(counts, dict) and all(type(v) is int and v > 0 for v in counts.values()), "call counts")
-            check_roles(idx,row["task"],counts)
+            check_roles(idx,row["task"],counts,vector_module=vector_module,pair_batch=row.get("pair_batch"))
         hits.append(counts)
         require(row["dtype"] == "float32", "unexpected precision")
         require(row.get("scope") == native.get("scope"), "scope mismatch")

@@ -430,6 +430,10 @@ def main():
                 model.model, text.norm, recording=lambda: collecting,
                 state_token=lambda core: (args.seed, args.bf16, args.fp16, torch.is_autocast_enabled()),
                 deterministic=True, auxiliary_scores=task == "kto", capacity=opts.public_reference_features, groups=groups)
+        vector_check = None
+        if jt and opts.nonfla and not opts.cuda_extension and opts.task in ("cpo", "orpo", "kto", "bco"):
+            from check_nonfla import vector_owner
+            vector_check = vector_owner(opts.task)
         with (paired_scope as packed, preference_scores(trainer, torch, jt, task=task) if jt and not opts.nonfla and not opts.cuda_extension and not reference_run and not unpaired and not sft else nullcontext(),
               _temporary(entries) if jt and not opts.nonfla else nullcontext(),
               projection_scope as hits,
@@ -544,6 +548,10 @@ def main():
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],
             peak_allocated_bytes=timing['measured_memory']['peak_allocated_bytes'],inputs=expected,
             fallback_before=before,fallback_after=after,delta=coverage,batch_readout=opts.batch_readout,trajectory_delta=opts.trajectory_delta,packed_kto=opts.packed_kto,kl_eager=opts.kl_eager,ordered_scale=opts.ordered_scale,packed_bco=opts.packed_bco,flat_expansions=opts.flat_expansions,ordered_frozen=opts.ordered_frozen,projection_hits=hits,cuda_extension=opts.cuda_extension,l4_accepted=False)
+        if vector_check is not None:
+            if vector_owner(opts.task) != vector_check:
+                raise RuntimeError("Compatibility score changed during training")
+            info["compatibility_vector_module"] = vector_check[1]
         (out/'result.json').write_text(json.dumps(info,indent=2))
 
 

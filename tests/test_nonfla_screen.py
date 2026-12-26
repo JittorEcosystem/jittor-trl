@@ -163,3 +163,26 @@ def test_nash_md_scores_one_completion_per_owner():
                         (2, valid), (0, valid), (1, dict(valid, logp=1))]:
         with pytest.raises(ValueError):
             check_roles(arm, "nash_md", counts)
+
+@pytest.mark.parametrize("task",["kto","bco","orpo","cpo","ppo"])
+def test_vector_compatibility_needs_trainer_evidence(task):
+    from tools.check_nonfla import check_roles
+    name=f"trl.experimental.{task}.{task}_trainer"
+    calls={"kto":60,"bco":30,"ppo":45,"orpo":15,"cpo":15}[task]
+    counts={"vector_logp":calls}
+    check_roles(1,task,counts,vector_module=name,pair_batch=2)
+    if task in ("cpo", "orpo"):
+        check_roles(1,task,{"vector_logp":30},vector_module=name,pair_batch=1)
+        with pytest.raises(ValueError):
+            check_roles(1,task,counts,vector_module=name,pair_batch=1)
+    for arm, other, observed, owner in (
+        (0,task,counts,name),(2,task,counts,name),(1,task,counts,None),
+        (1,task,counts,"trl.trainer.utils"),(1,"sft",counts,name),
+        (1,task,{},name),(1,task,{"vector_logp":calls-1},name),(1,task,{"vector_logp":calls+1},name),
+        (1,task,{"vector_logp":15.0},name),
+        (1,task,dict(counts,logp=1),name),
+        (1,task,dict(counts,logp_backward=1),name),
+        (1,task,dict(counts,paired_rows=1),name),
+    ):
+        with pytest.raises(ValueError):
+            check_roles(arm,other,observed,vector_module=owner,pair_batch=2)

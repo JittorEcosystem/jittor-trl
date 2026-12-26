@@ -68,6 +68,8 @@ PPO 可显式调用 `jittor_trl_cuda.critic.critic_cache(reference, critic, step
 
 CPO、BCO、KTO 可在导入训练器前调用 `jittor_trl_cuda.enable_score_compatibility(task="kto")`，按实际任务传入小写名称。兼容进程对符合条件的 FP32 CUDA 词元评分使用普通向量化运算，保留上游标签移位、忽略掩码和序列归约。在独立进程中调用 `enable()`。
 
+非 FLA 的 CPO、ORPO、BCO、KTO、PPO 兼容组报告记录训练前后核对过的评分函数所属模块。检查器按固定 15 步配置核对向量评分次数，拒绝兼容组中的可选加速算子。
+
 同一兼容入口也接受 `orpo`、`sft` 和 `ppo`。ORPO 保留自动混合精度下原有的 FP32 赔率计算。SFT 仅在 DFT 损失中使用该评分函数。PPO 只在独立兼容进程中替换逐词元评分，保留训练统计及单样本方差原有行为。请勿与 PPO 回答行反向优化混用。
 
 学生和教师仅在最后的归一化不同、主干共享同一组冻结参数和缓冲区时，可显式使用 `jittor_trl_cuda.prefix.shared_prefix`。传入两个主干、各自的末层归一化、步骤函数和外部状态函数。仅用于前缀计算确定且与训练模式无关的文本场景，每次命中重新执行末层归一化。启用生成缓存、图像输入或额外输出时不复用。

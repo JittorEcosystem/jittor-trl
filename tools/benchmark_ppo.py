@@ -257,6 +257,10 @@ def main():
             pass
         timer=Timer(torch,jt,5,10)
         optimizer=torch.optim.SGD(list(parameters.values()),lr=.001,momentum=.9)
+        vector_check = None
+        if jt and opts.nonfla and not opts.cuda_extension and opts.task == "ppo":
+            from check_nonfla import vector_owner
+            vector_check = vector_owner(opts.task)
         trainer = PPOTrainer(args=config, processing_class=tokenizer, model=actor, ref_model=reference,
                              reward_model=reward, value_model=value, train_dataset=data, eval_dataset=data,
                              callbacks=[timer], optimizers=(optimizer,None))
@@ -436,6 +440,10 @@ def main():
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],
             peak_allocated_bytes=timing['measured_memory']['peak_allocated_bytes'],inputs=inputs,
             fallback_before=before,fallback_after=after,projection_hits=hits,delta=coverage,critic_reuse=reuse,static_rollout=opts.static_rollout,l4_accepted=False)
+        if vector_check is not None:
+            if vector_owner(opts.task) != vector_check:
+                raise RuntimeError("Compatibility score changed during training")
+            info["compatibility_vector_module"] = vector_check[1]
         (out/'result.json').write_text(json.dumps(info,indent=2))
 
 
