@@ -48,17 +48,11 @@ def enable_score_compatibility(*, task="grpo"):
     """
     from jittor.compat.module_patcher import install_module_patches, register_module_patch
     from jittor_trl import arm
-    from ._cuda import compatibility_patch
+    from ._cuda import COMPAT_TARGETS, compatibility_patch
+    if task not in COMPAT_TARGETS:
+        raise ValueError("Expected one of " + ", ".join(sorted(COMPAT_TARGETS)))
     arm()
-    targets={"kto":"trl.experimental.kto.kto_trainer",
-             "bco":"trl.experimental.bco.bco_trainer",
-             "cpo":"trl.experimental.cpo.cpo_trainer",
-             "orpo":"trl.experimental.orpo.orpo_trainer",
-             "nash_md":"trl.experimental.nash_md.nash_md_trainer",
-             "xpo":"trl.experimental.xpo.xpo_trainer","rloo":"trl.trainer.rloo_trainer","grpo":"trl.trainer.grpo_trainer", "dpo":"trl.trainer.dpo_trainer"}
-    if task not in targets:
-        raise ValueError("Expected grpo, dpo, xpo, nash_md, orpo, rloo, kto, bco or cpo")
-    register_module_patch(targets[task], compatibility_patch)
+    register_module_patch(COMPAT_TARGETS[task], compatibility_patch)
     report = install_module_patches(load_entry_points=False)
     if not report.ok:
         raise RuntimeError("Could not enable the scoring compatibility path")

@@ -68,6 +68,8 @@ In a separate baseline process, use `jittor_trl_cuda.enable_score_compatibility(
 
 For CPO, BCO and KTO, call `jittor_trl_cuda.enable_score_compatibility(task="kto")` with the corresponding lowercase task name before importing the trainer. This separate compatibility process uses ordinary vectorized operations for eligible FP32 CUDA token scores. It keeps the upstream label shift, ignore mask, and sequence reduction. Run `enable()` in a different process.
 
+The same compatibility API accepts `orpo`, `sft` and `ppo`. ORPO preserves the existing FP32 odds calculation under autocast. SFT uses the score function for DFT loss. PPO only replaces per-token scoring in the separate compatibility process. It leaves training statistics, including singleton sample variance, unchanged. Do not combine this API with PPO response-row backward.
+
 For deterministic, mode-independent text backbones differing only in the last normalization, use `jittor_trl_cuda.prefix.shared_prefix` with two backbones, their final norms, a step reader and an external-state reader. Parameters and buffers before that norm must be shared and frozen. Each hit runs the appropriate final norm again. Generation caches, image inputs and extra outputs are excluded.
 
 For non-FLA comparisons run `--trajectory` separately for all three arms to record 15 steps. Group training also requires `--logit-scratch`. This mode only evaluates numerical agreement. Never use its timings for throughput.

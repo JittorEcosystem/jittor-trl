@@ -134,7 +134,7 @@ def main():
         if opts.cuda_extension:
             from jittor_trl_cuda import enable
             enable()
-        elif opts.nonfla and opts.task in ("dpo","mpo","cpo","kto","bco"):
+        elif opts.nonfla:
             from jittor_trl_cuda import enable_score_compatibility
             enable_score_compatibility(task="dpo" if opts.task=="mpo" else opts.task)
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok

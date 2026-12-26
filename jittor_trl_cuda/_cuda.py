@@ -181,11 +181,20 @@ def _orpo_odds(original, torch):
     return loss
 
 
+_PPO_MODULE = "trl.experimental.ppo.ppo_trainer"
+_PPO_DIGEST = "6564892eb4422586ece3a000d83177f5ae39309e950d6258a70386174f269738"
+# Keep PPO out of TARGETS. The optional response-row projection owns its
+# scoring function and must see the original module in the optimized process.
+COMPAT_TARGETS = {
+    **{task: f"trl.trainer.{task}_trainer" for task in ("grpo", "dpo", "rloo", "sft")},
+    **{task: f"trl.experimental.{task}.{task}_trainer"
+       for task in ("nash_md", "xpo", "orpo", "cpo", "kto", "bco")},
+    "ppo": _PPO_MODULE,
+}
+
+
 def compatibility_patch(module, *, _replace=None):
-    if module.__name__ not in ("trl.experimental.orpo.orpo_trainer","trl.trainer.grpo_trainer","trl.trainer.dpo_trainer","trl.trainer.rloo_trainer","trl.experimental.xpo.xpo_trainer",
-                                "trl.experimental.nash_md.nash_md_trainer",
-                                "trl.experimental.cpo.cpo_trainer", "trl.experimental.bco.bco_trainer",
-                                "trl.experimental.kto.kto_trainer"):
+    if module.__name__ not in COMPAT_TARGETS.values():
         raise RuntimeError("Unexpected compatibility target")
     return patch(module, _replace=_replace, _compat=True)
 
@@ -202,12 +211,21 @@ def patch(module, *, _replace=None, _compat=False):
 
     if namespace_owner(torch) is not jt:
         return False
+    source = sha256(Path(module.__file__).read_bytes()).hexdigest()
+    compatible_ppo = _compat and module.__name__ == _PPO_MODULE and source == _PPO_DIGEST
     if (version("trl") != "0.29.1" or version("transformers") not in ("4.56.2", "5.9.0")
-            or not _score_source(module.__name__, sha256(Path(module.__file__).read_bytes()).hexdigest())
+            or not (compatible_ppo or _score_source(module.__name__, source))
             or sha256(Path(utils.__file__).read_bytes()).hexdigest() != _UTILS):
         raise RuntimeError("Unexpected TRL CUDA sources")
     if _replace is None:
         from jittor.compat.module_patcher import patch_method as _replace
+    if _compat:
+        fn = module.selective_log_softmax
+        if getattr(fn, "_jittor_trl_vector", False):
+            return False
+        if (fn is not utils.selective_log_softmax or fn.__module__ != utils.__name__
+                or Path(fn.__code__.co_filename).resolve() != Path(utils.__file__).resolve()):
+            raise RuntimeError("Unexpected scoring owner")
     if module.__name__ == "trl.experimental.orpo.orpo_trainer":
         cls = module.ORPOTrainer
         odds = cls.odds_ratio_loss
@@ -217,8 +235,17 @@ def patch(module, *, _replace=None, _compat=False):
                     or Path(odds.__code__.co_filename).resolve() != Path(module.__file__).resolve()):
                 raise RuntimeError("Unexpected ORPO odds loss owner")
             _replace(cls, "odds_ratio_loss", _orpo_odds(odds, torch), expected=odds)
-        if _compat:
-            return changed
+    if _compat:
+        if module.__name__ == "trl.trainer.dpo_trainer":
+            base_entropy = module.entropy_from_logits
+            if base_entropy is not utils.entropy_from_logits:
+                raise RuntimeError("Unexpected entropy owner")
+            _replace(module, "entropy_from_logits", _bounded_entropy(base_entropy, torch), expected=base_entropy)
+        _replace(module, "selective_log_softmax", _vector_score(
+            fn, torch, index_views=module.__name__ in (
+                "trl.experimental.xpo.xpo_trainer", "trl.experimental.nash_md.nash_md_trainer")
+        ), expected=fn)
+        return True
     if module.__name__ == "trl.experimental.online_dpo.online_dpo_trainer":
         from ._cuda_ops import operation
         cls = module.OnlineDPOTrainer
@@ -231,7 +258,7 @@ def patch(module, *, _replace=None, _compat=False):
         replacement = _online_forward(fn, operation(torch, jt, log_softmax=True), torch)
         _replace(cls, "_forward", replacement, expected=fn)
         return True
-    if not _compat and module.__name__ in ("trl.experimental.kto.kto_trainer","trl.experimental.bco.bco_trainer",
+    if module.__name__ in ("trl.experimental.kto.kto_trainer","trl.experimental.bco.bco_trainer",
                             "trl.experimental.cpo.cpo_trainer","trl.experimental.orpo.orpo_trainer"):
         from ._cuda_ops import operation
         cls = getattr(module, module.__name__.split(".")[2].upper() + "Trainer")
@@ -262,23 +289,6 @@ def patch(module, *, _replace=None, _compat=False):
             replacement = _orpo_forward(cls, original, scores, torch, jt)
             _replace(cls, "concatenated_forward", replacement, expected=original)
         _replace(cls, "get_batch_logps", staticmethod(scores), expected=fn)
-        return True
-    if _compat:
-        fn = module.selective_log_softmax
-        if getattr(fn, "_jittor_trl_vector", False):
-            return False
-        if (fn is not utils.selective_log_softmax or fn.__module__ != utils.__name__
-                or Path(fn.__code__.co_filename).resolve() != Path(utils.__file__).resolve()):
-            raise RuntimeError("Unexpected scoring owner")
-        if module.__name__ == "trl.trainer.dpo_trainer":
-            base_entropy = module.entropy_from_logits
-            if base_entropy is not utils.entropy_from_logits:
-                raise RuntimeError("Unexpected entropy owner")
-            _replace(module, "entropy_from_logits", _bounded_entropy(base_entropy, torch), expected=base_entropy)
-        _replace(module, "selective_log_softmax", _vector_score(
-            fn, torch, index_views=module.__name__ in (
-                "trl.experimental.xpo.xpo_trainer", "trl.experimental.nash_md.nash_md_trainer")
-        ), expected=fn)
         return True
     plan = []
     for name in ("selective_log_softmax", "entropy_from_logits"):

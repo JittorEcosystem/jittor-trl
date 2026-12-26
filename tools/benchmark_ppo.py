@@ -103,6 +103,9 @@ def main():
         if opts.cuda_extension:
             from jittor_trl_cuda import enable
             enable()
+        elif opts.nonfla:
+            from jittor_trl_cuda import enable_score_compatibility
+            enable_score_compatibility(task="ppo")
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
         assert issubclass(torch.Tensor,jt.Var)
     else:
