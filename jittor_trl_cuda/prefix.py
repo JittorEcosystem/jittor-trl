@@ -305,7 +305,8 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                         return bypass()
                 with torch.no_grad():
                     group = training_groups._get(core, original, norm, args, kw, stamp, before, torch,
-                                                 frozen_body=frozen_body)
+                                                 frozen_body=frozen_body,
+                                                 offline_pair=verify_pair and reference is not policy)
                 if group is not None:
                     _count("training_features")
                     if reference is policy:
@@ -711,7 +712,7 @@ class ReferenceGroups:
             finally:
                 self._active = None
 
-    def _get(self, core, original, norm, args, kw, stamp, before, torch, *, frozen_body=False):
+    def _get(self, core, original, norm, args, kw, stamp, before, torch, *, frozen_body=False, offline_pair=False):
         if self._active is None or self.stats["rejected"]:
             return None
         batches, index, saved = self._active
@@ -743,6 +744,7 @@ class ReferenceGroups:
         key = _key(kw, torch, ids.numel())
         if index == 0:
             planned = []
+            separate = False
             for pair in batches:
                 if any(t.shape != ref.shape or t.device != ref.device or t.dtype != ref.dtype
                        or t.requires_grad or not t.is_contiguous()
@@ -752,14 +754,15 @@ class ReferenceGroups:
                 # once batched. Check *all* prospective rows, even after a
                 # previous unpadded group of the same shape was verified.
                 if unit == 1 and not bool((pair[1].detach().cpu().numpy() == 1).all()):
-                    self.stats["singleton_padding"] = self.stats.get("singleton_padding", 0) + 1
-                    return None
+                    if not separate:
+                        self.stats["singleton_padding"] = self.stats.get("singleton_padding", 0) + 1
+                    if not offline_pair:
+                        return None
+                    separate = True
                 planned.append(_key(dict(kw, input_ids=pair[0], attention_mask=pair[1]), torch, ids.numel()))
             if planned[0] != key:
                 return None
             from jittor_transformers_cuda import projection_microbatches
-            joined = dict(kw, input_ids=torch.cat([p[0] for p in batches], dim=0),
-                          attention_mask=torch.cat([p[1] for p in batches], dim=0))
             def capture(inputs):
                 seen = []
                 handle = norm.register_forward_hook(lambda m,x,y: seen.append((x,y)))
@@ -771,10 +774,30 @@ class ReferenceGroups:
                         or result.last_hidden_state is not seen[0][1] or seen[0][0][0].requires_grad):
                     return None
                 return type(result), seen[0][0][0].detach()
-            with projection_microbatches(core, unit, independent=True) as counts:
-                packed = capture(joined)
-            self.stats["split"] += counts["split"]
-            if (packed is None or tuple(packed[1].shape[:2]) != tuple(joined["input_ids"].shape)
+            if separate:
+                # A batch of padded rows can change the model's attention
+                # formula. Preserve every original singleton call, including
+                # its mask. Only stack already computed frozen features.
+                parts = []
+                for tokens, padding in batches:
+                    part = capture(dict(kw, input_ids=tokens, attention_mask=padding))
+                    if (part is None or tuple(part[1].shape[:2]) != tuple(tokens.shape)
+                            or (parts and (part[0] is not parts[0][0]
+                                or part[1].shape != parts[0][1].shape
+                                or part[1].dtype != parts[0][1].dtype
+                                or part[1].device != parts[0][1].device))):
+                        self.stats["rejected"] += 1
+                        return None
+                    parts.append((part[0], part[1].clone()))
+                packed = parts[0][0], torch.cat([part[1] for part in parts], dim=0)
+                self.stats["singleton_forwards"] = self.stats.get("singleton_forwards", 0) + len(parts)
+            else:
+                joined = dict(kw, input_ids=torch.cat([p[0] for p in batches], dim=0),
+                              attention_mask=torch.cat([p[1] for p in batches], dim=0))
+                with projection_microbatches(core, unit, independent=True) as counts:
+                    packed = capture(joined)
+                self.stats["split"] += counts["split"]
+            if (packed is None or tuple(packed[1].shape[:2]) != (len(batches)*unit, ids.shape[1])
                     or not packed[1].is_contiguous() or stamp()!=before):
                 self.stats["rejected"] += 1
                 return None
@@ -782,7 +805,7 @@ class ReferenceGroups:
             shape = (id(core), before, tuple(ids.shape), len(batches), ids.dtype, mask.dtype, ids.device)
             # Keep explicit structured outputs in their own verification class.
             # The original flag stays in both the joined and single forward.
-            shape += (original_kw is not kw, kw.get("return_dict") is True)
+            shape += (original_kw is not kw, kw.get("return_dict") is True, separate)
             if shape not in self._verified:
                 single = capture(original_kw)
                 self.stats["checked"] += 1

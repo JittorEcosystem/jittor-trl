@@ -105,6 +105,53 @@ class TrainingTests(unittest.TestCase):
             for m in (net,teacher):
                 self.assertNotIn("forward",vars(m))
 
+    def test_padded_offline_window_preserves_singleton_calls(self):
+        try:
+            import torch
+            from jittor_transformers_cuda import projection_microbatches
+        except ImportError:
+            self.skipTest("Requires native Torch and Transformers extension")
+        import copy
+        class Result(dict):
+            __getattr__ = dict.__getitem__
+        calls=[]
+        class Body(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.norm=torch.nn.LayerNorm(3,bias=False)
+            def forward(self,input_ids,attention_mask,use_cache=False):
+                calls.append((self.training,len(input_ids)))
+                # Batch-sensitive masking must never affect a singleton.
+                x=input_ids.float()
+                if len(x)>1:
+                    x=x*attention_mask
+                return Result(last_hidden_state=self.norm(x))
+        owner=Trainer()
+        owner.state=NS(global_step=0,max_steps=5)
+        owner.args=NS(**vars(owner.args),lmbda=0.,seq_kd=False)
+        student=Body()
+        teacher=copy.deepcopy(student).eval().requires_grad_(False)
+        stream=iter(dict(input_ids=torch.tensor([[7,3,i+1]]),
+                         attention_mask=torch.tensor([[1 if i==0 else 0,1,1]]),
+                         use_cache=False) for i in range(5))
+        with training_features(owner, student, student.norm, size=5, teacher=teacher,
+                               teacher_norm=teacher.norm, state_token=lambda _:1,
+                               deterministic_order=True, independent=True) as stats:
+            for i in range(5):
+                owner.state.global_step=i
+                (batch,),_=owner.get_batch_samples(stream,1,None)
+                expected=student.norm(batch["input_ids"].float())
+                live=student(**batch).last_hidden_state
+                self.assertTrue(torch.equal(live,expected))
+                live.sum().backward()
+                with torch.no_grad():
+                    self.assertTrue(torch.equal(teacher(**batch).last_hidden_state,expected))
+            self.assertEqual(stats["prefix"]["hits"],5)
+            self.assertEqual(stats["prefix"]["group_probes"],1)
+            self.assertEqual(stats["batching"]["singleton_forwards"],5)
+            self.assertEqual(stats["batching"]["split"],0)
+            self.assertEqual(calls,[(True,1)]*6+[(False,1)])
+
     def test_trajectory(self):
         try:
             import torch

@@ -128,6 +128,8 @@ The distillation benchmark uses shared_prefix(..., verify_pair=True). The first 
 
 When training_features groups offline distillation batches with a frozen teacher, the first student slice is checked bitwise against a single student batch and an independent teacher forward. The first group pays for that teacher call, recorded as group_probes. Only live cache consumption counts toward hits. A failed pair check disables sharing.
 
+For padded singleton inputs in offline student/teacher windows, run the frozen backbone separately with each original mask and pack only the extracted features. singleton_forwards counts these extractions. Report whole-window time because median cache-hit latency does not measure total throughput.
+
 In an independent baseline process, enable_score_compatibility(task="nash_md") shares XPO completion-view scoring. Nash-MD scores one policy completion under both models and retains mixture generation and the original loss.
 
 Wrap Online DPO training in jittor_trl_cuda.paired.online_pair_slices(trainer) in either process. Only the pinned training step uses slices for two equal groups of one-dimensional CUDA scores (FP32, FP16 or BF16). Other inputs retain split. Global torch functions are unchanged.
