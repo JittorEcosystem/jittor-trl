@@ -9,6 +9,14 @@ from .critic import _key
 from ._state import unchanged
 
 
+def _feature_bytes(value, torch):
+    """Compare logical elements including BF16 sign bits without a float cast."""
+    value = value.cpu()
+    if value.dtype == getattr(torch, "bfloat16", None):
+        value = value.contiguous().view(torch.int16)
+    return value.numpy().tobytes()
+
+
 _detached_reference = CallScope("detached_reference", default=None)
 
 
@@ -197,7 +205,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                 teacher = seen[0][0][0]
                 return (not teacher.requires_grad and teacher.shape == hidden.shape
                         and teacher.dtype == hidden.dtype and teacher.device == hidden.device
-                        and teacher.detach().cpu().numpy().tobytes() == hidden.cpu().numpy().tobytes())
+                        and _feature_bytes(teacher.detach(), torch) == _feature_bytes(hidden, torch))
             probes["teacher"] = validate_group
 
         @wraps(original)
@@ -421,7 +429,7 @@ def _shared(policy, reference, policy_norm, reference_norm, *, step, state_token
                         if (type(result) is not old_cls or previous._version != old_version
                                 or hidden.dtype != previous.dtype or hidden.shape != previous.shape
                                 or hidden.device != previous.device
-                                or hidden.cpu().numpy().tobytes() != previous.cpu().numpy().tobytes()):
+                                or _feature_bytes(hidden, torch) != _feature_bytes(previous, torch)):
                             stats["prefill_rejected" if window is not None else "pair_rejected"] += 1
                             cache.clear()
                             return result
@@ -823,7 +831,7 @@ class ReferenceGroups:
                 if (single is None or single[0] is not cls or stamp()!=before
                         or single[1].shape != hidden[:unit].shape or single[1].dtype != hidden.dtype
                         or single[1].device != hidden.device
-                        or single[1].cpu().numpy().tobytes()!=hidden[:unit].cpu().numpy().tobytes()):
+                        or _feature_bytes(single[1], torch)!=_feature_bytes(hidden[:unit], torch)):
                     self.stats["rejected"] += 1
                     return None
                 self._verified.append(shape)
