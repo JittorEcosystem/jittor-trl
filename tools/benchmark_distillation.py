@@ -53,9 +53,9 @@ def main():
     if opts.public_walk and not (opts.public_prefix and opts.nonfla and opts.cuda_extension
                                  and opts.backend == "jittor"):
         parser.error("--public-walk requires the isolated Jittor CUDA prefix")
-    if opts.public_replay_min_ms and not (opts.nonfla and opts.cuda_extension and not opts.public_blocks and not opts.public_training_groups):
+    if opts.public_replay_min_ms and not (opts.nonfla and opts.cuda_extension and not opts.public_blocks and opts.public_training_groups in (0, 1)):
         parser.error("Frozen replay requires exclusive ownership of isolated layers")
-    if opts.public_training_groups and not (opts.public_prefix and opts.public_training_groups >= 2
+    if opts.public_training_groups and not (opts.public_prefix and opts.public_training_groups >= 1
                                             and 5 % opts.public_training_groups == 0):
         parser.error("Expected grouped offline prefixes aligned with complete measured intervals")
     validate_roster_options(parser, opts)

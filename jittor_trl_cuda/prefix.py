@@ -693,8 +693,11 @@ class ReferenceGroups:
     Use a fresh instance per owner. Inputs must be independent across rows
     and invariant to grouping. A byte check is a guard, not proof of purity.
     """
-    def __init__(self, size, *, independent=False):
-        if independent is not True or type(size) is not int or size < 2:
+    def __init__(self, size, *, independent=False, single_update=False):
+        if type(single_update) is not bool or (single_update and size != 1):
+            raise ValueError("Single-update extraction expects size 1")
+        self._single_update = single_update
+        if independent is not True or type(size) is not int or size < (1 if single_update else 2):
             raise ValueError("Declare independent batches and a group size >= 2")
         self.size = size
         self.stats = dict(groups=0, checked=0, rejected=0, served=0, split=0, bypass=0)
@@ -730,7 +733,8 @@ class ReferenceGroups:
             kw = dict(kw)
             del kw["num_items_in_batch"]
         ids, mask = kw.get("input_ids"), kw.get("attention_mask")
-        if (args or index >= len(batches) or len(batches) == 1 or torch.is_grad_enabled()
+        if (args or index >= len(batches) or torch.is_grad_enabled()
+                or (len(batches) == 1 and not (self._single_update and offline_pair))
                 or kw.get("use_cache") is True or ids is None or mask is None
                 or any(v is not None for k,v in kw.items()
                        if k not in ("input_ids", "attention_mask", "use_cache")
@@ -753,7 +757,7 @@ class ReferenceGroups:
                 # A padded singleton may take a different masking branch
                 # once batched. Check *all* prospective rows, even after a
                 # previous unpadded group of the same shape was verified.
-                if unit == 1 and not bool((pair[1].detach().cpu().numpy() == 1).all()):
+                if not self._single_update and unit == 1 and not bool((pair[1].detach().cpu().numpy() == 1).all()):
                     if not separate:
                         self.stats["singleton_padding"] = self.stats.get("singleton_padding", 0) + 1
                     if not offline_pair:
@@ -774,7 +778,14 @@ class ReferenceGroups:
                         or result.last_hidden_state is not seen[0][1] or seen[0][0][0].requires_grad):
                     return None
                 return type(result), seen[0][0][0].detach()
-            if separate:
+            if self._single_update:
+                # Keep the original batch, mask and projection signatures.
+                # Snapshot before the independent verification can reuse storage.
+                packed = capture(original_kw)
+                if packed is not None:
+                    packed = packed[0], packed[1].clone()
+                    self.stats["single_updates"] = self.stats.get("single_updates", 0) + 1
+            elif separate:
                 # A batch of padded rows can change the model's attention
                 # formula. Preserve every original singleton call, including
                 # its mask. Only stack already computed frozen features.
@@ -863,6 +874,8 @@ def training_features(trainer, backbone, final_norm, *, size, state_token,
     total elapsed time over complete groups alongside raw step timings.
     A grouped offline teacher is checked against the pre-norm features
     before their first use. Include its independent forward in total costs.
+    With a frozen offline teacher, size=1 preserves the input batch and
+    avoids lookahead or projection overrides during frozen layer replay.
     Optional strictly increasing absolute update boundaries balance adjacent
     group sizes and keep feature work inside each measurement interval.
     """
@@ -891,7 +904,8 @@ def training_features(trainer, backbone, final_norm, *, size, state_token,
             or any(a >= b for a,b in zip(boundaries, boundaries[1:]))):
         raise ValueError("Expected increasing positive update boundaries")
     entries = OrderedDict()
-    groups = ReferenceGroups(size, independent=independent)
+    groups = ReferenceGroups(size, independent=independent,
+                             single_update=teacher is not None and size == 1)
     original = trainer.get_batch_samples
     pending = deque()
     owner = None

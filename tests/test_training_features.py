@@ -105,7 +105,18 @@ class TrainingTests(unittest.TestCase):
             for m in (net,teacher):
                 self.assertNotIn("forward",vars(m))
 
+    def test_single_update_requires_offline_teacher(self):
+        from jittor_trl_cuda.prefix import ReferenceGroups
+        for size, option in ((1, False), (2, True), (True, True), (1, 1)):
+            with self.assertRaises(ValueError):
+                ReferenceGroups(size, independent=True, single_update=option)
+
     def test_padded_offline_window_preserves_singleton_calls(self):
+        for size in (1, 5):
+            with self.subTest(size=size):
+                self._check_padded_window(size)
+
+    def _check_padded_window(self, size):
         try:
             import torch
             from jittor_transformers_cuda import projection_microbatches
@@ -134,7 +145,7 @@ class TrainingTests(unittest.TestCase):
         stream=iter(dict(input_ids=torch.tensor([[7,3,i+1]]),
                          attention_mask=torch.tensor([[1 if i==0 else 0,1,1]]),
                          use_cache=False) for i in range(5))
-        with training_features(owner, student, student.norm, size=5, teacher=teacher,
+        with training_features(owner, student, student.norm, size=size, teacher=teacher,
                                teacher_norm=teacher.norm, state_token=lambda _:1,
                                deterministic_order=True, independent=True) as stats:
             for i in range(5):
@@ -148,9 +159,16 @@ class TrainingTests(unittest.TestCase):
                     self.assertTrue(torch.equal(teacher(**batch).last_hidden_state,expected))
             self.assertEqual(stats["prefix"]["hits"],5)
             self.assertEqual(stats["prefix"]["group_probes"],1)
-            self.assertEqual(stats["batching"]["singleton_forwards"],5)
             self.assertEqual(stats["batching"]["split"],0)
-            self.assertEqual(calls,[(True,1)]*6+[(False,1)])
+            self.assertEqual(stats["batching"]["served"],5)
+            self.assertEqual(stats["batching"]["checked"],1)
+            if size == 1:
+                self.assertEqual(stats["batching"]["single_updates"],5)
+                self.assertEqual(stats["batching"]["groups"],5)
+                self.assertEqual(calls,[(True,1)]*2+[(False,1)]+[(True,1)]*4)
+            else:
+                self.assertEqual(stats["batching"]["singleton_forwards"],5)
+                self.assertEqual(calls,[(True,1)]*6+[(False,1)])
 
     def test_trajectory(self):
         try:

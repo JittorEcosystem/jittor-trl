@@ -128,6 +128,8 @@ Nash-MD 可在独立兼容进程使用 enable_score_compatibility(task="nash_md"
 
 离线蒸馏在启用 training_features 分组且教师冻结时，先逐位比较学生单批、学生分组切片和独立教师的归一化前特征。group_probes 记录额外教师前向，包含在首组耗时中。仅后续实际消费缓存的调用计为 hits。校验失败时停止共享。
 
+离线蒸馏指定冻结教师时，training_features 的 size=1 模式只读取当前更新的输入，保留原批量和掩码，不替换投影。可与冻结层回放组合，仍需稳定、确定的无副作用计算。首次使用仍分别校验学生和教师。
+
 离线师生分组窗口遇到带补齐的单样本时，逐条保留原输入和掩码执行冻结主干，只合并已计算的特征。singleton_forwards 记录逐条提取次数。报告完整窗口耗时，不能把窗口内命中的单步中位数当成整体吞吐。
 在独立基线和加速进程中均可用 jittor_trl_cuda.paired.online_pair_slices(trainer) 包裹 Online DPO 训练。仅对锁定版本的训练步骤中两组等长的 CUDA 一维得分（FP32、FP16 或 BF16）使用等价切片。其余输入沿用 split，不改全局 torch。
 
