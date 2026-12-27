@@ -239,3 +239,38 @@ def test_sync_collector_with_async_consumption():
                 scope.after_record(i)
         assert owner == {"rollout_prefetched": 9}
     assert len(records) == len(scope.times) == 15
+
+
+@pytest.mark.parametrize("when", ["queued", "in_flight"])
+def test_worker_rejects_transient_rollout_state(when):
+    from concurrent.futures import wait
+    from threading import Event
+
+    scope, state, ns, records, calls, original = setup(steps=2, period=1, warmup=0)
+    release = Event()
+
+    async def request(data):
+        result = await original(data)
+        if when == "in_flight" and len(calls) == 2:
+            state[0] = 2
+        return result
+
+    ns["request"] = request
+    with pytest.raises(RuntimeError, match="Rollout state changed"):
+        with scope:
+            records.append(asyncio.run(ns["request"]([0])))
+            if when == "queued":
+                scope._pool.submit(release.wait, 5)
+            try:
+                scope.after_record(0)
+                if when == "queued":
+                    state[0] = 2
+            finally:
+                release.set()
+            assert not wait([scope._pending], timeout=5).not_done
+            state[0] = 1
+            asyncio.run(ns["request"]([0]))
+    assert ns["request"] is request
+    assert len(calls) == (1 if when == "queued" else 2)
+    assert len(records) == len(scope.times) == 1
+    assert scope._consumed == 0

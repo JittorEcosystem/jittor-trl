@@ -129,7 +129,12 @@ class FixedRolloutOverlap:
             raise RuntimeError("Unexpected environment record index")
         args, kwargs = deepcopy(self._specs[index % len(self._specs)])
         start = perf_counter()
+        # The state may change while queued and revert before consumption.
+        if not _same_request(self._token(), self._initial):
+            raise RuntimeError("Rollout state changed")
         response = asyncio.run(self._request(*args, **kwargs))
+        if not _same_request(self._token(), self._initial):
+            raise RuntimeError("Rollout state changed")
         return response, perf_counter() - start
 
     def after_record(self, step):
