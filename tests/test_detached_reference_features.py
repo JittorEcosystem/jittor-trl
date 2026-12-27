@@ -5,14 +5,15 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from jittor_trl_cuda.paired import _UnpairedView
+from jittor_trl_cuda.paired import _ReferenceView, _UnpairedView
 from jittor_trl_cuda.prefix import reference_features
 from test_public_prefix import Model, Tensor
 
 
 @pytest.mark.parametrize("case", ["match", "wrong_owner", "raw", "failed_detach",
                                   "expired", "duplicate", "late_change", "auxiliary", "changed_version", "input_gradient", "mismatch"])
-def test_detached_reference(monkeypatch, case):
+@pytest.mark.parametrize("paired", [False, True])
+def test_detached_reference(monkeypatch, case, paired):
     torch = NS(Tensor=Tensor, is_grad_enabled=lambda: True, enable_grad=nullcontext)
     monkeypatch.setitem(sys.modules, "torch", torch)
     core = Model(Tensor(b"w"), 2)
@@ -37,7 +38,17 @@ def test_detached_reference(monkeypatch, case):
             return NS(logits=NS(detach=detach))
 
     owner = NS(model=Network(), ref_model=None)
-    view = _UnpairedView(owner, torch, {"calls": 0})
+    if paired:
+        reference = owner.model
+        reference.training = False
+        owner.model = object()
+        owner.ref_model = reference
+        view = _ReferenceView(owner, reference, torch, {"calls": 0})
+
+        def score(x):
+            return view.ref_model(x=x)
+    else:
+        score = _UnpairedView(owner, torch, {"calls": 0}).model
     recording = True
     with reference_features(core, norm, recording=lambda: recording,
                             state_token=lambda m: 0, capacity=3, auxiliary_scores=case == "auxiliary", deterministic=True) as stats:
@@ -49,9 +60,9 @@ def test_detached_reference(monkeypatch, case):
                 core.forward(x, use_cache=False)
             elif case == "failed_detach":
                 with pytest.raises(RuntimeError, match="failed detach"):
-                    view.model(x)
+                    score(x)
             else:
-                view.model(x)
+                score(x)
         if case == "expired":
             contexts[0].run(core.forward, Tensor(b"xyz"), use_cache=False)
         if case == "changed_version":

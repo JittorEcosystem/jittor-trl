@@ -230,7 +230,9 @@ class _ReferenceView:
         from types import SimpleNamespace
         if self.reference is not self.owner.ref_model or self.reference.training:
             raise RuntimeError("Reference model changed during precomputation")
-        with self.torch.enable_grad():
+        from .prefix import _reference_forward
+        # Only publish this backbone's frozen features after detach succeeds.
+        with self.torch.enable_grad(), _reference_forward(self.reference):
             logits = self.reference(**kwargs).logits.detach()
         self.stats["calls"] += 1
         _count("reference_mode")
