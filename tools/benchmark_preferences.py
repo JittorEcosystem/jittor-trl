@@ -5,7 +5,19 @@ Use --trajectory separately. Its per-step logging invalidates timing.
 """
 from pathlib import Path
 import argparse
+import math
 from contextlib import nullcontext
+
+
+def _validate_replay(parser, opts):
+    threshold = opts.public_replay_min_ms
+    if threshold is None:
+        return
+    if not math.isfinite(threshold) or threshold <= 0:
+        parser.error("Replay requires a finite positive timing threshold")
+    if (opts.task != "sft" or opts.backend != "jittor" or not opts.nonfla
+            or not opts.cuda_extension or opts.public_blocks or opts.public_training_groups):
+        parser.error("Replay requires isolated CUDA SFT without block overrides or training groups")
 
 
 def main():
@@ -51,7 +63,10 @@ def main():
     parser.add_argument("--public-reference-groups", type=int, default=0)
     parser.add_argument("--public-training-groups", type=int, default=0)
     parser.add_argument("--public-train-scale", action="store_true")
+    parser.add_argument("--public-replay-min-ms", type=float,
+                        help="Replay eligible frozen SFT layers after two calls meet this time floor")
     opts = parser.parse_args()
+    _validate_replay(parser, opts)
     from nonfla_guard import validate_scale_options
     validate_scale_options(parser, opts)
     if opts.public_training_groups and not (
@@ -430,6 +445,12 @@ def main():
                 model.model, text.norm, recording=lambda: collecting,
                 state_token=lambda core: (args.seed, args.bf16, args.fp16, torch.is_autocast_enabled()),
                 deterministic=True, auxiliary_scores=task == "kto", capacity=opts.public_reference_features, groups=groups)
+        replay_scope = nullcontext()
+        if opts.public_replay_min_ms is not None:
+            from jittor_trl_cuda.training import frozen_replay
+            replay_scope = frozen_replay(
+                text.layers, deterministic=True, min_ms=opts.public_replay_min_ms,
+                state_token=lambda layer: (args.seed, args.fp16, args.bf16, model.training))
         vector_check = None
         if jt and opts.nonfla and not opts.cuda_extension and opts.task in ("cpo", "orpo", "kto", "bco"):
             from check_nonfla import vector_owner
@@ -438,7 +459,8 @@ def main():
               _temporary(entries) if jt and not opts.nonfla else nullcontext(),
               projection_scope as hits,
               fixed_training(trainer, model, optimizer, selected) if jt and not opts.nonfla else nullcontext(),
-              original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, train_scale=opts.public_train_scale, clear=opts.public_clear, gates=opts.public_gates, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage, feature_scope as features):
+              original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, train_scale=opts.public_train_scale, clear=opts.public_clear, gates=opts.public_gates, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage, feature_scope as features,
+              replay_scope as replay):
             reference_seconds = None
             if reference_run:
                 context = nullcontext()
@@ -506,6 +528,8 @@ def main():
                 coverage["kto_kl_mode"]=kl_mode
             else:
                 result=trainer.train()
+            if replay is not None:
+                coverage["layer_replay"] = replay
             if opts.public_training_groups:
                 coverage["training_groups"] = features
             if task=="dpo":
