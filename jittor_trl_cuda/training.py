@@ -347,7 +347,7 @@ def _stable_mode(model, base, standard_train):
 def optimizations(model, *, trainer=None, fixed_topology=False,
                   fixed_trainability=False, fixed_children=False, stable_mode=False,
                   clear=False, blocks=False, short=False, gates=False,
-                  expansions=False, nonexpanding=False, readout=False, formulas=(), train_scale=False):
+                  expansions=False, nonexpanding=False, readout=False, formulas=(), train_scale=False, functional_l2=False):
     """Compose opt-in public scopes after model setup, before training.
 
     The caller owns the model for the duration. For training helper scopes,
@@ -357,7 +357,7 @@ def optimizations(model, *, trainer=None, fixed_topology=False,
     """
     from contextlib import ExitStack
     flags = (fixed_topology, fixed_trainability, fixed_children, stable_mode,
-             clear, blocks, short, gates, expansions, nonexpanding, readout, train_scale)
+             clear, blocks, short, gates, expansions, nonexpanding, readout, train_scale, functional_l2)
     if any(type(flag) is not bool for flag in flags):
         raise TypeError("Expected boolean scope flags")
     if trainer is not None and (clear or trainer.model is not model):
@@ -376,8 +376,15 @@ def optimizations(model, *, trainer=None, fixed_topology=False,
     stats = {}
     with ExitStack() as stack:
         enter = stack.enter_context
-        if blocks or short or gates or expansions or nonexpanding or readout or formulas:
+        if blocks or short or gates or expansions or nonexpanding or readout or formulas or functional_l2:
             import jittor_transformers_cuda as ops
+            if functional_l2:
+                # One namespace may serve both the policy and its frozen teacher.
+                import sys
+                module = sys.modules.get(type(model).__module__)
+                if module is None:
+                    raise ValueError("Model defining module is unavailable")
+                stats["functional_l2"] = enter(ops.functional_l2_norms(module))
             combined = gates and expansions and callable(getattr(ops, "packed_expansions", None))
             if combined:
                 stats["gates"], stats["projections"] = enter(ops.packed_expansions(model, readout=readout))

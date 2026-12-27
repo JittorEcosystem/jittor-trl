@@ -195,3 +195,9 @@ For single-process decoder-only CPO in TRL 0.29.1 with nonzero cpo_alpha and no 
 For cache-free paired generation, `PairedPrefill(implicit_positions_only=True)` limits sharing to calls that let the model assign positions. Explicit position IDs or extra positional arguments clear the generation cache and run the original forward. The default remains off. Use this only when the separate rollout supplies positions and the paired calls omit them. The option never changes positions or merges distinct inputs.
 
 Generation caches, scoring flags and CUDA call counts apply only within the current thread, asyncio task and active call. Child tasks should open their own scopes. Copied contexts cannot reuse a cache after exit. These checks do not make concurrent model execution or global runtime flags thread-safe.
+
+### Functional L2 normalization for frozen features
+
+With a matching jittor-transformers CUDA extension installed, opt in using `with jittor_trl_cuda.training.optimizations(model, functional_l2=True) as stats:`. The default is off. This selects exact helper formulas in the Python module defining the model class. Enable once for a student and teacher that share the module. Calls through those bindings on the owning thread and asyncio task are in scope. Avoid concurrent module edits and nesting.
+
+The helper packs squared values for eligible frozen noncontiguous FP32 CUDA inputs with last width 2 through 128. Unmatched formulas, inputs requiring gradients and autocast keep the original path. Inspect `stats["functional_l2"]` for binding, selection and fallback counts. Check copying cost and reduction accuracy separately.

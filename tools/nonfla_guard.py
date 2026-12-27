@@ -61,7 +61,7 @@ def _reference(m, fn, attr):
 
 
 @contextmanager
-def original_delta(model, *, count_public=True, blocks=False, norms=False, expansions=False, nonexpanding=False, readout=False, scaled=False, power=False, train_scale=False, clear=False, roster=None, short=False, static_roster=False, fixed_children=False, stable_mode=False, gates=False):
+def original_delta(model, *, count_public=True, blocks=False, norms=False, expansions=False, nonexpanding=False, readout=False, scaled=False, power=False, train_scale=False, clear=False, roster=None, short=False, static_roster=False, fixed_children=False, stable_mode=False, gates=False, functional_l2=False):
     from transformers.models.qwen3_5 import modeling_qwen3_5 as m
     stats = dict(used=0, original=0, recurrent=0)
     layers = [x for x in model.modules() if isinstance(x, m.Qwen3_5GatedDeltaNet)]
@@ -90,7 +90,7 @@ def original_delta(model, *, count_public=True, blocks=False, norms=False, expan
         from contextlib import ExitStack
         with ExitStack() as stack:
             if (blocks or norms or expansions or nonexpanding or readout or scaled or power or short
-                    or gates or (count_public and (roster is not None or clear))):
+                    or gates or functional_l2 or (count_public and (roster is not None or clear))):
                 from jittor_trl_cuda.training import optimizations
                 owner = roster if count_public else None
                 active_clear = bool(clear and count_public)
@@ -100,11 +100,13 @@ def original_delta(model, *, count_public=True, blocks=False, norms=False, expan
                     stable_mode=stable_mode, clear=active_clear, blocks=blocks, short=short,
                     gates=gates, expansions=expansions, nonexpanding=nonexpanding, readout=readout,
                     formulas=("offset",)*norms + ("scaled",)*scaled + ("power",)*power,
-                    train_scale=bool(power or train_scale))))
+                    functional_l2=functional_l2, train_scale=bool(power or train_scale))))
             if count_public and "jittor_trl_cuda" in sys.modules:
                 from jittor_trl_cuda import count_calls
                 stats["public_calls"] = stack.enter_context(count_calls())
             yield stats
+            if functional_l2 and not stats["functional_l2"]["packed"]:
+                raise RuntimeError("Functional L2 layout was requested but never selected")
             if train_scale:
                 verify_scale_backward(stats)
         if layers and not stats["original"]:
