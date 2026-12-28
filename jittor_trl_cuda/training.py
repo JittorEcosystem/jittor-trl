@@ -573,3 +573,111 @@ def frozen_replay(layers, *, state_token, deterministic=False, capacity=3, min_m
         for layer in layers:
             install(layer,stack)
         yield counters
+
+
+class _LinearState:
+    """A single lexical cache slot. No writes to caller-owned tensors."""
+    def __init__(self, index, conv, recurrent):
+        self.index = index
+        self.layers = {index: self}
+        self.conv_states = conv
+        self.recurrent_states = recurrent
+        self.previous = conv is not None
+        self.updated = False
+
+    def has_previous_state(self, index):
+        if index != self.index:
+            raise ValueError("Unexpected cache slot")
+        return self.previous
+
+    def update_conv_state(self, value, index):
+        if index != self.index or self.conv_states is not None:
+            raise ValueError("Expected one prefill state")
+        self.conv_states = value
+        return value
+
+    def update_recurrent_state(self, value, index):
+        if index != self.index or self.updated:
+            raise ValueError("Expected one recurrent state")
+        self.updated = True
+        self.recurrent_states = value
+        return value
+
+
+@contextmanager
+def frozen_state_replay(indexed_layers, *, state_token, deterministic=False, min_ms=0.):
+    """Replay frozen deterministic blocks with an explicit two-tensor state.
+
+    Callers must audit the forward contract. Each block owns a single
+    LinearAttentionLayer. Prefill writes convolution and recurrent states.
+    A decode step mutates its private convolution input and writes one new
+    recurrent state. All other dependencies follow frozen_replay. The block
+    must return one tensor, without hooks, stochastic or Python side effects.
+    """
+    from contextlib import ExitStack
+    from transformers.cache_utils import DynamicCache, LinearAttentionLayer
+    import torch
+    items = tuple(indexed_layers)
+    if (not callable(state_token) or deterministic is not True or not items
+            or len({i for i,_ in items}) != len(items)
+            or any(type(i) is not int or i < 0 or layer.training for i,layer in items)):
+        raise ValueError("Expected distinct deterministic frozen cache slots")
+
+    class Block(torch.nn.Module):
+        def __init__(self, index, layer):
+            super().__init__()
+            self.layer = layer
+            self.index = index
+            self.original = layer.forward
+            self.eval()
+
+        def forward(self, x, conv, recurrent, names, values):
+            slot = _LinearState(self.index, None if conv is None else conv.clone(),
+                                None if recurrent is None else recurrent.clone())
+            y = self.original(x, past_key_values=slot, **dict(zip(names,values)))
+            if (not slot.updated or slot.conv_states is None
+                    or not isinstance(y,torch.Tensor)):
+                raise RuntimeError("Unsupported cache contract")
+            return y, slot.conv_states, slot.recurrent_states
+
+    counts = dict(prefill=0, decode=0, bypass=0)
+    def install(block, stack):
+        index, orig = block.index, block.original
+
+        @wraps(orig)
+        def call(*args, **kwargs):
+            cache = kwargs.get("past_key_values")
+            if (type(cache) is not DynamicCache or getattr(cache,"offloading",False)
+                    or index >= len(cache.layers) or type(cache.layers[index]) is not LinearAttentionLayer
+                    or block.layer.training or torch.is_grad_enabled() or len(args)!=1
+                    or not isinstance(args[0],torch.Tensor) or args[0].ndim!=3
+                    or args[0].requires_grad or kwargs.get("use_cache") is not True):
+                counts["bypass"] += 1
+                return orig(*args,**kwargs)
+            state = cache.layers[index]
+            previous = cache.has_previous_state(index)
+            if (previous and args[0].shape[1]!=1) or (not previous and args[0].shape[1]<=1):
+                counts["bypass"] += 1
+                return orig(*args,**kwargs)
+            del kwargs["past_key_values"]
+            y, conv, recurrent = block(args[0],state.conv_states if previous else None,
+                                        state.recurrent_states if previous else None,
+                                        tuple(kwargs),tuple(kwargs.values()))
+            if previous:
+                state.conv_states.copy_(conv)
+                counts["decode"] += 1
+            else:
+                cache.update_conv_state(conv,index)
+                counts["prefill"] += 1
+            cache.update_recurrent_state(recurrent,index)
+            return y
+        stack.enter_context(_override(block.layer,"forward",call))
+
+    with ExitStack() as stack:
+        blocks = [Block(i,layer) for i,layer in items]
+        for block in blocks:
+            install(block, stack)
+        counts["capture"] = stack.enter_context(frozen_replay(
+            blocks, deterministic=True, min_ms=min_ms,
+            state_token=lambda b: state_token(b.layer)))
+        yield counts

@@ -28,6 +28,7 @@ def main(recurrence=None):
     parser.add_argument("--public-decode", action="store_true")
     parser.add_argument("--public-walk", action="store_true",
                         help="Reuse public module traversal for this fixed evaluation tree")
+    parser.add_argument("--public-state-replay", action="store_true")
     opts = parser.parse_args()
     if (opts.public_walk or opts.public_decode or opts.public_blocks or opts.public_norms or opts.public_nonexpanding or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear) and not (opts.cuda_extension and opts.nonfla):
         parser.error("Public model optimizations require the isolated CUDA candidate")
@@ -125,6 +126,15 @@ def main(recurrence=None):
             if opts.nonfla:
                 from nonfla_guard import original_delta
                 coverage=stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear))
+            if opts.public_state_replay:
+                if not (opts.nonfla and opts.cuda_extension and jt):
+                    raise RuntimeError("Requires non-FLA CUDA candidate")
+                from jittor_trl_cuda.training import frozen_state_replay
+                layers = model.model.language_model.layers
+                kinds = config.get_text_config().layer_types
+                slots = [(i,layer) for i,layer in enumerate(layers) if kinds[i]=="linear_attention"]
+                coverage["state_replay"] = stack.enter_context(frozen_state_replay(
+                    slots, deterministic=True, state_token=lambda layer:(layer.training,layer.layer_type)))
             if opts.public_walk:
                 from jittor_trl_cuda.training import stable_module_walk
                 if model.training:
