@@ -277,6 +277,7 @@ def _paired_policy_value(model, original, norms, torch, counts):
     """
     from ._state import unchanged
     from .prefix import _same_objects
+    from .critic import _inactive_recorders
 
     policy, critic = model.policy, model.critic_backbone
     body = policy.model
@@ -297,7 +298,11 @@ def _paired_policy_value(model, original, norms, torch, counts):
             classes = tuple(map(type, nodes))
         elif not _same_objects(shared, params + buffers) or classes != tuple(map(type, nodes)):
             raise ValueError("Expected identical frozen prefix objects")
-        checks.append(unchanged(core, nodes, params, buffers, norm))
+        # Transformers installs persistent output-capturing hooks lazily.
+        # External hooks and active collectors must still veto reuse.
+        def observer(module, hooks, owner=core):
+            return module is not owner and _inactive_recorders(module, hooks, [])
+        checks.append(unchanged(core, nodes, params, buffers, norm, forward_observers=observer))
 
     counts.update(verified=0, shared=0, rejected=0)
     expected = {"input_ids", "attention_mask", "position_ids", "return_dict", "output_hidden_states"}
@@ -319,16 +324,25 @@ def _paired_policy_value(model, original, norms, torch, counts):
                 or kw["output_hidden_states"] is not True or kw["return_dict"] is not True
                 or torch.is_autocast_enabled() or counts["rejected"]
                 or model.policy is not policy or policy.model is not body
-                or model.critic_backbone is not critic or not all(check() for check in checks)):
+                or model.critic_backbone is not critic):
+            counts["rejected"] += 1
+            return original(*args, **kw)
+        for name, check in zip(("policy", "critic"), checks):
+            if not check():
+                counts["changed_" + name] = True
+                counts["rejected"] += 1
+                return original(*args, **kw)
+        if body.config.use_cache is not False or critic.config.use_cache is not False:
             counts["rejected"] += 1
             return original(*args, **kw)
         if not counts["verified"]:
-            value, source = observe(critic, cn, kw)
+            value, source = observe(critic, cn, dict(kw, use_cache=False))
             scores = model.value_model.score(value.hidden_states[-1])
             output, hidden = observe(policy, pn, kw)
             if (source.shape != hidden.shape or source.device != hidden.device
                     or source.dtype != hidden.dtype or source.stride() != hidden.stride()
                     or not torch.equal(source, hidden)):
+                counts["different_prefix"] = True
                 counts["rejected"] += 1
             else:
                 counts["verified"] += 1

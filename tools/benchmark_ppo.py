@@ -43,7 +43,21 @@ def main():
     parser.add_argument("--public-response-backward",action="store_true")
     parser.add_argument("--public-reference-readout", action="store_true",
                         help="Pack eligible frozen reference projections only, leaving the policy head unchanged.")
+    parser.add_argument("--public-policy-value", action="store_true")
+    parser.add_argument("--public-walk", action="store_true")
+    parser.add_argument("--public-stable-entropy", action="store_true")
+    parser.add_argument("--public-functional-l2", action="store_true")
+    parser.add_argument("--isolate-response-slice", action="store_true",
+                        help="Clone the response slice before temperature scaling in both Jittor arms.")
     opts = parser.parse_args()
+    if opts.public_functional_l2 and not (opts.cuda_extension and opts.nonfla):
+        parser.error("Functional L2 requires the isolated CUDA candidate")
+    if opts.isolate_response_slice and not (opts.backend == "jittor" and opts.nonfla and not opts.public_response_backward):
+        parser.error("Response isolation requires the original backward and non-FLA Jittor")
+    if (opts.public_policy_value or opts.public_walk) and not opts.isolate_response_slice:
+        parser.error("Paired scoring and module walks require isolated responses")
+    if opts.public_stable_entropy and (not opts.cuda_extension or not opts.nonfla or opts.public_response_backward): parser.error("Require isolated PPO metric")
+    if (opts.public_policy_value or opts.public_walk) and not (opts.cuda_extension and opts.nonfla and opts.public_no_policy_cache and not opts.public_critic and not opts.public_response_backward): parser.error("Require independent paired calls")
     policy_readout, reference_readout = _readout_roles(parser, opts)
     if opts.public_executor_only and not opts.public_replay_min_ms:
         parser.error("Executor-only replay requires active layer replay")
@@ -205,7 +219,7 @@ def main():
         batches=[]
         def record(label):
             def hook(module,args,result):
-                i=len(losses)
+                i=len(losses)//2
                 if i>=observed:return
                 key=str(i)+'_'+label
                 j=seen.get(key,0)
@@ -245,8 +259,8 @@ def main():
         assert all(0<len(ids)<=254 for ids in tokens)
         padded=[[tokenizer.pad_token_id]*(254-len(ids))+ids for ids in tokens]
         data=Dataset.from_list([{'input_ids':p} for p in padded for _ in range(2)])
-        config = PPOConfig(output_dir=str(out.parent / 'trainer'), per_device_train_batch_size=2,
-                           per_device_eval_batch_size=2, gradient_accumulation_steps=1, total_episodes=30,
+        config = PPOConfig(output_dir=str(out.parent / 'trainer'), per_device_train_batch_size=1,
+                           per_device_eval_batch_size=2, gradient_accumulation_steps=2, total_episodes=30,
                            num_mini_batches=1, num_ppo_epochs=1, local_rollout_forward_batch_size=2,
                            response_length=2, num_sample_generations=0, whiten_rewards=False, fp16=False,
                            bf16=False, tf32=False, gradient_checkpointing=False, max_grad_norm=0.,
@@ -256,7 +270,12 @@ def main():
         class Timer(StepTimer,TrainerCallback):
             pass
         timer=Timer(torch,jt,5,10)
-        optimizer=torch.optim.SGD(list(parameters.values()),lr=.001,momentum=.9)
+        ticks=[]
+        class CountedSGD(torch.optim.SGD):
+            def step(self,*a,**kw):
+                ticks.append(len(losses))
+                return super().step(*a,**kw)
+        optimizer=CountedSGD(list(parameters.values()),lr=.001,momentum=.9)
         vector_check = None
         if jt and opts.nonfla and not opts.cuda_extension and opts.task == "ppo":
             from check_nonfla import vector_owner
@@ -269,6 +288,10 @@ def main():
         trainer.dataloader = trainer.accelerator.prepare(DataLoader(data, batch_size=2, shuffle=False, drop_last=True,
                                                                    collate_fn=trainer.data_collator))
 
+        gs=trainer.accelerator.gradient_state
+        gs.plugin_kwargs['sync_with_dataloader']=False
+        assert not gs.sync_with_dataloader and gs.num_steps==2
+        assert config.local_batch_size==2 and len(trainer.dataloader)==15
         loader=trainer.dataloader
         class Timed:
             def __len__(self):
@@ -280,23 +303,26 @@ def main():
         trainer.dataloader=Timed()
         backward=trainer.accelerator.backward
         def capture(loss,*args,**kwargs):
-            i=len(losses)
+            i=len(losses)//2
             if i<observed:
-                save(f'{i}_loss',physical(loss).reshape(()))
-                save(f'{i}_pre',flat(parameters.values()))
-                save(f'{i}_lr',np.float64(optimizer.param_groups[0]['lr']))
+                save(f'{len(losses)}_loss',physical(loss).reshape(()))
+                save(f'{len(losses)}_micro_pre',flat(parameters.values()))
+                if len(losses)%2==0:save(f'{i}_pre',flat(parameters.values()))
+                if len(losses)%2==0:save(f'{i}_lr',np.float64(optimizer.param_groups[0]['lr']))
             losses.append(loss.detach())
             result=backward(loss,*args,**kwargs)
             if i<observed:
                 assert all(p.grad is None for p in actor.parameters() if p is not selected)
                 assert all(p.grad is None for p in reference.parameters())
                 gradient=flat(v.grad for v in parameters.values())
+                save(f'{len(losses)-1}_micro_grad',gradient)
+                if len(losses)%2:return result
                 save(f'{i}_gradient',gradient)
                 if jt and opts.nonfla and i==0:
                     baseline=out.parent/"native"/"0_gradient.npy"
                     if baseline.is_file():
                         np.testing.assert_allclose(gradient,np.load(baseline),atol=1e-5,rtol=1e-4,equal_nan=False)
-            if len(losses)==1:
+            if len(losses)==2:
                 grad=np.concatenate([v.grad.detach().cpu().numpy().ravel() for v in parameters.values()])
                 assert np.isfinite(grad).all() and np.any(grad)
                 np.save(out/'first_grad.npy',grad)
@@ -305,7 +331,9 @@ def main():
         step=trainer.optimizer.step
         def observe_step(*a,**kw):
             result=step(*a,**kw)
-            i=len(losses)-1
+            assert trainer.accelerator.sync_gradients==(len(losses)%2==0)
+            if len(losses)%2:return result
+            i=len(losses)//2-1
             if i<observed:
                 save(f'{i}_updated',flat(parameters.values()))
                 g=optimizer.param_groups[0]
@@ -334,6 +362,10 @@ def main():
         reuse = dict(hits=0, misses=0)
         snapshots = []
         with ExitStack() as stack:
+            if opts.public_functional_l2:
+                from jittor_transformers_cuda import functional_l2_norms
+                module=sys.modules[type(actor).__module__]
+                l2calls=stack.enter_context(functional_l2_norms(module))
             if opts.nonfla:
                 from nonfla_guard import original_delta
                 coverage = stack.enter_context(original_delta(actor, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=policy_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear))
@@ -388,7 +420,7 @@ def main():
                 if getattr(text.config,"attention_dropout",None) != 0 or actor.model is reference.model:
                     raise RuntimeError("Unexpected stochastic or shared policy backbone")
                 reuse=stack.enter_context(critic_cache(reference.model,value.model,cache_free=opts.public_no_critic_cache, independent_rows=opts.public_critic_order,
-                    step=lambda:len(losses),state_token=lambda:(opts.task,config.seed,config.fp16,config.bf16)))
+                    step=lambda:len(losses)//2,state_token=lambda:(opts.task,config.seed,config.fp16,config.bf16)))
             if jt and opts.nonfla:
                 from jittor_trl_cuda.online_memory import ppo_independent_forwards
                 cache_stats = stack.enter_context(ppo_independent_forwards(
@@ -399,11 +431,36 @@ def main():
                     coverage["policy_cache"] = cache_stats
                 coverage["auto_graph_replay"]=int(jt.flags.auto_graph_replay)
                 assert coverage["auto_graph_replay"]==0
+                if opts.isolate_response_slice:
+                    from jittor_trl_cuda.ppo_rows import independent_response_slices
+                    norms=None
+                    if opts.public_walk:
+                        from jittor_trl_cuda.training import stable_module_walks
+                        coverage["module_walk"]=stack.enter_context(stable_module_walks(
+                            (actor,reference,actor.model,reference.model), fixed_topology=True))
+                    if opts.public_policy_value:
+                        other=getattr(reference.model,"text_model",None)
+                        if other is None: other=reference.model.language_model
+                        norms=(text.norm,other.norm)
+                    counts=stack.enter_context(independent_response_slices(
+                        trainer,paired_norms=norms,deterministic=opts.public_policy_value))
+                    if opts.public_policy_value:
+                        coverage["policy_value"]=counts
             if opts.public_response_backward:
                 from jittor_trl_cuda.ppo_rows import ppo_response_backward
                 coverage["response_backward"] = stack.enter_context(
                     ppo_response_backward(trainer, frozen_output=True))
+            if opts.public_stable_entropy:
+                from jittor_trl_cuda.ppo_rows import stable_ppo_entropy
+                coverage["stable_entropy"]=stack.enter_context(stable_ppo_entropy(trainer))
+            if opts.public_functional_l2:
+                coverage["functional_l2"]=l2calls
             trainer.train()
+            if opts.public_stable_entropy:
+                assert coverage["stable_entropy"]==dict(calls=30,fallback=0)
+            if opts.isolate_response_slice:
+                assert counts["slices"]==30
+                coverage["independent_slices"]=counts["slices"]
         if jt and opts.nonfla:
             assert jt.flags.auto_graph_replay==replay
         for net, modules in snapshots:
@@ -412,7 +469,8 @@ def main():
         if coverage is not None and not opts.nonfla:
             assert coverage["used"] > 0
         sync(torch,jt)
-        assert trainer.state.global_step==len(losses)==len(generated)==15
+        assert trainer.state.global_step==len(generated)==15 and len(losses)==30
+        assert ticks==list(range(2,31,2)),ticks
         changed={k:sorted(key for key,x in v.items() if x!=state0[k][key]) for k,v in inventory().items()}
         assert changed['value']==['parameter.weight'] and not changed['reference'] and not changed['reward'],changed
         assert changed['policy']==['parameter.model.'+('text_model' if name=='smol' else 'language_model')+'.norm.weight'],changed
@@ -426,7 +484,7 @@ def main():
             for j,seq in enumerate(pair):
                 assert seq[:254]==[0 if t==tokenizer.pad_token_id else t for t in padded[i]] and seq[254] in valid[4*j:4*j+4] and seq[255]==tokenizer.eos_token_id
         expected_calls=[(i,role,j) for i in range(observed)
-                        for role,j in (("policy",0),("policy",1),("reference",0),("policy",2))]
+                        for role,j in (("policy",0),("policy",1),("reference",0),("policy",2),("policy",3))]
         if [tuple(x) for x in batches]!=expected_calls:
             raise RuntimeError(f"Unexpected PPO output order: {batches}")
         inputs=dict(rows=[r['idx'] for r in rows],batches=batches,generated=[fingerprint({'ids':np.asarray(x,dtype=np.int64)}) for x in inputs])
@@ -434,7 +492,7 @@ def main():
         assert np.isfinite(trace).all()
         after=jt.core.backend_fallback_count() if jt else None
         assert before==after and (jt is None or after==0)
-        info=dict(nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,status='trajectory_only' if opts.trajectory else 'screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
+        info=dict(microbatch=1,accumulation=2,update_ticks=ticks,nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,status='trajectory_only' if opts.trajectory else 'screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
             checkpoint=str(checkpoint),scope='PRM800K PPO with label reward, constrained Yes/No then EOS, from prepared batch through on_step_end, final norm and value head, no LoRA',dtype='float32',
             hardware=torch.cuda.get_device_name(0),training_loss=float(np.mean(trace)),losses=trace,lr=.001,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],

@@ -15,7 +15,7 @@ def check_inventory(native,files,logs):
     keys={"pre","gradient","updated","lr","loss"}
     if task not in ("prm","reward"):
         keys.add("momentum")
-    accumulation=2 if task in ("dpo","mpo") or (
+    accumulation=2 if task in ("dpo","mpo","ppo") or (
         task in ("sft","cpo","orpo") and native.get("pair_batch")==1) else 1
     for key in keys:
         n=15*accumulation if key=="loss" else 15
@@ -64,12 +64,13 @@ def check_roles(idx,task,counts,*,vector_module=None,pair_batch=None):
                 and vector_module == f"trl.experimental.{task}.{task}_trainer",
                 "unexpected vector module")
         # These are the locked 15-step runs. KTO includes a KL score for
-        # each policy/reference forward. PPO also scores the rollout.
+        # each policy/reference forward. PPO scores one rollout, one
+        # reference and two training microbatches per optimizer step.
         if task in ("cpo", "orpo"):
             require(type(pair_batch) is int and pair_batch in (1, 2), "unexpected pair batch")
             expected = 30 // pair_batch
         else:
-            expected = {"kto": 60, "bco": 30, "ppo": 45}[task]
+            expected = {"kto": 60, "bco": 30, "ppo": 60}[task]
         require(set(counts) == {"vector_logp"} and type(counts["vector_logp"]) is int
                 and counts["vector_logp"] == expected, "unexpected compatibility scoring calls")
         return
@@ -206,9 +207,15 @@ def compare(folder):
                     if not np.isclose(y,x,atol=1e-5,rtol=1e-4):
                         failures[f"{i}_metric_{key}"]=1
         if native["task"] == "ppo":
+            for arm in (native,row):
+                require(arm["microbatch"]==1 and arm["accumulation"]==2 and arm["update_ticks"]==list(range(2,31,2)),"PPO updates")
+                require(len(arm["inputs"]["batches"]) == (75 if trajectory else 15),"PPO logits")
+                if trajectory:
+                    for name in ("micro_pre", "micro_grad"):
+                        require(all(f"{i}_{name}.npy" in files for i in range(30)), "incomplete "+name)
             failures.update(compare_ppo_metrics(native["ppo_metrics"], row["ppo_metrics"]))
             a,b = [np.asarray(r["losses"]) for r in (native,row)]
-            require(a.shape == b.shape == (15,), "incomplete PPO loss trace")
+            require(a.shape == b.shape == (30,), "incomplete PPO loss trace")
             failures["losses"] = int(np.count_nonzero(~np.isclose(b,a,atol=1e-5,rtol=1e-4) | ~np.isfinite(a)))
             if idx==2 and counts is not None:
                 require(row["critic_reuse"]["hits"] == counts.get("critic_reuse",0), "incorrect reuse count")

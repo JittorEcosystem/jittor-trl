@@ -168,7 +168,7 @@ def test_nash_md_scores_one_completion_per_owner():
 def test_vector_compatibility_needs_trainer_evidence(task):
     from tools.check_nonfla import check_roles
     name=f"trl.experimental.{task}.{task}_trainer"
-    calls={"kto":60,"bco":30,"ppo":45,"orpo":15,"cpo":15}[task]
+    calls={"kto":60,"bco":30,"ppo":60,"orpo":15,"cpo":15}[task]
     counts={"vector_logp":calls}
     check_roles(1,task,counts,vector_module=name,pair_batch=2)
     if task in ("cpo", "orpo"):
