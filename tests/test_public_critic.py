@@ -145,3 +145,20 @@ def test_row_permutation_requires_matching_strides():
     prior = inputs(b"abcd", (2, 1))
     assert _row_order(prior, inputs(b"cdab", (2, 1)), (2, 2)) == [1, 0]
     assert _row_order(prior, inputs(b"cdab", (1, 2)), (2, 2)) is None
+
+
+@pytest.mark.parametrize("key", ["pixel_values_videos", "input_features", "input_features_mask",
+                                  "mm_token_type_ids", "per_layer_inputs", "image_position_ids",
+                                  "video_position_ids", "labels", "other"])
+def test_optional_modalities_require_text_only_contract(monkeypatch, key):
+    monkeypatch.setitem(sys.modules, "torch", NS(Tensor=Tensor))
+    core = ExplicitCache()
+    kw = dict(input_ids=Tensor(b"ab"), attention_mask=Tensor(b"11"), output_hidden_states=True)
+    for active in (False, True):
+        with critic_cache(core, core, step=lambda: 0, state_token=lambda: 1,
+                          cache_free=True, empty_text_options=active) as counts:
+            first = core.forward(**kw, **{key: None})
+            second = core.forward(**kw)
+            assert (first is second) == (active and key != "other")
+            assert core.forward(**kw, **{key: object()}) is not second
+            assert counts["bypass"] >= 1

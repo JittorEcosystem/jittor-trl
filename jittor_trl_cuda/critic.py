@@ -144,7 +144,7 @@ def _take_rows(out, order, torch):
                      hidden_states=tuple(selected[id(t)] for t in out.hidden_states))
 
 
-def _wrapper(core, torch, step, state_token, counts, *, cache_free=False, independent_rows=False):
+def _wrapper(core, torch, step, state_token, counts, *, cache_free=False, independent_rows=False, empty_fields=_EMPTY_FIELDS):
     original=core.forward
     # Hold original objects so replacing a parameter cannot reuse an old id.
     owners=tuple(core.modules())
@@ -179,7 +179,7 @@ def _wrapper(core, torch, step, state_token, counts, *, cache_free=False, indepe
             # The outer policy can disable caching while a nested decoder
             # still defaults to enabling it when the argument is omitted.
             if (getattr(getattr(core, "config", None), "use_cache", None) is not False
-                    or any(k not in _SCORE_FIELDS and (v is not None or k not in _EMPTY_FIELDS)
+                    or any(k not in _SCORE_FIELDS and (v is not None or k not in empty_fields)
                            for k, v in kw.items())
                     or ("use_cache" in kw and kw["use_cache"] is not False
                         and kw["use_cache"] is not None)):
@@ -228,7 +228,8 @@ def _wrapper(core, torch, step, state_token, counts, *, cache_free=False, indepe
 
 
 @contextmanager
-def critic_cache(reference, critic, *, step, state_token, cache_free=False, independent_rows=False):
+def critic_cache(reference, critic, *, step, state_token, cache_free=False,
+                 independent_rows=False, empty_text_options=False):
     """Share one frozen backbone within a step. Heads always execute.
 
     The two arguments must be the same backbone. Only use for deterministic
@@ -238,6 +239,9 @@ def critic_cache(reference, critic, *, step, state_token, cache_free=False, inde
     consume KV outputs. The shared backbone must declare use_cache=False.
     Set independent_rows only for deterministic backbones whose outputs
     permute with input rows and that have no cross-example operations.
+    empty_text_options opts into text-only backbones where omitted optional
+    modalities and labels are equivalent to explicitly passing None. Nonempty
+    values and unknown fields always bypass the cache in this mode.
     Explicit cache requests and unsupported inputs keep the original path.
     """
     import torch
@@ -259,7 +263,15 @@ def critic_cache(reference, critic, *, step, state_token, cache_free=False, inde
                 or getattr(getattr(reference, "config", None), "use_cache", None) is not False):
             raise ValueError("Expected a cache-disabled scoring backbone with use_cache support")
         counts["explicit_no_cache"] = 0
-    run=_wrapper(reference,torch,step,state_token,counts,cache_free=cache_free,independent_rows=independent_rows)
+    if type(empty_text_options) is not bool or (empty_text_options and not cache_free):
+        raise ValueError("Optional text-only fields require cache-free scoring")
+    fields = _EMPTY_FIELDS
+    if empty_text_options:
+        fields = fields.union(("pixel_values_videos", "input_features", "input_features_mask",
+                               "mm_token_type_ids", "per_layer_inputs", "image_position_ids",
+                               "video_position_ids", "labels"))
+    run=_wrapper(reference,torch,step,state_token,counts,cache_free=cache_free,
+                 independent_rows=independent_rows,empty_fields=fields)
     reference.forward=run
     try:
         yield counts

@@ -49,7 +49,11 @@ def main():
     parser.add_argument("--public-functional-l2", action="store_true")
     parser.add_argument("--isolate-response-slice", action="store_true",
                         help="Clone the response slice before temperature scaling in both Jittor arms.")
+    parser.add_argument("--public-text-critic", action="store_true")
+    parser.add_argument("--public-gates", action="store_true")
     opts = parser.parse_args()
+    if opts.public_text_critic and not opts.public_no_critic_cache: parser.error("Expected cache-free critic")
+    if opts.public_gates and not (opts.cuda_extension and opts.nonfla): parser.error("Expected CUDA extension")
     if opts.public_functional_l2 and not (opts.cuda_extension and opts.nonfla):
         parser.error("Functional L2 requires the isolated CUDA candidate")
     if opts.isolate_response_slice and not (opts.backend == "jittor" and opts.nonfla and not opts.public_response_backward):
@@ -57,7 +61,7 @@ def main():
     if (opts.public_policy_value or opts.public_walk) and not opts.isolate_response_slice:
         parser.error("Paired scoring and module walks require isolated responses")
     if opts.public_stable_entropy and (not opts.cuda_extension or not opts.nonfla or opts.public_response_backward): parser.error("Require isolated PPO metric")
-    if (opts.public_policy_value or opts.public_walk) and not (opts.cuda_extension and opts.nonfla and opts.public_no_policy_cache and not opts.public_critic and not opts.public_response_backward): parser.error("Require independent paired calls")
+    if (opts.public_policy_value or opts.public_walk) and not (opts.cuda_extension and opts.nonfla and opts.public_no_policy_cache and (not opts.public_critic or opts.public_text_critic) and not opts.public_response_backward): parser.error("Require independent paired calls")
     policy_readout, reference_readout = _readout_roles(parser, opts)
     if opts.public_executor_only and not opts.public_replay_min_ms:
         parser.error("Executor-only replay requires active layer replay")
@@ -368,8 +372,8 @@ def main():
                 l2calls=stack.enter_context(functional_l2_norms(module))
             if opts.nonfla:
                 from nonfla_guard import original_delta
-                coverage = stack.enter_context(original_delta(actor, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=policy_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear))
-                coverage["auxiliary"] = stack.enter_context(original_delta(reference, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=reference_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear))
+                coverage = stack.enter_context(original_delta(actor, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=policy_readout, scaled=opts.public_scaled, power=opts.public_power, gates=opts.public_gates, clear=opts.public_clear))
+                coverage["auxiliary"] = stack.enter_context(original_delta(reference, count_public=False, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=reference_readout, scaled=opts.public_scaled, power=opts.public_power, gates=opts.public_gates, clear=opts.public_clear))
                 if opts.public_replay_min_ms:
                     from jittor_trl_cuda.training import frozen_replay
                     for owner, counters in ((actor, coverage), (reference, coverage["auxiliary"])):
@@ -419,7 +423,7 @@ def main():
                 # and no sampling inside the backbone. Heads still run separately.
                 if getattr(text.config,"attention_dropout",None) != 0 or actor.model is reference.model:
                     raise RuntimeError("Unexpected stochastic or shared policy backbone")
-                reuse=stack.enter_context(critic_cache(reference.model,value.model,cache_free=opts.public_no_critic_cache, independent_rows=opts.public_critic_order,
+                reuse=stack.enter_context(critic_cache(reference.model,value.model,cache_free=opts.public_no_critic_cache, independent_rows=opts.public_critic_order, empty_text_options=opts.public_text_critic,
                     step=lambda:len(losses)//2,state_token=lambda:(opts.task,config.seed,config.fp16,config.bf16)))
             if jt and opts.nonfla:
                 from jittor_trl_cuda.online_memory import ppo_independent_forwards
