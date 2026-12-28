@@ -444,7 +444,7 @@ def main():
             feature_scope = reference_features(
                 model.model, text.norm, recording=lambda: collecting,
                 state_token=lambda core: (args.seed, args.bf16, args.fp16, torch.is_autocast_enabled()),
-                deterministic=True, auxiliary_scores=task == "kto", capacity=opts.public_reference_features, groups=groups)
+                deterministic=True, auxiliary_scores=(task == "kto" and not opts.public_kl_mode), capacity=opts.public_reference_features, groups=groups)
         replay_scope = nullcontext()
         if opts.public_replay_min_ms is not None:
             from jittor_trl_cuda.training import frozen_replay
