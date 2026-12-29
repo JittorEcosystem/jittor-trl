@@ -9,3 +9,4 @@
 
 - [Validation records](validation.en.md)
 - [Experimental real-model validation](real-model-validation.en.md)
+- [CUDA L4 results and transfer study](cuda-l4-transfer.en.md)

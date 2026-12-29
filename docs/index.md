@@ -9,3 +9,4 @@
 
 - [验证记录](validation.md)
 - [真实模型实验验证](real-model-validation.md)
+- [CUDA L4 结果与迁移调查](cuda-l4-transfer.md)

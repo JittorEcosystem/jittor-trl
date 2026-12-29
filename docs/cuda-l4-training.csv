@@ -1,0 +1,58 @@
+model,task,screen_revision,flags_without_public_prefix,base_trajectory_outside,median_speedups,total_speedups,peak_ratios
+qwen,sft,e92fe65eef,norms expansions roster static-roster nonexpanding readout replay-min-ms=5,0,2.21011 1.99503 2.00972,1.87785 1.73868 1.75131,0.96407 0.96407 0.96407
+gemma,sft,e92fe65eef,power roster static-roster fixed-children gates readout mode,2219110,1.23263 1.21172 1.19296,1.22309 1.21331 1.19279,0.99831 0.99831 0.99831
+smol,sft,e92fe65eef,blocks expansions scaled roster static-roster fixed-children readout train-scale,317331,1.0773,1.07817,0.98691
+qwen,dpo,e92fe65eef,paired roster blocks expansions norms readout nonexpanding reference-features=32 reference-groups=5,22,5.74045,4.48385,0.95772
+gemma,dpo,e92fe65eef,paired roster expansions power reference-mode pair-order static-roster fixed-children mode gates reference-features=32,9009800,2.89359 2.85911 2.96786,2.8834 2.85664 2.96537,1.00114 1.00114 1.00114
+smol,dpo,e92fe65eef,blocks expansions scaled readout roster paired static-roster fixed-children train-scale,630070,1.09448,1.09357,0.98789
+qwen,mpo,e92fe65eef,roster expansions norms readout blocks nonexpanding reference-features=32 reference-groups=5,0,4.53533,4.49866,0.93563
+gemma,mpo,e92fe65eef,expansions power roster static-roster fixed-children mode gates reference-features=32,9006827,2.03814,2.02195,1.01067
+smol,mpo,e92fe65eef,blocks expansions scaled readout roster static-roster fixed-children,612460,1.05845,1.05929,0.98169
+qwen,cpo,e92fe65eef,roster norms expansions nonexpanding static-roster fixed-children mode training-groups=5 readout,22475121,4.06923,1.32541,0.88046
+gemma,cpo,e92fe65eef,roster power static-roster fixed-children gates readout,19576411,1.2333,1.23371,0.98659
+smol,cpo,e92fe65eef,roster blocks expansions scaled static-roster fixed-children readout train-scale,3114549,1.08148 1.08037 1.07738,1.0812 1.08309 1.07762,0.96777 0.96777 0.96777
+qwen,orpo,e92fe65eef,expansions norms roster nonexpanding static-roster fixed-children mode training-groups=5 readout,21964000,4.14594,1.37387,0.88046
+gemma,orpo,e92fe65eef,power roster static-roster fixed-children gates,19565216,1.18749,1.19084,0.98659
+smol,orpo,e92fe65eef,scaled blocks readout expansions roster static-roster fixed-children train-scale,2562149,1.07309 1.08231 1.06922,1.07351 1.08097 1.06967,0.96778 0.96778 0.96778
+qwen,bco,e92fe65eef,expansions norms roster metrics blocks nonexpanding reference-features=32 readout,12273383,4.79535,4.79382,0.95349
+gemma,bco,e92fe65eef,roster power metrics reference-mode static-roster fixed-children gates readout reference-features=32,33799995,2.32466,2.32486,1.01143
+smol,bco,e92fe65eef,metrics blocks expansions scaled readout roster static-roster fixed-children,335279,1.07041 1.06945 1.05984,1.06864 1.06832 1.06225,0.98741 0.98741 0.98741
+qwen,kto,e92fe65eef,expansions norms roster metrics blocks nonexpanding reference-features=32 reference-groups=6 readout,35450432,6.29323,5.9154,0.95712
+gemma,kto,e92fe65eef,roster power metrics reference-mode kl-mode static-roster fixed-children gates mode reference-features=32,85853484,2.56309 2.62965 2.63267,2.5694 2.63818 2.63715,1.01268 1.01268 1.01268
+smol,kto,e92fe65eef,blocks expansions scaled metrics readout roster static-roster gates mode reference-features=32,671259,4.92708,4.89896,0.99552
+qwen,reward,e92fe65eef,roster norms expansions nonexpanding static-roster replay-min-ms=5,61,1.28999,1.1631,1.03593
+gemma,reward,e92fe65eef,roster power expansions static-roster fixed-children,346,1.07418 1.07886 1.07169,1.07476 1.07805 1.07109,0.99693 0.99693 0.99693
+smol,reward,e92fe65eef,expansions scaled roster static-roster fixed-children,1,1.05149,1.05099,0.99304
+qwen,prm,e92fe65eef,roster norms expansions training-groups=5 nonexpanding static-roster,104,10.75225,1.43627,1.03174
+gemma,prm,e92fe65eef,roster power expansions static-roster fixed-children,33,1.13997,1.13778,0.99742
+smol,prm,e92fe65eef,roster static-roster fixed-children,0,1.20236,1.20095,0.9946
+qwen,grpo,e92fe65eef,norms expansions readout features,0,4.04219,4.04343,1.0006
+gemma,grpo,e92fe65eef,readout power roster static-roster fixed-children short gates mode features,4,2.25235,2.30169,1.00237
+smol,grpo,e92fe65eef,roster scaled readout short static-roster fixed-children gates,13940,1.10693,1.10424,1.00022
+qwen,gspo,e92fe65eef,norms expansions readout features,0,3.82812,3.80881,1.0006
+gemma,gspo,e92fe65eef,readout power roster static-roster fixed-children gates short mode,4,1.17209,1.16955,1.00237
+smol,gspo,e92fe65eef,scaled readout roster short static-roster gates mode,13940,1.17871,1.17997,1.00022
+qwen,rloo,e92fe65eef,expansions norms roster old-score prefix score-windows frozen-replay replay-min-ms=5,19213,2.6256 2.66644 2.64312,2.16258 2.24772 2.23217,1.04883 1.04883 1.04883
+gemma,rloo,e92fe65eef,expansions power roster old-score prefix score-windows walk static-roster fixed-children mode independent-rollout nonexpanding,260522,1.09604,1.09576,1.00675
+smol,rloo,e92fe65eef,blocks expansions scaled readout roster static-roster fixed-children old-score prefix score-windows walk,20077,1.13953,1.13386,0.99516
+qwen,online_dpo,e92fe65eef,expansions norms roster prefix score-metadata=rope_deltas replay-min-ms=5,11472951,2.6443,2.23381,0.99491
+gemma,online_dpo,e92fe65eef,expansions power roster prefix static-roster fixed-children mode walk scoring-only independent-rollout nonexpanding readout,4680540,1.11757 1.12205 1.1205,1.11373 1.12172 1.11856,1.0469 1.0469 1.0469
+smol,online_dpo,e92fe65eef,blocks expansions scaled prefix roster static-roster fixed-children readout walk,1586258,1.11176 1.11705 1.11131,1.1141 1.11435 1.11026,0.98821 0.98821 0.98821
+qwen,nash_md,e92fe65eef,expansions norms roster prefix nonexpanding static-roster fixed-children mode walk score-metadata=rope_deltas output-only replay-min-ms=5 functional-l2 readout,2967223,2.00288 1.99937 2.00851,1.87076 1.85636 1.89161,1.01129 1.01129 1.01129
+gemma,nash_md,e92fe65eef,expansions power roster prefix walk prefill paired-decode static-roster fixed-children mode implicit-positions readout mixture-last,2211557,1.153,1.13957,0.99837
+smol,nash_md,e92fe65eef,prefix blocks expansions scaled readout roster static-roster fixed-children walk prefill paired-decode implicit-positions mixture-last,696435,1.32568 1.33218 1.33185,1.32509 1.33087 1.33253,0.98236 0.98236 0.98236
+qwen,xpo,e92fe65eef,expansions norms roster prefix nonexpanding static-roster fixed-children mode walk score-metadata=rope_deltas replay-min-ms=5 functional-l2,2043902,2.3356,2.05083,0.99501
+gemma,xpo,e92fe65eef,expansions power roster walk static-roster fixed-children mode prefix prefill,1561172,1.10575,1.10296,1.0229
+smol,xpo,e92fe65eef,prefix blocks expansions scaled readout roster static-roster fixed-children walk prefill,462085,1.29365,1.29162,0.99219
+qwen,ppo,e92fe65eef,critic expansions norms nonexpanding replay-min-ms=5 no-score-cache response-backward reference-readout functional-l2,22028808,2.02481 1.96536 1.9624,1.96703 1.88896 1.88735,1.0411 1.04204 1.0411
+gemma,ppo,339b3ec177,critic expansions power no-policy-cache no-critic-cache stable-entropy walk policy-value text-critic,12799497,1.45257,1.4405,1.00464
+smol,ppo,e92fe65eef,critic blocks expansions scaled readout no-policy-cache no-critic-cache,338445,1.24676 1.26209 1.26292,1.26094 1.25601 1.25883,1.04204 1.04209 1.04209
+qwen,gkd,e92fe65eef,expansions norms roster prefix nonexpanding static-roster fixed-children mode walk training-groups=1 functional-l2 replay-min-ms=5,3081610,4.60367 4.57844 4.5855,4.5721 4.62024 4.58103,0.93563 0.93563 0.93563
+gemma,gkd,e92fe65eef,expansions power roster prefix static-roster fixed-children mode walk training-groups=1,740683,1.27622 1.26765 1.27134,1.27461 1.26394 1.26926,0.9861 0.9861 0.9861
+smol,gkd,e92fe65eef,expansions scaled readout roster static-roster fixed-children prefix walk training-groups=5,109751,2.81563 2.78519 2.82452,1.43919 1.43532 1.48547,0.98297 0.98297 0.98297
+qwen,openenv,e92fe65eef,expansions norms roster history static-roster mode readout,1587,4.3162 4.28847 4.27986,3.07472 3.082 2.62484,1.04367 1.04367 1.04367
+gemma,openenv,e92fe65eef,expansions power roster history readout,41132,2.62678,2.51645,1.0192
+smol,openenv,e92fe65eef,history blocks expansions scaled readout,7909,2.29584,2.32776,1.00417
+qwen,nemo_gym,e92fe65eef,expansions norms roster overlap blocks,0,1.22011 1.35706 1.20322,1.1224 1.20739 1.17011,0.98521 0.98521 0.98521
+gemma,nemo_gym,e92fe65eef,expansions power roster overlap readout,18861,1.21113 1.08601 1.16393,1.19733 1.07261 1.15831,1.0207 1.0207 1.0207
+smol,nemo_gym,e92fe65eef,overlap blocks expansions scaled roster static-roster fixed-children readout train-scale,125217,1.10031 1.11741 1.15008,1.09626 1.11358 1.13266,0.99815 0.99815 0.99815
