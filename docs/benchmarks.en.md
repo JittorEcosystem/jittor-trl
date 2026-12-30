@@ -48,7 +48,11 @@ In the standalone benchmarks, `--ordered-frozen` selects projection and normaliz
 
 Text SFT masks the prompts of 30 chosen responses and checks entropy and accuracy at each step. The standalone `tools/benchmark_distillation.py` uses 15 chosen responses with 128 positions each for prompt and answer. Offline GKD shares a frozen backbone between teacher and student. Only the student's final norm weight receives a 0.05 offset and updates. The first three steps compare full teacher and student outputs, loss, gradients, momentum and updates.
 
+For GKD on Jittor CUDA, add `--public-walk` to `--nonfla --cuda-extension --public-prefix` only when both the student and teacher keep their module trees fixed throughout training. Each backbone reuses its own traversal order. Parameter, buffer, hook and trainability checks still run on every lookup. Validation fails if either backbone has no hits or falls back.
+
 `tools/benchmark_online.py` constrains generation to Yes or No followed by EOS on 15 PRM800K prompts and judges preferences by label. The optional `--share-prefix` requires verified deterministic copies sharing frozen parameters and buffers. It reuses pre-norm states for identical inputs within one step. Online DPO and GKD retain one entry, XPO and Nash-MD up to six. Each side applies its own final norm. Cached generation and image inputs bypass reuse. These screens leave official acceptance records unchanged.
+
+For varying prompts, Online DPO and RLOO offer `--public-independent-rollout` with live generation and `--nonfla --cuda-extension`. The public API `jittor_trl_cuda.online_memory.independent_rollout(model.generate)` returns a callable and counters. Only the synchronous generation call disables automatic graph replay and restores the previous setting on exit. Use one thread with exclusive access to Jittor runtime flags. Benchmark first if graphs can be reused.
 
 KTO's `--kl-eager` suppresses outer replay discovery only during the no-gradient KL call. Frozen blocks keep the replay setting from benchmark entry. With `--ordered-scale`, a frozen FP32 input undergoes ordered reduction before multiplication by a trainable weight in the graph. Only norms with matching scale semantics qualify. Offline GKD also supports `--share-prefix`. Reuse counters and optimizer steps are separate measurements.
 
@@ -71,3 +75,25 @@ The fixed-parameter single-process SGD benchmark checks the source digest of Acc
 In the fixed PPO fixture, `--static-rollout` reuses a snapshot of the actor and reference module lists only within training. The original methods are restored and their traversal order is checked before accepting results. Do not use it with changing module graphs.
 
 In the pinned PPO fixture, `--reuse-critic` allows a frozen, deterministic reference and value model to share read-only backbone outputs within one step. Both heads still run. Inputs, owner identity, tensor versions and step must match. Check `critic_reuse` for actual hits.
+
+## Training normalization scales
+
+The preference and environment benchmarks accept `--nonfla --cuda-extension --public-scaled --public-train-scale` on Jittor CUDA. This enables public `optimizations(..., train_scale=True)` for the scaled formula with frozen inputs and trainable FP32 normalization scales. Disable TF32 and autocast. Use a jittor-transformers build that reports `scale_dot`. Validation fails on missing scale backward execution or a precision fallback during backward.
+
+### Feature reuse during unpaired reference scoring
+
+For a deterministic frozen backbone with only the final normalization weight trainable, BCO can combine `--public-reference-mode` with `--public-reference-features=32`. Reference scoring temporarily enables gradients to follow the training path. Only gradient-free inputs to the final normalization are stored, after scoring successfully detaches the logits. The first training match is recomputed and checked byte for byte. A mismatch prevents further hits. This combination excludes grouped reference passes and auxiliary scoring. Report hits, rejections and bypasses alongside separate reference, training and combined times.
+
+### Experimental Nash-MD mixture
+
+For Nash-MD with paired prefill, pass mixture_last=True to compact_completion_scores or use `--public-mixture-last`. This opt-in path targets the standard single-token sampler in TRL 0.29.1 and Transformers 5.9.0. Both models still produce their original outputs for hooks and scoring. Only the final position enters the geometric mixture and normalization inside sampling. Single-row or mismatched shapes retain the full computation. Leave it off for custom generation, modified mixture logic and observers of all mixed rows. The compact_scores fields mixture_last, mixture_full and mixture_rows_saved count reduced calls, full calls and omitted mixture rows. End-to-end CUDA performance remains unverified.
+
+The default package pins Transformers 4.56.2. The optional Nash-MD `--public-mixture-last` path requires the separate Transformers 5.9.0 benchmark environment and the original sampler. Leave the option off in the default environment. Explicit requests there raise an error before changing the trainer or mixture wrapper.
+
+### External state for cached computations
+
+Shared prefixes and cached PPO critic outputs require a state_token covering external inputs such as precision, random state and execution options. Use these scopes only with deterministic, side-effect-free frozen computations. Cache keys preserve mapping order, distinguish boolean and integer keys and preserve the sign of floating-point zero. Unsupported mapping keys bypass reuse. Reordering keyword arguments can reduce hits. A token does not make a stochastic forward deterministic.
+
+Offline GKD uses `shared_prefix(..., stateful_calls=True)`. Enter this context before calling the student and teacher. It suspends automatic Jittor graph replay to avoid skipping or repeating Python cache callbacks and restores the prior setting on exit. The first pair is computed independently for comparison and does not count as reuse.
+
+Frozen layer replay snapshots external state by value. Use simple scalars, tuples or plain dictionaries for configuration changes. Key types, signed zero and dictionary order are significant. An unsupported state clears prior recordings and runs the original forward.

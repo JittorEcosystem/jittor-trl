@@ -5,7 +5,19 @@ Use --trajectory separately. Its per-step logging invalidates timing.
 """
 from pathlib import Path
 import argparse
+import math
 from contextlib import nullcontext
+
+
+def _validate_replay(parser, opts):
+    threshold = opts.public_replay_min_ms
+    if threshold is None:
+        return
+    if not math.isfinite(threshold) or threshold <= 0:
+        parser.error("Replay requires a finite positive timing threshold")
+    if (opts.task != "sft" or opts.backend != "jittor" or not opts.nonfla
+            or not opts.cuda_extension or opts.public_blocks or opts.public_training_groups):
+        parser.error("Replay requires isolated CUDA SFT without block overrides or training groups")
 
 
 def main():
@@ -30,7 +42,64 @@ def main():
     parser.add_argument("--kl-eager", action="store_true",
                         help="Skip whole-model replay discovery only for KTO's no-grad KL call")
     parser.add_argument("--ordered-scale", action="store_true")
+    parser.add_argument("--nonfla", action="store_true")
+    parser.add_argument("--public-blocks", action="store_true")
+    parser.add_argument("--public-norms", action="store_true")
+    parser.add_argument("--public-nonexpanding", action="store_true")
+    parser.add_argument("--public-expansions", action="store_true")
+    parser.add_argument("--public-readout", action="store_true")
+    parser.add_argument("--public-scaled", action="store_true")
+    parser.add_argument("--public-power", action="store_true")
+    parser.add_argument("--public-clear", action="store_true")
+    from nonfla_guard import add_roster_options, validate_roster_options
+    add_roster_options(parser)
+    parser.add_argument("--public-gates",action="store_true")
+    parser.add_argument("--public-metrics",action="store_true")
+    parser.add_argument("--public-reference-mode", action="store_true")
+    parser.add_argument("--public-pair-order", action="store_true")
+    parser.add_argument("--public-paired", action="store_true")
+    parser.add_argument("--public-kl-mode", action="store_true")
+    parser.add_argument("--public-reference-features", type=int, default=0)
+    parser.add_argument("--public-reference-groups", type=int, default=0)
+    parser.add_argument("--public-training-groups", type=int, default=0)
+    parser.add_argument("--public-train-scale", action="store_true")
+    parser.add_argument("--public-replay-min-ms", type=float,
+                        help="Replay eligible frozen SFT layers after two calls meet this time floor")
     opts = parser.parse_args()
+    _validate_replay(parser, opts)
+    from nonfla_guard import validate_scale_options
+    validate_scale_options(parser, opts)
+    if opts.public_training_groups and not (
+            opts.task in ("sft", "cpo", "orpo") and opts.nonfla and opts.cuda_extension
+            and opts.public_training_groups >= 2 and 5 % opts.public_training_groups == 0):
+        parser.error("Frozen training groups must align with the warmup and measured intervals")
+    if opts.public_reference_groups and not (
+            2 <= opts.public_reference_groups <= opts.public_reference_features
+            and opts.task in ("dpo","mpo","bco","kto") and not opts.public_reference_mode):
+        parser.error("Group size must fit the reference feature capacity")
+    if opts.public_reference_features and not (
+            opts.public_reference_features > 0 and opts.cuda_extension and opts.nonfla
+            and opts.task in ("dpo", "mpo", "bco", "kto")):
+        parser.error("Reference features require isolated precomputed reference scores")
+    validate_roster_options(parser, opts)
+    if opts.public_gates and (not opts.cuda_extension or not opts.nonfla):
+        parser.error("Gated product requires isolated CUDA execution")
+    if opts.public_kl_mode and (not opts.public_reference_mode or opts.task!="kto" or opts.kl_eager):
+        parser.error("KL mode requires KTO shared reference mode without replay overrides")
+    if opts.public_reference_mode and (not opts.cuda_extension or not opts.nonfla or opts.task not in ("dpo","mpo","bco","kto") or opts.public_blocks):
+        parser.error("Reference mode requires an isolated preference candidate without frozen block overrides")
+    if opts.public_pair_order and not (opts.public_paired and opts.public_reference_mode):
+        parser.error("Paired reduction requires paired and reference scopes")
+    if opts.public_paired and not (opts.cuda_extension and opts.nonfla and opts.task=="dpo"):
+        parser.error("Paired statistics require the non-FLA DPO candidate")
+    if opts.public_metrics and not (opts.nonfla and opts.cuda_extension and opts.task in ("bco","kto")):
+        parser.error("Public metrics require a non-FLA BCO/KTO candidate")
+    if (opts.public_blocks or opts.public_norms or opts.public_nonexpanding or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear or opts.public_roster) and not (opts.cuda_extension and opts.nonfla):
+        parser.error("Public model optimizations require the isolated CUDA candidate")
+    if opts.nonfla and any((opts.ordered_scale, opts.batch_readout, opts.ordered_frozen,
+                            opts.trajectory_delta, opts.flat_expansions, opts.packed_kto,
+                            opts.packed_bco, opts.kl_eager)):
+        parser.error("Non-FLA comparison disallows private benchmark options")
     if opts.ordered_scale and (opts.backend!="jittor" or opts.ordered_frozen):
         parser.error("--ordered-scale requires Jittor without --ordered-frozen")
     if opts.kl_eager and not opts.packed_kto:
@@ -80,6 +149,9 @@ def main():
         if opts.cuda_extension:
             from jittor_trl_cuda import enable
             enable()
+        elif opts.nonfla:
+            from jittor_trl_cuda import enable_score_compatibility
+            enable_score_compatibility(task="dpo" if opts.task=="mpo" else opts.task)
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
         assert issubclass(torch.Tensor,jt.Var)
     else:
@@ -250,11 +322,17 @@ def main():
                 history.append(fingerprint({k:physical(v) for k,v in kw.items()
                     if k in ('input_ids','attention_mask','labels')}))
         stats=[]
+        pairs_log=[]
         import functools
         orig_loss=trainer.compute_loss
         @functools.wraps(orig_loss)
         def recorded(*a,**kw):
             output=orig_loss(*a,**kw)
+            if task=="dpo":
+                pairs_log.append([float(trainer._metrics['train'][key][-1]) for key in (
+                    'entropy','num_tokens','logits/chosen','logits/rejected','mean_token_accuracy',
+                    'rewards/chosen','rewards/rejected','rewards/accuracies','rewards/margins',
+                    'logps/chosen','logps/rejected')])
             if reference_run or sft:
                 stats.append([float(trainer._metrics['train'][k][-1])
                               for k in ('entropy', 'mean_token_accuracy')])
@@ -264,7 +342,10 @@ def main():
         trainer.compute_loss=recorded
         if unpaired:
             measurements = []
-            if opts.packed_kto:
+            if opts.public_metrics:
+                from jittor_trl_cuda.metrics import packed_metrics
+                get_metrics=packed_metrics(trainer)
+            elif opts.packed_kto:
                 from kto_metrics import checked_entry
                 get_metrics = checked_entry(trainer, torch, jt)[2]
             elif opts.packed_bco:
@@ -280,7 +361,9 @@ def main():
                 return loss, metrics
 
             trainer.get_batch_loss_metrics = track_metrics
-        if opts.trajectory_delta:
+        if opts.nonfla:
+            from nonfla_guard import original_delta
+        elif opts.trajectory_delta:
             if not jt or name != "qwen":
                 raise ValueError("Expected Jittor and a supported DeltaNet operator")
             from qwen_trajectory_delta import short_delta
@@ -303,7 +386,7 @@ def main():
             return run
 
         block_replay = jt.flags.auto_graph_replay if jt else None
-        entries = [(m, 'forward', block_forward(m)) for m in text.layers]
+        entries = [] if opts.nonfla else [(m, 'forward', block_forward(m)) for m in text.layers]
         if opts.kl_eager:
             kl = trainer._compute_kl_logps
 
@@ -333,30 +416,128 @@ def main():
         if opts.flat_expansions:
             from flat_expansions import flat_expansions
             projection_scope = flat_expansions(text, torch, jt)
-        elif jt and not opts.ordered_frozen:
+        elif jt and not opts.nonfla and not opts.ordered_frozen:
             projection_scope = frozen_norms(text, torch, jt)
-        with (preference_scores(trainer, torch, jt, task=task) if jt and not opts.cuda_extension and not reference_run and not unpaired and not sft else nullcontext(),
-              _temporary(entries) if jt else nullcontext(),
+        paired_scope = nullcontext()
+        if opts.public_paired:
+            from jittor_trl_cuda.paired import paired_statistics
+            paired_scope = paired_statistics(trainer, ordered=opts.public_pair_order)
+        collecting = False
+        feature_scope = nullcontext()
+        groups = None
+        if opts.public_reference_groups:
+            from jittor_trl_cuda.prefix import ReferenceGroups
+            groups = ReferenceGroups(opts.public_reference_groups, independent=True)
+        if opts.public_training_groups:
+            from jittor_trl_cuda.prefix import training_features
+            feature_scope = training_features(
+                trainer, model.model, text.norm, size=opts.public_training_groups,
+                layout="text" if task == "sft" else task,
+                state_token=lambda core:(args.seed,args.fp16,args.bf16,torch.is_autocast_enabled()),
+                deterministic_order=True, independent=True)
+        if opts.public_reference_features:
+            from jittor_trl_cuda.prefix import reference_features
+            if unpaired:
+                assert trainer.ref_model is None and trainer.model is model and trainer.precompute_ref_log_probs
+            else:
+                assert trainer.ref_model.model is model.model
+            feature_scope = reference_features(
+                model.model, text.norm, recording=lambda: collecting,
+                state_token=lambda core: (args.seed, args.bf16, args.fp16, torch.is_autocast_enabled()),
+                deterministic=True, auxiliary_scores=(task == "kto" and not opts.public_kl_mode), capacity=opts.public_reference_features, groups=groups)
+        replay_scope = nullcontext()
+        if opts.public_replay_min_ms is not None:
+            from jittor_trl_cuda.training import frozen_replay
+            replay_scope = frozen_replay(
+                text.layers, deterministic=True, min_ms=opts.public_replay_min_ms,
+                state_token=lambda layer: (args.seed, args.fp16, args.bf16, model.training))
+        vector_check = None
+        if jt and opts.nonfla and not opts.cuda_extension and opts.task in ("cpo", "orpo", "kto", "bco"):
+            from check_nonfla import vector_owner
+            vector_check = vector_owner(opts.task)
+        with (paired_scope as packed, preference_scores(trainer, torch, jt, task=task) if jt and not opts.nonfla and not opts.cuda_extension and not reference_run and not unpaired and not sft else nullcontext(),
+              _temporary(entries) if jt and not opts.nonfla else nullcontext(),
               projection_scope as hits,
-              fixed_training(trainer, model, optimizer, selected) if jt else nullcontext(),
-              short_delta(model) if jt and name == "qwen" else nullcontext() as coverage):
+              fixed_training(trainer, model, optimizer, selected) if jt and not opts.nonfla else nullcontext(),
+              original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, train_scale=opts.public_train_scale, clear=opts.public_clear, gates=opts.public_gates, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None) if opts.nonfla else short_delta(model) if jt and name == "qwen" else nullcontext() as coverage, feature_scope as features,
+              replay_scope as replay):
             reference_seconds = None
             if reference_run:
-                masks, reference_seconds = precompute(trainer, collate, fingerprint, out, jt)
-            handles.extend([model.register_forward_hook(observe('logits')),
+                context = nullcontext()
+                if opts.public_reference_mode:
+                    from jittor_trl_cuda.paired import reference_mode
+                    context = reference_mode(trainer, grad_independent=True, ordered=opts.public_pair_order)
+                sync(torch,jt)
+                torch.cuda.reset_peak_memory_stats()
+                collecting = True
+                with context as refs_mode:
+                    masks, reference_seconds = precompute(trainer, collate, fingerprint, out, jt, groups=groups)
+                sync(torch,jt)
+                collecting = False
+                if opts.public_reference_features:
+                    coverage["reference_features"] = features
+                if groups is not None:
+                    coverage["reference_groups"] = groups.stats
+                reference_peak = int(torch.cuda.max_memory_allocated())
+                if opts.public_reference_mode:
+                    assert refs_mode == dict(calls=30, fallback=0), refs_mode
+                    coverage["reference_mode"] = refs_mode
+                (out/"reference_stage.json").write_text(json.dumps(dict(
+                    seconds=reference_seconds, peak_bytes=reference_peak, mode=refs_mode)))
+            observer = observe('logits')
+            handles.extend([model.register_forward_hook(observer),
                             model.register_forward_pre_hook(capture,with_kwargs=True)])
             if unpaired:
                 import time
+                context = nullcontext()
+                if opts.public_reference_mode:
+                    from jittor_trl_cuda.paired import unpaired_reference_mode
+                    context = unpaired_reference_mode(trainer, grad_independent=True, observers=(capture, observer))
+                if groups is not None:
+                    from jittor_trl_cuda.paired import grouped_reference_loader
+                    context = grouped_reference_loader(trainer, groups, deterministic_order=True)
+                sync(torch,jt)
+                torch.cuda.reset_peak_memory_stats()
                 start = time.monotonic()
-                trainer.get_train_dataloader()
+                collecting = True
+                with context as refs_mode:
+                    trainer.get_train_dataloader()
+                collecting = False
+                if opts.public_reference_features:
+                    coverage["reference_features"] = features
+                sync(torch,jt)
                 reference_seconds = time.monotonic() - start
+                if groups is not None:
+                    coverage["reference_groups"] = groups.stats
+                (out/"reference_stage.json").write_text(json.dumps(dict(
+                    seconds=reference_seconds, peak_bytes=int(torch.cuda.max_memory_allocated()), mode=None)))
+                if opts.public_reference_mode:
+                    assert refs_mode == dict(calls=15*(2 if task=="kto" else 1), fallback=0), refs_mode
+                    coverage["unpaired_reference_mode"] = refs_mode
                 keys = ["reference_logps"]
                 if task == "kto":
                     keys.append("reference_KL_logps")
                 refs = np.asarray([[r[k] for k in keys] for r in trainer.train_dataset], dtype=np.float32)
                 assert refs.shape == (30, len(keys)) and np.isfinite(refs).all()
                 np.save(out/"refs.npy", refs)
-            result=trainer.train()
+            if opts.public_kl_mode:
+                from jittor_trl_cuda.paired import kto_kl_mode
+                with kto_kl_mode(trainer, grad_independent=True, observers=(capture, observer)) as kl_mode:
+                    result=trainer.train()
+                assert kl_mode == dict(calls=15, fallback=0), kl_mode
+                coverage["kto_kl_mode"]=kl_mode
+            else:
+                result=trainer.train()
+            if replay is not None:
+                coverage["layer_replay"] = replay
+            if opts.public_training_groups:
+                coverage["training_groups"] = features
+            if task=="dpo":
+                assert np.shape(pairs_log)==(30,11) and np.isfinite(pairs_log).all()
+                np.save(out/"pair_metrics.npy", np.asarray(pairs_log))
+            if opts.public_paired:
+                coverage["paired"]=packed
+                assert packed==dict(calls=30,fallback=0),packed
             if unpaired:
                 assert len(measurements) == 15
                 (out / "unpaired.json").write_text(json.dumps(measurements, allow_nan=False))
@@ -367,7 +548,7 @@ def main():
                 np.save(out/'metrics.npy', np.asarray(stats))
         if jt and name == "qwen":
             print("COVERAGE",coverage,flush=True)
-            assert coverage['used']>0
+            assert coverage['original' if opts.nonfla else 'used']>0
         assert len(history)==calls and all('input_ids' in h for h in history)
         final=selected.detach().cpu().numpy().copy()
         assert np.isfinite(final).all() and np.any(initial!=final)
@@ -385,12 +566,16 @@ def main():
         assert trainer.state.global_step==15
         (out/'placement.json').write_text(json.dumps(dict(checked=checked,changed=changed,job=os.environ['SLURM_JOB_ID'],workers=0)))
         timing=timer.result()
-        info=dict(status='trajectory_only' if opts.trajectory else 'screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
+        info=dict(nonfla=opts.nonfla,status='trajectory_only' if opts.trajectory else 'screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
             checkpoint=str(checkpoint),reference_seconds=reference_seconds,pair_batch=batch_size,scope='UltraFeedback 30 chosen responses 2x256 with prompt masked, final text norm, no LoRA' if sft else 'UltraFeedback 30 unpaired labeled completions 2x256 with precomputed reference, final text norm, no LoRA' if unpaired else 'UltraFeedback 30 pairs 2x256 accumulation 2 precomputed reference, final text norm, no LoRA' if reference_run else 'UltraFeedback train_prefs 30 pairs, two 2x256 microbatches per update, sequential, SGD momentum 0.9, final text norm, no LoRA' if accumulation == 2 else 'UltraFeedback train_prefs 30 pairs, 4x256, sequential, SGD momentum 0.9, final text norm, no LoRA',dtype='float32',
             hardware=torch.cuda.get_device_name(0),training_loss=float(result.training_loss),lr=.001,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],
             peak_allocated_bytes=timing['measured_memory']['peak_allocated_bytes'],inputs=expected,
             fallback_before=before,fallback_after=after,delta=coverage,batch_readout=opts.batch_readout,trajectory_delta=opts.trajectory_delta,packed_kto=opts.packed_kto,kl_eager=opts.kl_eager,ordered_scale=opts.ordered_scale,packed_bco=opts.packed_bco,flat_expansions=opts.flat_expansions,ordered_frozen=opts.ordered_frozen,projection_hits=hits,cuda_extension=opts.cuda_extension,l4_accepted=False)
+        if vector_check is not None:
+            if vector_owner(opts.task) != vector_check:
+                raise RuntimeError("Compatibility score changed during training")
+            info["compatibility_vector_module"] = vector_check[1]
         (out/'result.json').write_text(json.dumps(info,indent=2))
 
 

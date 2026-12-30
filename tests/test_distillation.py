@@ -18,3 +18,21 @@ def test_distillation_truncation_and_padding():
                           labels=[-100,-100,2,-100])
     with pytest.raises(ValueError, match="Empty"):
         distill_example([{"content": "1"}, {"content": ""}], tok)
+
+
+@pytest.mark.parametrize("omit", ["--public-prefix", "--nonfla", "--cuda-extension", "jittor"])
+def test_distillation_walk_requires_isolated_prefix(monkeypatch, capsys, omit):
+    from benchmark_distillation import main
+
+    args = ["benchmark_distillation.py", "--backend", "jittor", "--task", "gkd",
+            "--checkpoint", ".", "--preferences", ".", "--output", ".", "--logit-scratch", ".",
+            "--public-prefix", "--nonfla", "--cuda-extension", "--public-walk"]
+    if omit == "jittor":
+        args[2] = "native"
+    else:
+        args.remove(omit)
+    monkeypatch.setattr(sys, "argv", args)
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    assert "--public-walk requires the isolated Jittor CUDA prefix" in capsys.readouterr().err

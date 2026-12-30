@@ -55,7 +55,31 @@ def main():
                    help="Keep the original projections and normalization for a control run")
     p.add_argument("--flat-expansions", action="store_true")
     p.add_argument("--trajectory-delta", action="store_true")
+    p.add_argument("--nonfla", action="store_true")
+    p.add_argument("--cuda-extension", action="store_true")
+    p.add_argument("--public-blocks", action="store_true")
+    p.add_argument("--public-norms", action="store_true")
+    p.add_argument("--public-expansions", action="store_true")
+    p.add_argument("--public-nonexpanding", action="store_true")
+    p.add_argument("--public-readout", action="store_true")
+    p.add_argument("--public-scaled", action="store_true")
+    p.add_argument("--public-power", action="store_true")
+    p.add_argument("--public-clear", action="store_true")
+    from nonfla_guard import add_roster_options, validate_roster_options
+    add_roster_options(p)
+    p.add_argument("--public-training-groups", type=int, default=0)
+    p.add_argument("--public-replay-min-ms",type=float,default=0.)
     a = p.parse_args()
+    if a.public_replay_min_ms and not (a.nonfla and a.cuda_extension and not a.public_training_groups and not a.public_blocks):
+        p.error("Frozen replay requires exclusive ownership of isolated layers")
+    if a.public_training_groups and not (a.cuda_extension and a.nonfla and
+            a.public_training_groups >= 2):
+        p.error("Frozen training groups must align with the warmup and measured intervals")
+    validate_roster_options(p, a)
+    if (a.public_blocks or a.public_norms or a.public_nonexpanding or a.public_expansions or a.public_readout or a.public_scaled or a.public_power or a.public_clear or a.public_roster) and not (a.cuda_extension and a.nonfla):
+        p.error("Public model optimizations require the isolated CUDA candidate")
+    if a.nonfla and (a.trajectory_delta or a.flat_expansions):
+        p.error("Private options disabled for isolated comparison")
     if a.flat_expansions and (a.backend != "jittor" or a.plain_projections):
         p.error("Select only one Jittor projection strategy")
     if a.plain_projections and a.backend != "jittor":
@@ -66,6 +90,8 @@ def main():
     a.repo = Path(__file__).resolve().parents[1]
     a.warmup, a.iterations = 5, 10
     observed = 15 if a.trajectory else 3
+    if a.cuda_extension and a.backend != "jittor":
+        raise ValueError("CUDA adapter requires Jittor")
     if not __debug__:
         raise RuntimeError("Validation requires assertions")
     import torch
@@ -87,6 +113,9 @@ def main():
         import jittor_trl
         from jittor.compat.module_patcher import install_module_patches
         jittor_trl.arm()
+        if a.cuda_extension:
+            from jittor_trl_cuda import enable
+            enable()
         assert install_module_patches(expected_entry_points=('jittor_trl', 'jittor_transformers')).ok
         assert issubclass(torch.Tensor, jt.Var)
     from transformers import AutoConfig, AutoTokenizer, TrainerCallback
@@ -192,7 +221,8 @@ def main():
                 return original_forward(*args,**kwargs)
             with torch.no_grad():
                 return original_forward(*args,**kwargs)
-        backbone.forward=frozen
+        if not a.public_training_groups:
+            backbone.forward=frozen
         import os
         from real_model_classification import model_fingerprints as fingerprints
         state0=fingerprints(model)
@@ -283,7 +313,9 @@ def main():
             if i<observed:save(f'{i}_loss',physical(output[0] if isinstance(output,tuple) else output).reshape(()))
             return output
         trainer.compute_loss=record
-        if a.trajectory_delta:
+        if a.nonfla:
+            from nonfla_guard import original_delta
+        elif a.trajectory_delta:
             if not jt or config.model_type != "qwen3_5":
                 raise ValueError("Expected Jittor and a supported DeltaNet operator")
             from qwen_trajectory_delta import short_delta
@@ -295,16 +327,37 @@ def main():
             from flat_expansions import flat_expansions
             body = flat_expansions(backbone.language_model if hasattr(backbone, "language_model")
                                    else backbone.text_model, torch, jt)
-        elif jt and not a.plain_projections:
+        elif jt and not a.nonfla and not a.plain_projections:
             from frozen_norms import frozen_norms
             body = frozen_norms(backbone, torch, jt)
+        replay_scope = nullcontext()
+        if a.public_replay_min_ms:
+            from jittor_trl_cuda.training import frozen_replay
+            text = getattr(backbone, "language_model", backbone)
+            replay_scope = frozen_replay(
+                text.layers, deterministic=True, min_ms=a.public_replay_min_ms,
+                state_token=lambda layer:(args.seed,args.fp16,args.bf16,model.training))
+        group_scope = nullcontext()
+        if a.public_training_groups:
+            from jittor_trl_cuda.prefix import training_features
+            text = getattr(backbone, "language_model", backbone)
+            group_scope = training_features(
+                trainer, backbone, text.norm, size=a.public_training_groups,
+                state_token=lambda core:(args.seed,args.fp16,args.bf16,torch.is_autocast_enabled()),
+                deterministic_order=True, independent=True, frozen_body=True, boundaries=(a.warmup,))
         assert set(head) == ({"weight", "bias"} if prm else {"weight"})
         with (
-            fixed_training(trainer, model, trainer.optimizer, tuple(head.values())) if jt else nullcontext(),
+            fixed_training(trainer, model, trainer.optimizer, tuple(head.values())) if jt and not a.nonfla else nullcontext(),
             body if jt else nullcontext() as projection_hits,
-            short_delta(model) if jt and config.model_type == 'qwen3_5' else nullcontext() as coverage,
+            original_delta(model, blocks=a.public_blocks, norms=a.public_norms, expansions=a.public_expansions, nonexpanding=a.public_nonexpanding, readout=a.public_readout, scaled=a.public_scaled, power=a.public_power, clear=a.public_clear, fixed_children=a.public_fixed_children, stable_mode=a.public_mode, static_roster=a.public_static_roster, roster=trainer if a.public_roster else None) if a.nonfla else short_delta(model) if jt and config.model_type == 'qwen3_5' else nullcontext() as coverage,
+            group_scope as features,
+            replay_scope as replay,
         ):
             outcome = trainer.train()
+            if replay is not None:
+                coverage["layer_replay"] = replay
+            if features is not None:
+                coverage["training_groups"] = features
         sync()
         save('final',flat())
         changed=sorted(k for k,v in fingerprints(model).items() if state0[k]!=v)
@@ -315,7 +368,7 @@ def main():
         assert len(times) == a.iterations
         after = jt.core.backend_fallback_count() if jt else None
         assert fallback == after and (jt is None or after == 0)
-        result = dict(trajectory_delta=a.trajectory_delta, flat_expansions=a.flat_expansions, projection_hits=projection_hits, plain_projections=a.plain_projections, status='trajectory_only' if a.trajectory else 'screening_completed', backend=a.backend, task=a.task,
+        result = dict(nonfla=a.nonfla,cuda_extension=a.cuda_extension,lr=.00002,trajectory_delta=a.trajectory_delta, flat_expansions=a.flat_expansions, projection_hits=projection_hits, plain_projections=a.plain_projections, status='trajectory_only' if a.trajectory else 'screening_completed', backend=a.backend, task=a.task,
             checkpoint=a.checkpoint, model_type=config.model_type, inputs=dict(row=row,batches=history),delta=coverage, dtype='float32',
             scope='PRM800K train, 30 solutions, 15 steps, SGD lr=2e-5, batch 2 x 256, frozen backbone no_grad, only classification head trainable, no LoRA' if prm else 'UltraFeedback train_prefs, 30 preferences, 15 steps, SGD lr=2e-5, batch 2 x 2 x 256, frozen backbone no_grad, only classification head trainable, no LoRA',
             warmup=a.warmup, iterations=a.iterations, step_seconds=times,

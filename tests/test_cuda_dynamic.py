@@ -34,3 +34,64 @@ def test_entropy_shape(shape):
         assert inputs==[x] and dtype=='float32' and kw['backend']=='cuda'
         return NS(detach=lambda:tuple(out))
     assert _operation(t,NS(code=emit),lambda *_:None)(logits=x)==shape[:-1]
+
+
+@pytest.mark.parametrize("shifted", [True, False])
+def test_ordered_row_stride_and_ignore_semantics(shifted):
+    from jittor_trl_cuda._cuda_ops import selected_rows
+    index = NS(shape=(3, 127))
+    x = NS()
+    def emit(shapes, dtypes, inputs, backend, cuda_src):
+        assert backend == "cuda" and inputs == [x, index]
+        assert shapes == [index.shape]*3
+        mode = str(shifted).lower()
+        assert f"({mode} ? r+r/stride : r)" in cuda_src
+        assert f"if({mode} && idx==-100)" in cuda_src
+        assert "invalid[r]=bad" in cuda_src
+        return (1, 2, 3)
+    assert selected_rows(NS(code=emit), x, index, shifted=shifted) == (1, 2, 3)
+
+
+@pytest.mark.parametrize("causal", [False, True])
+@pytest.mark.parametrize("dtype", ["float32", "float16", "bfloat16"])
+@pytest.mark.parametrize("amp", [False, True])
+def test_general_score_target_guard_precedes_vocabulary_loads(causal, dtype, amp):
+    from jittor_trl_cuda._cuda_ops import operation
+
+    class Labels:
+        shape = (3, 5)
+
+        def __getitem__(self, index):
+            assert causal and index == (slice(None), slice(1, None))
+            return self
+
+        def contiguous(self):
+            return self
+
+    class Inspect(Exception):
+        pass
+
+    def emit(shapes, dtypes, inputs, backend, cuda_src):
+        assert backend == "cuda"
+        assert shapes == [Labels.shape] * 4
+        assert dtypes == ["float32" if amp else dtype, "float32", "float32", "int32"]
+        guard, loads = cuda_src.split("const in0_type *row=")
+        assert "if(idx<0 || idx>=width)" in guard
+        assert f"invalid[r]=!({str(causal).lower()} && idx==-100);" in guard
+        assert "norm[r]=maxima[r]=0.f;" in guard and "y[r]=out0_type(0.f);" in guard
+        assert "return;" in guard and "__syncthreads" not in guard
+        assert "invalid[r]=0;" in loads
+        raise Inspect
+
+    x = NS(shape=(3, 6, 513), dtype=dtype, device=NS(type="cuda"))
+    x.contiguous = lambda: x
+    torch = NS(float32="float32", float16="float16", bfloat16="bfloat16",
+               is_autocast_enabled=lambda: amp, autograd=NS(Function=object))
+    # Intercept code emission without claiming this exercises CUDA.
+    class Function:
+        @classmethod
+        def apply(cls, *args):
+            return cls.forward(NS(), *args)
+    torch.autograd.Function = Function
+    with pytest.raises(Inspect):
+        operation(torch, NS(code=emit), causal=causal)(x, Labels())

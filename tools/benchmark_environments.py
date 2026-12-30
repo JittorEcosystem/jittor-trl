@@ -13,7 +13,41 @@ def main():
     parser.add_argument("--task", choices=("openenv","nemo_gym"), required=True)
     for flag in ("rollout-readout", "tiled-readout", "trajectory-delta", "flat-expansions", "ordered-frozen", "batch-readout"):
         parser.add_argument("--"+flag, action="store_true")
+    parser.add_argument("--nonfla", action="store_true")
+    parser.add_argument("--cuda-extension", action="store_true")
+    parser.add_argument("--public-blocks", action="store_true")
+    parser.add_argument("--public-norms", action="store_true")
+    parser.add_argument("--public-expansions", action="store_true")
+    parser.add_argument("--public-nonexpanding", action="store_true")
+    parser.add_argument("--public-readout", action="store_true")
+    parser.add_argument("--public-scaled", action="store_true")
+    parser.add_argument("--public-power", action="store_true")
+    parser.add_argument("--public-clear", action="store_true")
+    from nonfla_guard import add_roster_options, validate_roster_options
+    add_roster_options(parser)
+    parser.add_argument("--trajectory", action="store_true")
+    parser.add_argument("--public-history",action="store_true")
+    parser.add_argument("--public-overlap",action="store_true")
+    parser.add_argument("--public-train-scale", action="store_true")
     opts = parser.parse_args()
+    from nonfla_guard import validate_scale_options
+    validate_scale_options(parser, opts)
+    validate_roster_options(parser, opts)
+    if opts.public_overlap and not (opts.nonfla and opts.cuda_extension and opts.task=="nemo_gym"):
+        parser.error("Overlap requires the isolated NeMo Gym candidate")
+    if opts.public_history and not (opts.nonfla and opts.cuda_extension and opts.task=="openenv"):
+        parser.error("History requires the isolated OpenEnv candidate")
+    if opts.trajectory and not opts.nonfla:
+        parser.error("Full trajectories require isolated arms")
+    observed = 15 if opts.trajectory else 3
+    if (opts.public_blocks or opts.public_norms or opts.public_nonexpanding or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear or opts.public_roster) and not (opts.cuda_extension and opts.nonfla):
+        parser.error("Public model optimizations require the isolated CUDA candidate")
+    if opts.cuda_extension and opts.backend != "jittor":
+        parser.error("CUDA adapter requires Jittor")
+    if opts.nonfla and any(getattr(opts, key, False) for key in (
+            "share_prefix", "static_rollout", "reuse_critic", "ordered_frozen",
+            "trajectory_delta", "flat_expansions", "batch_readout", "tiled_readout", "rollout_readout")):
+        parser.error("Private optimization requested during isolated comparison")
     if opts.rollout_readout and (opts.batch_readout or opts.tiled_readout or opts.task != "nemo_gym"):
         parser.error("Select one NeMo Gym readout")
     if opts.tiled_readout and (opts.batch_readout or opts.ordered_frozen or opts.task != "openenv"):
@@ -47,6 +81,12 @@ def main():
         import jittor as jt,jittor_trl
         from jittor.compat.module_patcher import install_module_patches
         jittor_trl.arm()
+        if opts.cuda_extension:
+            from jittor_trl_cuda import enable
+            enable()
+        elif opts.nonfla:
+            from jittor_trl_cuda import enable_score_compatibility
+            enable_score_compatibility()
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
         assert issubclass(torch.Tensor,jt.Var)
     else:
@@ -213,7 +253,7 @@ def main():
             initialize_positions_on_cuda(torch,model)
         model.requires_grad_(False)
         text = model.model.text_model if config.model_type == 'smolvlm' else model.model.language_model
-        if jt and task=="openenv":
+        if jt and not opts.nonfla and task=="openenv":
             from rollout_readout import FrozenHistory
             shared = {id(t): t for t in (*model.model.parameters(), *model.model.buffers())}
             inference = copy.deepcopy(model.model, shared)
@@ -246,7 +286,7 @@ def main():
             np.save(path,physical(t))
         def record_loss(m,inputs,*a,**kw):
             i=trainer.state.global_step
-            if i>=3:return loss(m,inputs,*a,**kw)
+            if i>=observed:return loss(m,inputs,*a,**kw)
             history.append(fingerprint({k:physical(t) for k,t in inputs.items() if isinstance(t,torch.Tensor)}))
             def observe(owner,args,result):
                 record_logits(physical(result.logits),opts.logit_scratch,out,i,backend)
@@ -259,13 +299,13 @@ def main():
         class Timer(StepTimer,TrainerCallback):
             def on_optimizer_step(self,args,state,control,**kw):
                 i=state.global_step
-                if i<3:
+                if i<observed:
                     g=optimizer.param_groups[0]
                     save(i,'updated',selected)
                     save(i,'momentum',g['values'][0] if 'momentum_initialized' in g else optimizer.state[selected]['momentum_buffer'])
             def on_pre_optimizer_step(self,args,state,control,**kwargs):
                 i=state.global_step
-                if i<3:
+                if i<observed:
                     assert all(p.grad is None for p in model.parameters() if p is not selected)
                     save(i,'pre',selected)
                     save(i,'gradient',selected.grad)
@@ -323,7 +363,22 @@ def main():
             coverage = None
             hits = []
             with ExitStack() as stack:
-                if jt:
+                if opts.nonfla:
+                    from nonfla_guard import original_delta
+                    coverage = stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, train_scale=opts.public_train_scale, clear=opts.public_clear, fixed_children=opts.public_fixed_children, stable_mode=opts.public_mode, static_roster=opts.public_static_roster, roster=trainer if opts.public_roster else None))
+                if opts.public_overlap:
+                    from jittor_trl_cuda.overlap import FixedRolloutOverlap as InstalledOverlap
+                    bindings=environment.functions["nemo_gym_rollout_func"].__globals__
+                    overlap=stack.enter_context(InstalledOverlap(
+                        bindings,"call_nemo_gym_agents",environment.records,
+                        warmup=5,steps=15,period=len(rows),frozen_policy=True,fixed_requests=True,
+                        state_token=lambda:(environment.source_commit,task,rows)))
+                if opts.public_history:
+                    from jittor_trl_cuda.prefix import rollout_history
+                    history_counts=stack.enter_context(rollout_history(
+                        model.model,text.norm,capacity=64,
+                        state_token=lambda core:(tokenizer.pad_token_id,task,config.use_cache,"fp32",17)))
+                if jt and not opts.nonfla:
                     stack.enter_context(paired_grpo())
                     if task == "nemo_gym":
                         overlap=stack.enter_context(FixedRolloutOverlap(environment, frozen_policy=True,
@@ -353,7 +408,7 @@ def main():
                 result = trainer.train()
                 if jt and opts.tiled_readout:
                     assert tiles["backward"] >= 15
-            if coverage is not None:
+            if coverage is not None and not opts.nonfla:
                 assert coverage["used"] > 0
         finally:
             environment.close()
@@ -377,9 +432,9 @@ def main():
         assert before==after
         timing=timer.result()
         changed=[k for k,v in model_fingerprints(model).items() if v!=state[k]]
-        assert len(changed)==1 and changed[0].endswith('.norm.weight') and len(history)==3
+        assert len(changed)==1 and changed[0].endswith('.norm.weight') and len(history)==observed
         (out/'placement.json').write_text(json.dumps(dict(changed=changed,checked=checked,history=history,job=os.environ['SLURM_JOB_ID'],workers=0)))
-        info=dict(status='screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
+        info=dict(nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,status='trajectory_only' if opts.trajectory else 'screening_completed',backend=backend,task=task,model=name,iterations=10,warmup=5,
             checkpoint=str(checkpoint),scope='NeMo Gym 3 weather prompts repeated 5 times, independent frozen Qwen3 rollout, train final norm' if task=='nemo_gym' else '15 sequential steps disjoint seed ranges, within-step identical history reuse, real OpenEnv Catch greedy policy, final text norm, no LoRA',dtype='float32',
             hardware=torch.cuda.get_device_name(0),training_loss=float(result.training_loss),lr=.001,
             median_step_seconds=timing['median_step_seconds'],step_seconds=timing['step_seconds'],

@@ -15,7 +15,27 @@ def main(recurrence=None):
     parser.add_argument("--decode-norm", action="store_true")
     parser.add_argument("--static-generation", action="store_true")
     parser.add_argument("--short-delta", action="store_true")
+    parser.add_argument("--nonfla", action="store_true")
+    parser.add_argument("--cuda-extension", action="store_true")
+    parser.add_argument("--public-blocks", action="store_true")
+    parser.add_argument("--public-norms", action="store_true")
+    parser.add_argument("--public-expansions", action="store_true")
+    parser.add_argument("--public-nonexpanding", action="store_true")
+    parser.add_argument("--public-readout", action="store_true")
+    parser.add_argument("--public-scaled", action="store_true")
+    parser.add_argument("--public-power", action="store_true")
+    parser.add_argument("--public-clear", action="store_true")
+    parser.add_argument("--public-decode", action="store_true")
+    parser.add_argument("--public-walk", action="store_true",
+                        help="Reuse public module traversal for this fixed evaluation tree")
+    parser.add_argument("--public-state-replay", action="store_true")
     opts = parser.parse_args()
+    if (opts.public_walk or opts.public_decode or opts.public_blocks or opts.public_norms or opts.public_nonexpanding or opts.public_expansions or opts.public_readout or opts.public_scaled or opts.public_power or opts.public_clear) and not (opts.cuda_extension and opts.nonfla):
+        parser.error("Public model optimizations require the isolated CUDA candidate")
+    if opts.nonfla and any((opts.grouped_decode,opts.decode_norm,opts.static_generation,opts.short_delta,recurrence)):
+        parser.error("Private options disabled for isolated comparison")
+    if opts.cuda_extension and opts.backend != "jittor":
+        raise ValueError("CUDA adapter requires Jittor")
     if not __debug__:
         raise RuntimeError("Validation requires assertions")
     out, task, backend = opts.output, opts.task, opts.backend
@@ -39,6 +59,9 @@ def main(recurrence=None):
         import jittor as jt,jittor_trl
         from jittor.compat.module_patcher import install_module_patches
         jittor_trl.arm()
+        if opts.cuda_extension:
+            from jittor_trl_cuda import enable
+            enable()
         assert install_module_patches(expected_entry_points=('jittor_trl','jittor_transformers')).ok
         assert issubclass(torch.Tensor,jt.Var)
     else:
@@ -100,6 +123,27 @@ def main(recurrence=None):
         answers=[]
         coverage = normcalls = grouped_hits = None
         with torch.no_grad(), ExitStack() as stack:
+            if opts.nonfla:
+                from nonfla_guard import original_delta
+                coverage=stack.enter_context(original_delta(model, blocks=opts.public_blocks, norms=opts.public_norms, expansions=opts.public_expansions, nonexpanding=opts.public_nonexpanding, readout=opts.public_readout, scaled=opts.public_scaled, power=opts.public_power, clear=opts.public_clear))
+            if opts.public_state_replay:
+                if not (opts.nonfla and opts.cuda_extension and jt):
+                    raise RuntimeError("Requires non-FLA CUDA candidate")
+                from jittor_trl_cuda.training import frozen_state_replay
+                layers = model.model.language_model.layers
+                kinds = config.get_text_config().layer_types
+                slots = [(i,layer) for i,layer in enumerate(layers) if kinds[i]=="linear_attention"]
+                coverage["state_replay"] = stack.enter_context(frozen_state_replay(
+                    slots, deterministic=True, state_token=lambda layer:(layer.training,layer.layer_type)))
+            if opts.public_walk:
+                from jittor_trl_cuda.training import stable_module_walk
+                if model.training:
+                    raise RuntimeError("Expected a frozen evaluation topology")
+                coverage["generation_walk"] = stack.enter_context(
+                    stable_module_walk(model, fixed_topology=True))
+            if opts.public_decode:
+                from jittor_transformers_cuda import grouped_decode as public_decode
+                coverage["decode"] = stack.enter_context(public_decode(model))
             if jt and opts.grouped_decode:
                 from grouped_decode import grouped_decode
                 grouped_hits = stack.enter_context(grouped_decode(model, torch))
@@ -151,7 +195,7 @@ def main(recurrence=None):
                 del output,encoded,batch
         if jt and opts.static_generation:
             assert tuple(map(id,modules))==tuple(map(id,model.modules()))
-        if coverage is not None:
+        if coverage is not None and not opts.nonfla:
             assert coverage["used"]>0
         assert len(answers)==len(tokens)==15
         assert all(len(c)>1 for c in profile[1:4])
@@ -167,7 +211,7 @@ def main(recurrence=None):
             median_step_seconds=statistics.median(measured),step_seconds=measured,
             stages_s=times[5:],profile_forward_ms=profile[1:4],
             peak_allocated_bytes=int(torch.cuda.max_memory_allocated()),fallback_before=before,fallback_after=after,
-            grouped_hits=grouped_hits,delta=coverage,norm_calls=normcalls,static_generation=opts.static_generation,l4_accepted=False)
+            nonfla=opts.nonfla,cuda_extension=opts.cuda_extension,grouped_hits=grouped_hits,delta=coverage,norm_calls=normcalls,static_generation=opts.static_generation,l4_accepted=False)
         (out/'result.json').write_text(json.dumps(info,indent=2))
 
 

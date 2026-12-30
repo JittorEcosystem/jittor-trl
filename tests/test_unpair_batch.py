@@ -1,7 +1,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from unpair_batch import unpair_batch
+from jittor_trl_cuda.data import unpair_batch
 
 def test_chosen_first():
     class Batch:
